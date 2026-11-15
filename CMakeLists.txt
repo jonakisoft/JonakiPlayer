@@ -133,6 +133,11 @@ set(UI_SOURCES
     src/ui/DsfArchiveExtractor.h
     src/ui/PotPlayerSkinCompiler.cpp
     src/ui/PotPlayerSkinCompiler.h
+    src/ui/SkinThemeModel.h
+    src/ui/NinePatchRenderer.cpp
+    src/ui/NinePatchRenderer.h
+    src/ui/PlayPauseOverlayWidget.cpp
+    src/ui/PlayPauseOverlayWidget.h
     src/ui/FramelessWindowHelper.cpp
     src/ui/FramelessWindowHelper.h
     src/ui/TitleBarWidget.cpp

@@ -47,17 +47,20 @@ This file maintains the immediate, ordered implementation tasks for active sessi
    - Unified compilation and command indexing in `PotPlayerSkinCompiler`.
    - Comprehensive test coverage in `SkinDirectiveTest` (19/19 passed) and full CTest suite (14/14 passed).
 
-2. [ ] **Wave 8.2 — Skin Rendering & Frame Blitting (Awaiting Authorization):**
-   - 4-frame button state stride extraction (`[Normal, Hover, Pressed, Disabled]`).
-   - 3-patch horizontal/vertical border slicing.
-   - 9-patch window chrome slicing from `Window.png`.
-   - `PlayPauseWidget` animated visual overlay (150ms in, 350ms hold, 250ms out).
-   - Custom composite `ScrollBar` rendering from `ScrollBar.bmp`.
-   - 9-patch window chrome slicing (`WindowType0/1/2`, `Window.png`).
-   - ScrollBar composite component rendering (`ScrollBar.bmp`).
-   - `PlayPauseWidget` centered animation overlay.
-3. [ ] **Wave 8.3 — Native Theme Architecture & Common IR:**
-   - Formalize `SkinThemeModel` IR data structures.
+2. [x] **Wave 8.2 — Skin Rendering & Multi-State Frame Blitting (Completed & Verified):**
+   - Pre-implementation audit and hardening of `DsfArchiveExtractor` (encrypted archive, ZIP64, reserved DOS device name rejection, atomic rollback).
+   - Minimum viable `SkinThemeModel` IR data structures decoupling rendering from parser XML nodes.
+   - Reusable `NinePatchRenderer` supporting 1-patch, 3-patch (H/V), 9-patch, tiled center, alpha preservation, and small destination proportional scaling.
+   - 4-frame button state stride extraction (`[Normal, Hover, Pressed, Disabled]`) with graceful fallback.
+   - Custom composite `ScrollBar` rendering (`ScrollBar.bmp` components).
+   - Animated `PlayPauseOverlayWidget` (150ms in, 350ms hold, 250ms out) with smooth retriggering and shutdown safety.
+   - Modernized `SkinRenderer` with independent offscreen preview harness.
+   - Comprehensive test coverage in `SkinRenderingTest` (18/18 passed), full CTest regression suite (15/15 passed), and visual evidence captured.
+
+3. [ ] **Wave 8.3 — Native JSON Theme Engine & Theme Manager (Awaiting Authorization):**
+   - Native JSON theme loader parsing `theme.json` schemas.
+   - Dynamic theme switching, active theme state, and fallback mechanisms.
+   - Clean-room popup menu styling (`CustomPopupMenuDef`).
    - Implement `PotPlayerSkinCompiler` and `NativeThemeLoader` (JSON schema).
    - Unify painting under single `SkinRenderer`.
    - Malformed theme containment and default fallback.

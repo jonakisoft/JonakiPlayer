@@ -298,5 +298,29 @@ target_link_libraries(SkinDirectiveTest PRIVATE
 
 add_test(NAME SkinDirectiveTest COMMAND SkinDirectiveTest)
 
+# 16. Skin Rendering, Nine-Patch Engine & Multi-State Frame Blitting Tests (Wave 8.2)
+add_executable(SkinRenderingTest
+    unit/test_skin_rendering.cpp
+    ../src/ui/NinePatchRenderer.cpp
+    ../src/ui/PlayPauseOverlayWidget.cpp
+    ../src/ui/SkinRenderer.cpp
+    ../src/ui/PotPlayerSkinCompiler.cpp
+    ../src/ui/SkinParser.cpp
+    ../src/ui/PaletteSampler.cpp
+    ../src/ui/DsfArchiveExtractor.cpp
+    ../src/core/Logger.cpp
+)
+
+target_link_libraries(SkinRenderingTest PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Test
+    ZLIB::ZLIB
+)
+
+add_test(NAME SkinRenderingTest COMMAND SkinRenderingTest)
+
+
 
 

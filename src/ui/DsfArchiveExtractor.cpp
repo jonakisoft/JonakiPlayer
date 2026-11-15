@@ -46,10 +46,17 @@ bool DsfArchiveExtractor::isPathSafe(const QString& entryName, QString* outSanit
         return false;
     }
 
-    // Reject directory traversal segments
+    // Reject directory traversal segments and Windows reserved DOS device names
+    static const QRegularExpression dosDeviceRegex(
+        R"(^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$)",
+        QRegularExpression::CaseInsensitiveOption);
+
     QStringList segments = normalized.split('/', Qt::SkipEmptyParts);
     for (const auto& seg : segments) {
         if (seg == ".." || seg == ".") {
+            return false;
+        }
+        if (dosDeviceRegex.match(seg).hasMatch()) {
             return false;
         }
     }
@@ -120,6 +127,22 @@ ExtractionResult DsfArchiveExtractor::extractArchive(const QString& archivePath,
     uint32_t cdSize = readLE32(eocdPtr + 12);
     uint32_t cdOffset = readLE32(eocdPtr + 16);
 
+    // Reject ZIP64 archive extensions
+    if (totalEntries == 0xFFFF || cdSize == 0xFFFFFFFF || cdOffset == 0xFFFFFFFF) {
+        result.errorMessage = "ZIP64 archives are not supported for skin files";
+        return result;
+    }
+
+    if (eocdOffset >= 20) {
+        if (archiveFile.seek(eocdOffset - 20)) {
+            QByteArray locBytes = archiveFile.read(4);
+            if (locBytes.size() == 4 && readLE32(reinterpret_cast<const uint8_t*>(locBytes.constData())) == 0x07064b50) {
+                result.errorMessage = "ZIP64 archives are not supported for skin files";
+                return result;
+            }
+        }
+    }
+
     if (totalEntries > MaxFileCount) {
         result.errorMessage = QString("Archive entry count (%1) exceeds safety limit of %2")
                                   .arg(totalEntries).arg(MaxFileCount);
@@ -186,6 +209,7 @@ ExtractionResult DsfArchiveExtractor::extractArchive(const QString& archivePath,
             return result;
         }
 
+        uint16_t flags = readLE16(header + 8);
         uint16_t method = readLE16(header + 10);
         uint32_t crc = readLE32(header + 16);
         uint32_t compSize = readLE32(header + 20);
@@ -193,7 +217,26 @@ ExtractionResult DsfArchiveExtractor::extractArchive(const QString& archivePath,
         uint16_t fnLen = readLE16(header + 28);
         uint16_t extraLen = readLE16(header + 30);
         uint16_t commentLen = readLE16(header + 32);
+        uint32_t extAttr = readLE32(header + 38);
         uint32_t localOffset = readLE32(header + 42);
+
+        // Reject encrypted entries
+        if (flags & 0x0001) {
+            result.errorMessage = "Encrypted archives are not supported for skin files";
+            return result;
+        }
+
+        // Reject ZIP64 entry fields
+        if (compSize == 0xFFFFFFFF || uncompSize == 0xFFFFFFFF || localOffset == 0xFFFFFFFF) {
+            result.errorMessage = "ZIP64 archives are not supported for skin files";
+            return result;
+        }
+
+        // Reject symlinks and reparse points (POSIX S_IFLNK = 0120000 = 0xA000 in high 16 bits)
+        if (((extAttr >> 16) & 0xF000) == 0xA000) {
+            result.errorMessage = "Symbolic links and reparse points are not supported in skin archives";
+            return result;
+        }
 
         cdPos += 46;
         if (cdPos + fnLen > cdSize) {
@@ -384,7 +427,8 @@ ExtractionResult DsfArchiveExtractor::extractArchive(const QString& archivePath,
 
     // 5. Atomic Promotion: copy/move staging directory to destinationDir
     QDir targetDir(destinationDir);
-    if (!targetDir.exists()) {
+    bool targetExisted = targetDir.exists();
+    if (!targetExisted) {
         if (!QDir().mkpath(destinationDir)) {
             result.errorMessage = QString("Failed to create final destination directory: %1").arg(destinationDir);
             return result;
@@ -409,6 +453,9 @@ ExtractionResult DsfArchiveExtractor::extractArchive(const QString& archivePath,
             if (!QFile::copy(srcPath, finalPath)) {
                 result.errorMessage = QString("Atomic promotion failed copying '%1' to '%2'")
                                           .arg(srcPath).arg(finalPath);
+                if (!targetExisted) {
+                    QDir(destinationDir).removeRecursively();
+                }
                 return result;
             }
         }
