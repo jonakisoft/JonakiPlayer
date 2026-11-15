@@ -36,18 +36,23 @@ This file maintains the immediate, ordered implementation tasks for active sessi
 
 ---
 
-### Implementation Waves (Pre-Implementation Lock Active)
+### Implementation Waves
 
-**Do not begin implementation until user review and approval.**
+1. [x] **Wave 8.1 — Parser Expansion & Palette Sampling (Completed & Verified):**
+   - Secure DSF archive extractor (`DsfArchiveExtractor`) with Zip Slip and bomb guards (50MB/20MB/150 files/100:1 ratio, duplicate detection, atomic promotion).
+   - Restrictive XML parser expansion (`SkinParser`) for `<ImageReplace>`, `<Image>`, `<SubImage>`, `<PlayPauseWidget>`, `AltCmdID`.
+   - Content alignment mapping (`Alignment='5'` -> `Qt::AlignCenter`).
+   - Dynamic palette sampler (`PaletteSampler`) with 64-bit coordinate caching and state offsets.
+   - Responsive visibility rule evaluator (`VisParentMinWidth`, `VisMinLeft` in `isVisibleAt()`).
+   - Unified compilation and command indexing in `PotPlayerSkinCompiler`.
+   - Comprehensive test coverage in `SkinDirectiveTest` (19/19 passed) and full CTest suite (14/14 passed).
 
-1. [ ] **Wave 8.1 — Parser Expansion & Palette Sampling:**
-   - Secure DSF archive extractor (`DsfArchiveExtractor`) with Zip Slip and bomb guards.
-   - XXE-safe XML parser expansion (`<ImageReplace>`, `<Image>`, `<SubImage>`, `Alignment='5'`, `DownFlag='1'`).
-   - Dynamic palette sampler (`ColorX`/`ColorY` lookup into `Main.png`).
-   - Responsive visibility rule evaluator (`VisParentMinWidth`, `VisMinLeft`).
-2. [ ] **Wave 8.2 — Nine-Patch Rendering & Multi-State Sprites:**
+2. [ ] **Wave 8.2 — Skin Rendering & Frame Blitting (Awaiting Authorization):**
    - 4-frame button state stride extraction (`[Normal, Hover, Pressed, Disabled]`).
    - 3-patch horizontal/vertical border slicing.
+   - 9-patch window chrome slicing from `Window.png`.
+   - `PlayPauseWidget` animated visual overlay (150ms in, 350ms hold, 250ms out).
+   - Custom composite `ScrollBar` rendering from `ScrollBar.bmp`.
    - 9-patch window chrome slicing (`WindowType0/1/2`, `Window.png`).
    - ScrollBar composite component rendering (`ScrollBar.bmp`).
    - `PlayPauseWidget` centered animation overlay.

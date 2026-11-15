@@ -1,35 +1,33 @@
 ---
-updated: 2026-11-12T08:36:00+06:00
+updated: 2026-11-15T14:24:00+06:00
 ---
 
 # Project State
 
 ## Current Position
 
-**Milestone:** M7 / M8 Transition (M7 Audit Correction & M8 Architecture Finalization)
+**Milestone:** Milestone M8 — High-Fidelity Custom Skin Engine
 **Phase:** Phase 8 - Skin Engine Fidelity & Complete Theming
-**Status:** planning
-**Plan:** Milestone M8 Implementation Plan (Pre-Implementation Lock Active)
+**Wave:** Wave 8.1 — Skin Parser Expansion & Palette Sampling (Completed & Verified)
+**Status:** in-progress (Wave 8.1 completed; awaiting review before Wave 8.2)
+**Plan:** Milestone M8 Implementation Plan (`docs/milestones/milestone-reports/milestone_M8_implementation_plan.md`)
 
 ## Last Action
 
-- Completed independent M7 audit correction and empirical re-examination across source code, tests, and runtime artifacts:
-  - HTTPS: Distinguished static TLS protocol linkage from demonstrated live streaming with certificate validation.
-  - Process Subtitles: Documented and remediated disconnect of `isProcessSubtitlesEnabled()` from `MainWindow::openUrlDialog()` and subtitle pipeline.
-  - Store Only Entered URLs: Documented and implemented setting semantics for manual vs playlist/drag-and-drop URLs.
-  - URL Redaction: Expanded table to handle AWS, Akamai, CloudFront, GCS, and Azure SAS keys with case-insensitive and percent-encoded handling.
-  - HWDEC: Empirically separated H.264 (hardware accelerated `d3d11va`) from AV1 (software fallback `libdav1d` due to host Haswell GPU limitations).
-  - A-B Repeat: Reset native mpv properties on media load/stop/shutdown; verified actual B to A playback wrapping on real media.
-  - Frame Capture: Remediated thread-safety defect by eliminating detached threads and implementing `mpv_command_async`, active operation tracking, and RAII cleanup guard.
-- Executed and passed all 13 CTest test targets (100% pass rate in 54.02s).
-- Produced comprehensive `docs/milestones/milestone-reports/milestone_M7_remediation_report.md`, updated `milestone_M7_audit_correction_report.md` and `milestone_M7_completion_report.md`.
-- Refined M8 directive inventory: documented 25 inspected vs 21 active layout files (explained stubs, metadata, and string table exclusions), separated 59 unique directives from 1,714 occurrence instances, and explicitly categorized evidence confidence (direct runtime observation, static resource evidence, strong inference, approximate timing).
-- **Wave 8.1 implementation remains held locked pending user review.**
+- Executed and verified Milestone M8 Wave 8.1 (Skin Parser Expansion & Palette Sampling):
+  - Ingestion Security (`DsfArchiveExtractor`): Zip Slip path traversal mitigation, drive letter/absolute path rejection, decompression bomb guards (50MB total, 20MB per file, 150 files, 100:1 ratio), duplicate collision prevention, atomic temporary directory staging.
+  - XML Parser Expansion (`SkinParser`): Added `<ImageReplace>`, `<Image>`, `<SubImage>`, `<PlayPauseWidget>`, `<Static>`, `<Button>`, `<Slider>`, `<Label>`, `<Layout>`, scoped atlas inheritance stack, safe XML entity resolution.
+  - Palette Sampling (`PaletteSampler`): Fast 64-bit coordinate cache, bounds checking, state variants (Normal, Hover, Pressed, Disabled), transparent pixel fallbacks, empirical verification against reference pixels in `Main.png`.
+  - Alignment & Responsive Visibility: `Alignment='5'` mapped to `Qt::AlignCenter`, `VisParentMinWidth` and `VisMinLeft` threshold evaluation in `isVisibleAt()`.
+  - Common IR Integration (`PotPlayerSkinCompiler`): Unified AST palette resolution and bidirectional `CmdID` / `AltCmdID` element indexing.
+- Created and executed comprehensive `SkinDirectiveTest` with 19 test cases covering all archive security defenses, parser expansion, palette sampling, alignment, responsive visibility, and reference skin compilation.
+- Executed all 14 project CTest targets: 100% pass rate in 41.61s.
+- Produced `docs/milestones/milestone-reports/wave_8_1_completion_report.md` and updated `docs/reverse-engineering/skin-compatibility-audit.md`.
 
 ## Next Steps
 
-1. Present M7 remediation results, refined inventory, and finalized M8 architecture to the user.
-2. Await user confirmation before unlocking Wave 8.1 implementation.
+1. Present Wave 8.1 completion results to the user.
+2. Await user review and authorization before beginning **Wave 8.2: Skin Rendering & Frame Blitting** (4-frame button sprite extraction, 3-patch/9-patch border slicing, PlayPauseWidget animation overlay, custom composite ScrollBar).
 
 ## Active Decisions
 
@@ -46,10 +44,11 @@ updated: 2026-11-12T08:36:00+06:00
 | TDR-009 Filter Chain Management | Unified `applyAudioFilters()` managing EQ and dynaudnorm | 2026-11-09 | M6, M7 |
 | TDR-010 Common Skin & Theme IR | Unified `SkinThemeModel` IR + single `SkinRenderer` pipeline | 2026-11-12 | M8 |
 | TDR-011 Clean-Room Reference Isolation | Exclude reference spritesheets/assets from distribution packaging | 2026-11-12 | M8, M10 |
+| TDR-012 Secure Archive Extraction | Defense-in-depth Zip Slip, bomb ratio & duplicate protection in `DsfArchiveExtractor` | 2026-11-15 | M8 |
 
 ## Blockers
 
-*None. Pre-implementation lock active.*
+*None. Wave 8.1 complete; awaiting user authorization for Wave 8.2.*
 
 ## Concerns
 

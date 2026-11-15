@@ -61,6 +61,7 @@ add_executable(SkinParserTest
 
 target_link_libraries(SkinParserTest PRIVATE
     Qt6::Core
+    Qt6::Gui
     Qt6::Test
 )
 
@@ -277,6 +278,25 @@ if(WIN32)
 endif()
 
 add_test(NAME ABRepeatTest COMMAND ABRepeatTest)
+
+# 15. Skin Directives, Ingestion & Palette Sampling Tests (Wave 8.1)
+add_executable(SkinDirectiveTest
+    unit/test_skin_directives.cpp
+    ../src/ui/SkinParser.cpp
+    ../src/ui/PaletteSampler.cpp
+    ../src/ui/DsfArchiveExtractor.cpp
+    ../src/ui/PotPlayerSkinCompiler.cpp
+    ../src/core/Logger.cpp
+)
+
+target_link_libraries(SkinDirectiveTest PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Test
+    ZLIB::ZLIB
+)
+
+add_test(NAME SkinDirectiveTest COMMAND SkinDirectiveTest)
 
 
 

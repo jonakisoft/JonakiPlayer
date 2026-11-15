@@ -53,6 +53,8 @@ else()
     message(FATAL_ERROR "libmpv required for Milestone M2 playback engine!")
 endif()
 
+find_package(ZLIB REQUIRED)
+
 # Compiler warnings and optimization flags
 if(MSVC)
     add_compile_options(/W4 /permissive- /utf-8)
@@ -125,6 +127,12 @@ set(UI_SOURCES
     src/ui/SkinRenderer.h
     src/ui/SkinParser.cpp
     src/ui/SkinParser.h
+    src/ui/PaletteSampler.cpp
+    src/ui/PaletteSampler.h
+    src/ui/DsfArchiveExtractor.cpp
+    src/ui/DsfArchiveExtractor.h
+    src/ui/PotPlayerSkinCompiler.cpp
+    src/ui/PotPlayerSkinCompiler.h
     src/ui/FramelessWindowHelper.cpp
     src/ui/FramelessWindowHelper.h
     src/ui/TitleBarWidget.cpp
@@ -186,6 +194,7 @@ target_link_libraries(JonakiPlayer PRIVATE
     Qt6::OpenGLWidgets
     ${MPV_LIBRARIES}
     sqlite3
+    ZLIB::ZLIB
 )
 
 target_compile_definitions(JonakiPlayer PRIVATE HAVE_MPV=1)
