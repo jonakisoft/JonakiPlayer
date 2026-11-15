@@ -41,3 +41,4 @@ $RECYCLE.BIN/
 tmp/
 scratch/
 *.ini
+*.corrupt/
