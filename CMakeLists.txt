@@ -170,6 +170,15 @@ set(UI_SOURCES
     src/ui/preferences/FilterControlPreferencesPage.h
 )
 
+set(THEME_SOURCES
+    src/theme/ThemeManifest.cpp
+    src/theme/ThemeManifest.h
+    src/theme/NativeThemeLoader.cpp
+    src/theme/NativeThemeLoader.h
+    src/theme/ThemeManager.cpp
+    src/theme/ThemeManager.h
+)
+
 set(APP_SOURCES
     src/application/main.cpp
     src/application/JonakiApplication.cpp
@@ -188,6 +197,7 @@ add_executable(JonakiPlayer
     ${SUBTITLE_SOURCES}
     ${VIDEO_SOURCES}
     ${UI_SOURCES}
+    ${THEME_SOURCES}
 )
 
 target_link_libraries(JonakiPlayer PRIVATE
@@ -225,3 +235,4 @@ install(DIRECTORY resources/skins/ DESTINATION share/jonaki/skins
         PATTERN "*.dsf" EXCLUDE
         PATTERN "*.bmp" EXCLUDE
 )
+install(DIRECTORY resources/themes/ DESTINATION share/jonaki/themes)

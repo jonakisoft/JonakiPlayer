@@ -79,19 +79,85 @@ void TitleBarWidget::setTitleText(const QString& title) {
     }
 }
 
+void TitleBarWidget::applyTheme(const SkinThemeModel& model) {
+    m_palette = model.palette;
+
+    int barH = (model.windowChrome.titleBarHeight > 0) ? model.windowChrome.titleBarHeight : 31;
+    setFixedHeight(barH);
+
+    // Style Main Menu button
+    if (m_btnMainMenu) {
+        QString menuBg = m_palette.buttonHoverBackground.isValid() ? m_palette.buttonHoverBackground.name() : "#26262a";
+        QString menuText = m_palette.titleBarText.isValid() ? m_palette.titleBarText.name() : "#d0d0d0";
+        QString borderCol = m_palette.borderColor.isValid() ? m_palette.borderColor.name() : "#3c3c40";
+        QString hoverBg = m_palette.buttonHoverBackground.isValid() ? m_palette.buttonHoverBackground.lighter(115).name() : "#323236";
+        QString pressBg = m_palette.buttonPressedBackground.isValid() ? m_palette.buttonPressedBackground.name() : "#1c1c1e";
+
+        m_btnMainMenu->setStyleSheet(QString(
+            "QPushButton { background: %1; color: %2; border: 1px solid %3; font-family: Tahoma; font-size: 11px; font-weight: bold; border-radius: 2px; } "
+            "QPushButton:hover { background: %4; color: #ffffff; } "
+            "QPushButton:pressed { background: %5; }"
+        ).arg(menuBg, menuText, borderCol, hoverBg, pressBg));
+    }
+
+    // Style Title Label
+    if (m_lblTitle) {
+        QString textCol = m_palette.titleBarText.isValid() ? m_palette.titleBarText.name() : "#a0a0a5";
+        m_lblTitle->setStyleSheet(QString("color: %1; font-family: Tahoma; font-size: 11px;").arg(textCol));
+    }
+
+    // Style Pin Button
+    if (m_btnPin) {
+        QString normalCol = m_palette.secondaryText.isValid() ? m_palette.secondaryText.name() : "#888888";
+        QString accentCol = m_palette.accentColor.isValid() ? m_palette.accentColor.name() : "#ffffff";
+        m_btnPin->setStyleSheet(QString(
+            "QPushButton { background: transparent; color: %1; border: none; font-size: 10px; } "
+            "QPushButton:hover { color: %2; }"
+        ).arg(normalCol, accentCol));
+    }
+
+    // Style Min and Max Buttons
+    auto styleWinBtn = [this](QPushButton* btn) {
+        if (!btn) return;
+        QString normalCol = m_palette.secondaryText.isValid() ? m_palette.secondaryText.name() : "#a0a0a0";
+        QString hoverBg = m_palette.buttonHoverBackground.isValid() ? m_palette.buttonHoverBackground.name() : "#38383c";
+        btn->setStyleSheet(QString(
+            "QPushButton { background: transparent; color: %1; border: none; font-size: 10px; font-weight: bold; } "
+            "QPushButton:hover { background: %2; color: #ffffff; }"
+        ).arg(normalCol, hoverBg));
+    };
+    styleWinBtn(m_btnMin);
+    styleWinBtn(m_btnMax);
+
+    // Style Close Button
+    if (m_btnClose) {
+        QString normalCol = m_palette.secondaryText.isValid() ? m_palette.secondaryText.name() : "#a0a0a0";
+        m_btnClose->setStyleSheet(QString(
+            "QPushButton { background: transparent; color: %1; border: none; font-size: 10px; } "
+            "QPushButton:hover { background: #c42b1c; color: #ffffff; }"
+        ).arg(normalCol));
+    }
+
+    update();
+}
+
 void TitleBarWidget::paintEvent(QPaintEvent* event) {
     Q_UNUSED(event);
     QPainter p(this);
-    // Draw 31px title bar charcoal gradient matching TopCommon.txt
+
+    QColor baseBg = m_palette.titleBarBackground.isValid() ? m_palette.titleBarBackground : QColor(36, 36, 38);
+    QColor darkBg = baseBg.darker(120);
+
     QLinearGradient grad(0, 0, 0, height());
-    grad.setColorAt(0.0, QColor(36, 36, 38));
-    grad.setColorAt(1.0, QColor(24, 24, 26));
+    grad.setColorAt(0.0, baseBg);
+    grad.setColorAt(1.0, darkBg);
     p.fillRect(rect(), grad);
 
     // 1px top highlight and bottom separator
-    p.setPen(QColor(58, 58, 60));
+    QColor borderCol = m_palette.borderColor.isValid() ? m_palette.borderColor : QColor(58, 58, 60);
+    p.setPen(borderCol.lighter(110));
     p.drawLine(0, 0, width(), 0);
-    p.setPen(QColor(18, 18, 20));
+    p.setPen(borderCol.darker(110));
     p.drawLine(0, height() - 1, width(), height() - 1);
 }
 

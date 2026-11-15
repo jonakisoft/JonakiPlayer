@@ -5,6 +5,7 @@
 #include <QPushButton>
 #include <QLabel>
 #include <QVBoxLayout>
+#include "SkinThemeModel.h"
 
 namespace Jonaki {
 
@@ -21,6 +22,8 @@ public:
     explicit PlaylistDrawer(PlaylistController* controller, QWidget* parent = nullptr);
     ~PlaylistDrawer() override = default;
 
+    void applyTheme(const SkinThemeModel& model);
+
 signals:
     void closeRequested();
 
@@ -33,10 +36,14 @@ private:
 
     PlaylistController* m_controller = nullptr;
     QListView* m_listView = nullptr;
+    QLabel* m_lblTitle = nullptr;
+    QPushButton* m_btnClose = nullptr;
     QPushButton* m_btnAdd = nullptr;
     QPushButton* m_btnRemove = nullptr;
     QPushButton* m_btnClear = nullptr;
     QPushButton* m_btnOrder = nullptr;
+
+    ThemePalette m_palette;
 };
 
 } // namespace Jonaki

@@ -39,6 +39,7 @@ private slots:
     // 3. Transactional GUI semantics (Apply, Cancel, OK, Reset)
     void testApplyAndCancelSemantics();
     void testResetCurrentPageSemantics();
+    void testSkinThemePageVisualEvidence();
 };
 
 void TestPreferencesDialog::initTestCase() {
@@ -208,6 +209,21 @@ void TestPreferencesDialog::testResetCurrentPageSemantics() {
 
     // After reset & apply, snap-to-edge should be back to default true
     QCOMPARE(sm.getBool("General", "SnapToEdge", false), true);
+}
+
+void TestPreferencesDialog::testSkinThemePageVisualEvidence() {
+    PreferencesDialog dlg;
+    dlg.resize(751, 564);
+    dlg.selectCategoryAndSubPage(0, 6); // General -> Skin / Theme
+
+    QImage img(751, 564, QImage::Format_ARGB32_Premultiplied);
+    img.fill(QColor(24, 24, 28));
+    dlg.render(&img);
+
+    QDir("docs/reverse-engineering/evidence").mkpath(".");
+    QString outPath = "docs/reverse-engineering/evidence/preferences_skin_theme_subpage.png";
+    QVERIFY(img.save(outPath));
+    QVERIFY(QFile::exists(outPath));
 }
 
 QTEST_MAIN(TestPreferencesDialog)

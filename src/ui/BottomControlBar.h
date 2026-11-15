@@ -4,6 +4,7 @@
 #include <QPushButton>
 #include <QSlider>
 #include <QLabel>
+#include "SkinThemeModel.h"
 
 namespace Jonaki {
 
@@ -18,6 +19,7 @@ public:
     void setVolume(int vol);
     void setMuted(bool muted);
     void setLoopPoints(double aSec, double bSec, double totalSec);
+    void applyTheme(const SkinThemeModel& model);
 
 signals:
     void playClicked();
@@ -63,6 +65,8 @@ private:
     double m_loopASec = -1.0;
     double m_loopBSec = -1.0;
     double m_totalDurationSec = 0.0;
+
+    ThemePalette m_palette;
 };
 
 } // namespace Jonaki

@@ -7,6 +7,7 @@
 #include "PreferencesDialog.h"
 #include "OpenUrlDialog.h"
 #include "FrameCaptureHelper.h"
+#include "../theme/ThemeManager.h"
 #include "../network/UrlValidator.h"
 #include <QLineEdit>
 #include <QTextEdit>
@@ -45,6 +46,7 @@ MainWindow::MainWindow(QWidget* parent)
     setupUi();
     connectSignals();
     setupShortcuts();
+    ThemeManager::instance().initialize();
 }
 
 MainWindow::~MainWindow() {
@@ -224,6 +226,17 @@ void MainWindow::connectSignals() {
         QMetaObject::invokeMethod(this, [this, msg]() {
             QMessageBox::warning(this, "Playback Error", QString::fromStdString(msg));
         }, Qt::QueuedConnection);
+    });
+
+    // Theme changes
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this](const QString& themeId, const SkinThemeModel& model) {
+        Q_UNUSED(themeId);
+        if (m_titleBar) m_titleBar->applyTheme(model);
+        if (m_controlBar) m_controlBar->applyTheme(model);
+        if (m_playlistDrawer) m_playlistDrawer->applyTheme(model);
+        if (centralWidget()) {
+            centralWidget()->setStyleSheet(QString("background: %1;").arg(model.palette.windowBackground.name()));
+        }
     });
 }
 

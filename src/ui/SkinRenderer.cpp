@@ -130,7 +130,10 @@ QPixmap SkinRenderer::renderScrollBarComponent(const std::string& part,
 
 QImage SkinRenderer::renderSkinPreview(int width, int height) const {
     QImage preview(width, height, QImage::Format_ARGB32_Premultiplied);
-    preview.fill(QColor(24, 24, 24));
+    QColor bg = (m_themeModel && m_themeModel->palette.windowBackground.isValid())
+                    ? m_themeModel->palette.windowBackground
+                    : QColor(24, 24, 24);
+    preview.fill(bg);
 
     if (!m_themeModel) {
         return preview;
@@ -145,44 +148,148 @@ QImage SkinRenderer::renderSkinPreview(int width, int height) const {
     if (topHeight <= 0) topHeight = 31;
     if (bottomHeight <= 0) bottomHeight = 62;
 
-    // Render controls by dock zones
-    for (const auto& [id, ctrl] : m_themeModel->controls) {
-        if (!ctrl.visibilityRule.evaluate(width, ctrl.x)) {
-            continue;
+    // 1. Draw TitleBar zone
+    QColor titleBg = m_themeModel->palette.titleBarBackground.isValid()
+                         ? m_themeModel->palette.titleBarBackground
+                         : QColor(36, 36, 38);
+    QLinearGradient titleGrad(0, 0, 0, topHeight);
+    titleGrad.setColorAt(0.0, titleBg);
+    titleGrad.setColorAt(1.0, titleBg.darker(115));
+    painter.fillRect(0, 0, width, topHeight, titleGrad);
+
+    // Border line below titlebar
+    QColor borderCol = m_themeModel->palette.borderColor.isValid()
+                           ? m_themeModel->palette.borderColor
+                           : QColor(56, 56, 60);
+    painter.setPen(borderCol);
+    painter.drawLine(0, topHeight - 1, width, topHeight - 1);
+
+    // Title text
+    QColor titleTextCol = m_themeModel->palette.titleBarText.isValid()
+                              ? m_themeModel->palette.titleBarText
+                              : QColor(210, 210, 215);
+    painter.setPen(titleTextCol);
+    QFont titleFont("Tahoma", 9, QFont::Bold);
+    painter.setFont(titleFont);
+    painter.drawText(QRect(12, 0, width - 100, topHeight), Qt::AlignVCenter | Qt::AlignLeft,
+                     QString::fromStdString(m_themeModel->name.empty() ? "JonakiPlayer" : m_themeModel->name));
+
+    // 2. Draw Video Viewport background
+    int videoY = topHeight;
+    int videoH = height - topHeight - bottomHeight;
+    painter.fillRect(0, videoY, width, videoH, bg.darker(130));
+
+    // Draw center play overlay if configured
+    if (m_themeModel->overlayAnimation.playSprite.isValid()) {
+        const auto& playSlice = m_themeModel->overlayAnimation.playSprite;
+        const QImage* atlas = m_themeModel->getAtlas(playSlice.assetId);
+        if (atlas && !atlas->isNull()) {
+            int cx = (width - 64) / 2;
+            int cy = videoY + (videoH - 64) / 2;
+            NinePatchRenderer::renderSlice(&painter, *atlas, playSlice, QRect(cx, cy, 64, 64));
         }
+    }
 
-        QRect dstRect;
-        if (ctrl.dock == DockAlignment::Top && ctrl.type == ControlType::Container) {
-            int h = ctrl.height > 0 ? ctrl.height : topHeight;
-            dstRect = QRect(0, 0, width, h);
-        } else if (ctrl.dock == DockAlignment::Bottom && ctrl.type == ControlType::Container) {
-            int h = ctrl.height > 0 ? ctrl.height : bottomHeight;
-            dstRect = QRect(0, height - h, width, h);
-        } else if (ctrl.type == ControlType::Button && ctrl.stateFrames.hasState(InteractionState::Normal)) {
-            // Place inside relative layout
-            int bx = ctrl.x;
-            int by = (ctrl.dock == DockAlignment::Bottom) ? (height - bottomHeight + ctrl.y) : ctrl.y;
-            int bw = ctrl.width > 0 ? ctrl.width : 41;
-            int bh = ctrl.height > 0 ? ctrl.height : 32;
-            dstRect = QRect(bx, by, bw, bh);
-        }
+    // 3. Draw Bottom Control Bar zone
+    int bottomY = height - bottomHeight;
+    QColor bottomBg = m_themeModel->palette.bottomBarBackground.isValid()
+                          ? m_themeModel->palette.bottomBarBackground
+                          : QColor(24, 24, 26);
+    painter.fillRect(0, bottomY, width, bottomHeight, bottomBg);
+    painter.setPen(borderCol);
+    painter.drawLine(0, bottomY, width, bottomY);
 
-        if (dstRect.isValid() && !dstRect.isEmpty()) {
-            SpriteSlice slice;
-            if (ctrl.type == ControlType::Button) {
-                slice = ctrl.stateFrames.getSlice(InteractionState::Normal);
-            } else {
-                slice = ctrl.backgroundSlice;
-            }
+    // Seek row (22px)
+    QColor seekRowBg = bottomBg.lighter(115);
+    painter.fillRect(0, bottomY, width, 22, seekRowBg);
+    painter.setPen(borderCol);
+    painter.drawLine(0, bottomY + 22, width, bottomY + 22);
 
-            if (slice.isValid()) {
-                const QImage* atlas = m_themeModel->getAtlas(slice.assetId);
-                if (atlas && !atlas->isNull()) {
-                    NinePatchRenderer::renderSlice(&painter, *atlas, slice, dstRect);
-                }
+    // Seek groove & progress
+    int grooveY = bottomY + 9;
+    int grooveW = width - 24;
+    QColor seekTrack = m_themeModel->palette.seekbarTrack.isValid()
+                           ? m_themeModel->palette.seekbarTrack
+                           : QColor(45, 45, 48);
+    QColor seekProg = m_themeModel->palette.seekbarProgress.isValid()
+                          ? m_themeModel->palette.seekbarProgress
+                          : m_themeModel->palette.accentColor;
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(seekTrack);
+    painter.drawRoundedRect(12, grooveY, grooveW, 4, 2, 2);
+
+    int progW = static_cast<int>(grooveW * 0.42);
+    painter.setBrush(seekProg);
+    painter.drawRoundedRect(12, grooveY, progW, 4, 2, 2);
+
+    // Seek handle
+    QColor handleCol = m_themeModel->palette.seekbarHandle.isValid()
+                           ? m_themeModel->palette.seekbarHandle
+                           : QColor(210, 210, 215);
+    painter.setBrush(handleCol);
+    painter.setPen(borderCol);
+    painter.drawRoundedRect(12 + progW - 4, grooveY - 3, 8, 10, 2, 2);
+
+    // 4. Render control buttons from theme model
+    int btnRowY = bottomY + 24;
+    std::vector<std::string> buttonKeys = {"btn_play", "btn_stop", "btn_prev", "btn_next", "btn_open"};
+    int curX = 12;
+    for (const auto& key : buttonKeys) {
+        const auto* ctrl = m_themeModel->findControl(key);
+        if (ctrl && ctrl->stateFrames.hasState(InteractionState::Normal)) {
+            SpriteSlice slice = ctrl->stateFrames.getSlice(InteractionState::Normal);
+            const QImage* atlas = m_themeModel->getAtlas(slice.assetId);
+            if (atlas && !atlas->isNull()) {
+                int bw = ctrl->width > 0 ? ctrl->width : 41;
+                int bh = ctrl->height > 0 ? ctrl->height : 36;
+                NinePatchRenderer::renderSlice(&painter, *atlas, slice, QRect(curX, btnRowY, bw, bh));
+                curX += bw + 4;
             }
         }
     }
+
+    // Time text
+    QColor primaryTextCol = m_themeModel->palette.primaryText.isValid()
+                                ? m_themeModel->palette.primaryText
+                                : QColor(220, 220, 220);
+    painter.setPen(primaryTextCol);
+    QFont timeFont("Tahoma", 8);
+    painter.setFont(timeFont);
+    painter.drawText(QRect(curX + 8, btnRowY, 120, 36), Qt::AlignVCenter | Qt::AlignLeft, "00:01:23 / 00:04:15");
+
+    // Right side playlist toggle button
+    const auto* btnPl = m_themeModel->findControl("btn_playlist");
+    if (btnPl && btnPl->stateFrames.hasState(InteractionState::Normal)) {
+        SpriteSlice slice = btnPl->stateFrames.getSlice(InteractionState::Normal);
+        const QImage* atlas = m_themeModel->getAtlas(slice.assetId);
+        if (atlas && !atlas->isNull()) {
+            int bw = btnPl->width > 0 ? btnPl->width : 26;
+            int bh = btnPl->height > 0 ? btnPl->height : 26;
+            NinePatchRenderer::renderSlice(&painter, *atlas, slice, QRect(width - bw - 12, btnRowY + 5, bw, bh));
+        }
+    }
+
+    // Top window buttons (min, max, close)
+    std::vector<std::string> winBtnKeys = {"btn_min", "btn_max", "btn_close"};
+    int winBtnX = width - (int)winBtnKeys.size() * 18 - 8;
+    for (const auto& key : winBtnKeys) {
+        const auto* ctrl = m_themeModel->findControl(key);
+        if (ctrl && ctrl->stateFrames.hasState(InteractionState::Normal)) {
+            SpriteSlice slice = ctrl->stateFrames.getSlice(InteractionState::Normal);
+            const QImage* atlas = m_themeModel->getAtlas(slice.assetId);
+            if (atlas && !atlas->isNull()) {
+                int bw = ctrl->width > 0 ? ctrl->width : 16;
+                int bh = ctrl->height > 0 ? ctrl->height : 16;
+                NinePatchRenderer::renderSlice(&painter, *atlas, slice, QRect(winBtnX, (topHeight - bh) / 2, bw, bh));
+                winBtnX += bw + 2;
+            }
+        }
+    }
+
+    // Window border
+    painter.setPen(borderCol);
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRect(0, 0, width - 1, height - 1);
 
     painter.end();
     return preview;

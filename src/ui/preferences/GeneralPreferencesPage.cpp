@@ -1,11 +1,14 @@
 #include "GeneralPreferencesPage.h"
 #include "../../settings/SettingsTransaction.h"
+#include "../../theme/ThemeManager.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QTableWidget>
 #include <QHeaderView>
+#include <QPixmap>
+#include <QFile>
 
 namespace Jonaki {
 
@@ -195,10 +198,35 @@ void GeneralPreferencesPage::setupUi() {
     auto* grp6 = new QGroupBox("Skin & Visual Theme", page6);
     auto* f6 = new QFormLayout(grp6);
     m_cmbActiveSkin = new QComboBox(grp6);
-    m_cmbActiveSkin->addItems({"Default Dark (Skinned)", "Classic Compact", "High Contrast"});
+
+    auto themes = ThemeManager::instance().availableThemes();
+    if (themes.isEmpty()) {
+        ThemeManager::instance().scanThemes();
+        themes = ThemeManager::instance().availableThemes();
+    }
+    for (const auto& th : themes) {
+        m_cmbActiveSkin->addItem(th.name + " (" + th.id + ")", th.id);
+    }
+    if (m_cmbActiveSkin->count() == 0) {
+        m_cmbActiveSkin->addItem("Default Dark (default_dark)", "default_dark");
+        m_cmbActiveSkin->addItem("Classic Navy (classic_navy)", "classic_navy");
+        m_cmbActiveSkin->addItem("Clean Light (clean_light)", "clean_light");
+    }
+
     m_chkDarkMode = new QCheckBox("Enforce system dark palette on menus & dialogs", grp6);
 
-    f6->addRow("Active Skin:", m_cmbActiveSkin);
+    m_lblThemeInfo = new QLabel(grp6);
+    m_lblThemeInfo->setWordWrap(true);
+    m_lblThemeInfo->setStyleSheet("color: #a0a0a5; font-size: 11px;");
+
+    m_lblThemePreview = new QLabel(grp6);
+    m_lblThemePreview->setFixedSize(240, 135);
+    m_lblThemePreview->setScaledContents(true);
+    m_lblThemePreview->setStyleSheet("border: 1px solid #444448; border-radius: 4px; background: #141416;");
+
+    f6->addRow("Active Theme:", m_cmbActiveSkin);
+    f6->addRow("Description:", m_lblThemeInfo);
+    f6->addRow("Preview:", m_lblThemePreview);
     f6->addRow("", m_chkDarkMode);
     l6->addWidget(grp6);
     l6->addStretch();
@@ -242,7 +270,37 @@ void GeneralPreferencesPage::setupUi() {
     connect(m_cmbMouseLeftSingle, &QComboBox::currentIndexChanged, this, &GeneralPreferencesPage::markDirty);
     connect(m_cmbMouseLeftDouble, &QComboBox::currentIndexChanged, this, &GeneralPreferencesPage::markDirty);
     connect(m_cmbMouseWheel, &QComboBox::currentIndexChanged, this, &GeneralPreferencesPage::markDirty);
-    connect(m_cmbActiveSkin, &QComboBox::currentIndexChanged, this, &GeneralPreferencesPage::markDirty);
+    connect(m_cmbActiveSkin, &QComboBox::currentIndexChanged, this, [this]() {
+        updateThemePreview();
+        markDirty();
+    });
+    updateThemePreview();
+}
+
+void GeneralPreferencesPage::updateThemePreview() {
+    if (!m_cmbActiveSkin) return;
+    QString themeId = m_cmbActiveSkin->currentData().toString();
+    if (themeId.isEmpty()) {
+        themeId = m_cmbActiveSkin->currentText();
+    }
+    const auto* manifest = ThemeManager::instance().findManifest(themeId);
+    if (manifest) {
+        if (m_lblThemeInfo) {
+            m_lblThemeInfo->setText(QString("Author: %1 | Version: %2\n%3")
+                                        .arg(manifest->author, manifest->version, manifest->description));
+        }
+        if (m_lblThemePreview) {
+            QString prevPath = manifest->themeDirectory + "/" + manifest->previewImage;
+            if (QFile::exists(prevPath)) {
+                m_lblThemePreview->setPixmap(QPixmap(prevPath));
+            } else {
+                m_lblThemePreview->clear();
+            }
+        }
+    } else {
+        if (m_lblThemeInfo) m_lblThemeInfo->setText("Embedded clean-room fallback theme.");
+        if (m_lblThemePreview) m_lblThemePreview->clear();
+    }
 }
 
 void GeneralPreferencesPage::showSubPage(int subPageIndex) {
@@ -280,8 +338,16 @@ void GeneralPreferencesPage::loadFrom(const SettingsTransaction& tx) {
 
     m_chkGlobalMediaKeys->setChecked(tx.getBool("Keyboard", "GlobalMediaKeys", true));
 
-    m_cmbActiveSkin->setCurrentText(QString::fromStdString(tx.getString("Skin", "ActiveSkin", "Default Dark (Skinned)")));
+    std::string savedTheme = tx.getString("General", "Theme", "default_dark");
+    int idx = m_cmbActiveSkin->findData(QString::fromStdString(savedTheme));
+    if (idx < 0) {
+        idx = m_cmbActiveSkin->findText(QString::fromStdString(savedTheme), Qt::MatchContains);
+    }
+    if (idx >= 0) {
+        m_cmbActiveSkin->setCurrentIndex(idx);
+    }
     m_chkDarkMode->setChecked(tx.getBool("Skin", "DarkMode", true));
+    updateThemePreview();
 
     m_dirty = false;
 }
@@ -315,7 +381,10 @@ void GeneralPreferencesPage::saveTo(SettingsTransaction& tx) {
 
     tx.setBool("Keyboard", "GlobalMediaKeys", m_chkGlobalMediaKeys->isChecked());
 
-    tx.setString("Skin", "ActiveSkin", m_cmbActiveSkin->currentText().toStdString());
+    QString selTheme = m_cmbActiveSkin->currentData().toString();
+    if (selTheme.isEmpty()) selTheme = m_cmbActiveSkin->currentText();
+    tx.setString("General", "Theme", selTheme.toStdString());
+    tx.setString("Skin", "ActiveSkin", selTheme.toStdString());
     tx.setBool("Skin", "DarkMode", m_chkDarkMode->isChecked());
 
     m_dirty = false;
@@ -350,7 +419,8 @@ void GeneralPreferencesPage::resetToDefaults(SettingsTransaction& tx) {
 
     tx.setBool("Keyboard", "GlobalMediaKeys", true);
 
-    tx.setString("Skin", "ActiveSkin", "Default Dark (Skinned)");
+    tx.setString("General", "Theme", "default_dark");
+    tx.setString("Skin", "ActiveSkin", "default_dark");
     tx.setBool("Skin", "DarkMode", true);
 
     loadFrom(tx);

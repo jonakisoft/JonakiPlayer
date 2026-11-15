@@ -6,6 +6,7 @@
 #include "preferences/SubtitlePreferencesPage.h"
 #include "preferences/FilterControlPreferencesPage.h"
 #include "../settings/SettingsManager.h"
+#include "../theme/ThemeManager.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QSplitter>
@@ -245,6 +246,9 @@ void PreferencesDialog::applySettings() {
 
     m_tx.commit();
     SettingsManager::instance().saveToFile("jonaki_settings.ini");
+
+    std::string themeId = SettingsManager::instance().getString("General", "Theme", "default_dark");
+    ThemeManager::instance().applyTheme(QString::fromStdString(themeId));
 
     updateApplyButtonState();
     emit settingsApplied();

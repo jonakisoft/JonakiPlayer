@@ -148,6 +148,16 @@ add_executable(PreferencesDialogTest
     ../src/ui/preferences/AudioPreferencesPage.cpp
     ../src/ui/preferences/SubtitlePreferencesPage.cpp
     ../src/ui/preferences/FilterControlPreferencesPage.cpp
+    ../src/theme/ThemeManifest.cpp
+    ../src/theme/NativeThemeLoader.cpp
+    ../src/theme/ThemeManager.cpp
+    ../src/ui/SkinRenderer.cpp
+    ../src/ui/NinePatchRenderer.cpp
+    ../src/ui/PlayPauseOverlayWidget.cpp
+    ../src/ui/PotPlayerSkinCompiler.cpp
+    ../src/ui/SkinParser.cpp
+    ../src/ui/PaletteSampler.cpp
+    ../src/ui/DsfArchiveExtractor.cpp
     ../src/core/Logger.cpp
 )
 
@@ -156,6 +166,7 @@ target_link_libraries(PreferencesDialogTest PRIVATE
     Qt6::Gui
     Qt6::Widgets
     Qt6::Test
+    ZLIB::ZLIB
 )
 
 add_test(NAME PreferencesDialogTest COMMAND PreferencesDialogTest)
@@ -320,6 +331,34 @@ target_link_libraries(SkinRenderingTest PRIVATE
 )
 
 add_test(NAME SkinRenderingTest COMMAND SkinRenderingTest)
+
+# 17. Theme Manager & Native JSON Theme Engine Tests (Wave 8.3)
+add_executable(ThemeManagerTest
+    unit/test_theme_manager.cpp
+    ../src/theme/ThemeManifest.cpp
+    ../src/theme/NativeThemeLoader.cpp
+    ../src/theme/ThemeManager.cpp
+    ../src/settings/SettingsManager.cpp
+    ../src/ui/SkinRenderer.cpp
+    ../src/ui/NinePatchRenderer.cpp
+    ../src/ui/PlayPauseOverlayWidget.cpp
+    ../src/ui/PotPlayerSkinCompiler.cpp
+    ../src/ui/SkinParser.cpp
+    ../src/ui/PaletteSampler.cpp
+    ../src/ui/DsfArchiveExtractor.cpp
+    ../src/core/Logger.cpp
+)
+
+target_link_libraries(ThemeManagerTest PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Test
+    ZLIB::ZLIB
+)
+
+add_test(NAME ThemeManagerTest COMMAND ThemeManagerTest)
+
 
 
 

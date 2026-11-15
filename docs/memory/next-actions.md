@@ -57,15 +57,17 @@ This file maintains the immediate, ordered implementation tasks for active sessi
    - Modernized `SkinRenderer` with independent offscreen preview harness.
    - Comprehensive test coverage in `SkinRenderingTest` (18/18 passed), full CTest regression suite (15/15 passed), and visual evidence captured.
 
-3. [ ] **Wave 8.3 — Native JSON Theme Engine & Theme Manager (Awaiting Authorization):**
-   - Native JSON theme loader parsing `theme.json` schemas.
-   - Dynamic theme switching, active theme state, and fallback mechanisms.
-   - Clean-room popup menu styling (`CustomPopupMenuDef`).
-   - Implement `PotPlayerSkinCompiler` and `NativeThemeLoader` (JSON schema).
-   - Unify painting under single `SkinRenderer`.
-   - Malformed theme containment and default fallback.
-4. [ ] **Wave 8.4 — Visual Regression & High-DPI Validation:**
-   - High-DPI scaling validation (DPR 1.0, 1.25, 1.50).
-   - Multi-resolution geometry test suite (723×399, 800×450, 1024×576, 1366×768, Fullscreen).
-   - Component-level SSIM visual regression test.
-   - Full parity matrix sign-off.
+3. [x] **Wave 8.3 — Native JSON Theme Engine & Theme Manager (Completed & Verified):**
+   - Format-agnostic `SkinThemeModel` with semantic `ThemePalette` and schema versioning.
+   - High-security `NativeThemeLoader` and `ThemeManifest` with strict v1.0 validation, Zip Slip & path traversal defense (`isSafeAssetPath`), memory (64MB) and dimension (4096px) limits.
+   - Transactional `ThemeManager` with 7-step switching protocol, verified atomic rollback on error, multi-path discovery, and settings persistence to `General/Theme`.
+   - Three complete production themes authored: `default_dark`, `classic_navy`, `clean_light` (with `theme.json`, `atlas.png`, `preview.png`).
+   - Live UI integration across `MainWindow`, `TitleBarWidget`, `BottomControlBar`, and `PlaylistDrawer`.
+   - Upgraded `PreferencesDialog` "Skin & Visual Theme" subpage with live preview thumbnail, metadata display, and transactional apply/reset.
+   - Automated testing in `ThemeManagerTest` (14/14 passed) and full 16-target CTest suite passed 100% in 55.95s.
+   - Visual evidence generated across resolutions (723x399, 1024x576, 1366x768) and DPIs (125%, 150%).
+
+4. [ ] **Wave 8.4 — Unified Skin & Theme Management Dialog and Packaging (Awaiting Authorization):**
+   - Dedicated Skin & Theme Manager modal dialog with DSF skin import and ZIP package export.
+   - Clean-room skin packaging manifest and installation rules.
+   - Final M8 closure verification and parity matrix sign-off.

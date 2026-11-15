@@ -1,0 +1,207 @@
+{
+  "id": "clean_light",
+  "name": "Clean Light",
+  "author": "Jonaki Team",
+  "version": "1.0",
+  "description": "Clean light theme with royal blue accents for daylight viewing",
+  "schemaVersion": "1.0",
+  "minAppVersion": "0.8.0",
+  "previewImage": "preview.png",
+  "assets": {
+    "atlas.png": "atlas.png"
+  },
+  "window": {
+    "titleBarHeight": 31,
+    "bottomControlHeight": 62,
+    "defaultWidth": 723,
+    "defaultHeight": 399,
+    "minWidth": 300,
+    "minHeight": 160
+  },
+  "palette": {
+    "windowBackground": "#f5f6f8",
+    "titleBarBackground": "#e5e7eb",
+    "titleBarText": "#1f2937",
+    "bottomBarBackground": "#edf0f4",
+    "primaryText": "#1f2937",
+    "secondaryText": "#6b7280",
+    "accentColor": "#2563eb",
+    "seekbarTrack": "#d1d5db",
+    "seekbarProgress": "#2563eb",
+    "seekbarHandle": "#1d4ed8",
+    "buttonBackground": "#00000000",
+    "buttonHoverBackground": "#dfe3ea",
+    "buttonPressedBackground": "#cbd1dc",
+    "buttonText": "#374151",
+    "buttonHoverText": "#111827",
+    "borderColor": "#d1d5db",
+    "playlistBackground": "#f8fafc",
+    "playlistItemHover": "#e2e8f0",
+    "playlistItemSelected": "#cbd5e1",
+    "osdBackground": "#ccffffff",
+    "osdText": "#111827"
+  },
+  "controls": {
+    "btn_play": {
+      "width": 41,
+      "height": 36,
+      "commandId": "CMD_PLAY",
+      "tooltip": "Play",
+      "states": {
+        "normal": { "asset": "atlas.png", "rect": [0, 0, 41, 36] },
+        "hover": { "asset": "atlas.png", "rect": [41, 0, 41, 36] },
+        "pressed": { "asset": "atlas.png", "rect": [82, 0, 41, 36] },
+        "disabled": { "asset": "atlas.png", "rect": [123, 0, 41, 36] }
+      }
+    },
+    "btn_pause": {
+      "width": 41,
+      "height": 36,
+      "commandId": "CMD_PAUSE",
+      "tooltip": "Pause",
+      "states": {
+        "normal": { "asset": "atlas.png", "rect": [0, 36, 41, 36] },
+        "hover": { "asset": "atlas.png", "rect": [41, 36, 41, 36] },
+        "pressed": { "asset": "atlas.png", "rect": [82, 36, 41, 36] },
+        "disabled": { "asset": "atlas.png", "rect": [123, 36, 41, 36] }
+      }
+    },
+    "btn_stop": {
+      "width": 41,
+      "height": 36,
+      "commandId": "CMD_STOP",
+      "tooltip": "Stop",
+      "states": {
+        "normal": { "asset": "atlas.png", "rect": [0, 72, 41, 36] },
+        "hover": { "asset": "atlas.png", "rect": [41, 72, 41, 36] },
+        "pressed": { "asset": "atlas.png", "rect": [82, 72, 41, 36] },
+        "disabled": { "asset": "atlas.png", "rect": [123, 72, 41, 36] }
+      }
+    },
+    "btn_prev": {
+      "width": 41,
+      "height": 36,
+      "commandId": "CMD_PREV",
+      "tooltip": "Previous",
+      "states": {
+        "normal": { "asset": "atlas.png", "rect": [0, 108, 41, 36] },
+        "hover": { "asset": "atlas.png", "rect": [41, 108, 41, 36] },
+        "pressed": { "asset": "atlas.png", "rect": [82, 108, 41, 36] },
+        "disabled": { "asset": "atlas.png", "rect": [123, 108, 41, 36] }
+      }
+    },
+    "btn_next": {
+      "width": 41,
+      "height": 36,
+      "commandId": "CMD_NEXT",
+      "tooltip": "Next",
+      "states": {
+        "normal": { "asset": "atlas.png", "rect": [0, 144, 41, 36] },
+        "hover": { "asset": "atlas.png", "rect": [41, 144, 41, 36] },
+        "pressed": { "asset": "atlas.png", "rect": [82, 144, 41, 36] },
+        "disabled": { "asset": "atlas.png", "rect": [123, 144, 41, 36] }
+      }
+    },
+    "btn_open": {
+      "width": 41,
+      "height": 36,
+      "commandId": "CMD_OPEN",
+      "tooltip": "Open File",
+      "states": {
+        "normal": { "asset": "atlas.png", "rect": [0, 180, 41, 36] },
+        "hover": { "asset": "atlas.png", "rect": [41, 180, 41, 36] },
+        "pressed": { "asset": "atlas.png", "rect": [82, 180, 41, 36] },
+        "disabled": { "asset": "atlas.png", "rect": [123, 180, 41, 36] }
+      }
+    },
+    "btn_min": {
+      "width": 16,
+      "height": 16,
+      "commandId": "CMD_MINIMIZE",
+      "tooltip": "Minimize",
+      "states": {
+        "normal": { "asset": "atlas.png", "rect": [0, 216, 16, 16] },
+        "hover": { "asset": "atlas.png", "rect": [16, 216, 16, 16] },
+        "pressed": { "asset": "atlas.png", "rect": [32, 216, 16, 16] }
+      }
+    },
+    "btn_max": {
+      "width": 16,
+      "height": 16,
+      "commandId": "CMD_MAXIMIZE",
+      "tooltip": "Maximize/Restore",
+      "states": {
+        "normal": { "asset": "atlas.png", "rect": [48, 216, 16, 16] },
+        "hover": { "asset": "atlas.png", "rect": [64, 216, 16, 16] },
+        "pressed": { "asset": "atlas.png", "rect": [80, 216, 16, 16] }
+      }
+    },
+    "btn_close": {
+      "width": 16,
+      "height": 16,
+      "commandId": "CMD_CLOSE",
+      "tooltip": "Close",
+      "states": {
+        "normal": { "asset": "atlas.png", "rect": [96, 216, 16, 16] },
+        "hover": { "asset": "atlas.png", "rect": [112, 216, 16, 16] },
+        "pressed": { "asset": "atlas.png", "rect": [128, 216, 16, 16] }
+      }
+    },
+    "btn_pin": {
+      "width": 16,
+      "height": 16,
+      "commandId": "CMD_PIN",
+      "tooltip": "Always on Top",
+      "states": {
+        "normal": { "asset": "atlas.png", "rect": [144, 216, 16, 16] },
+        "hover": { "asset": "atlas.png", "rect": [160, 216, 16, 16] },
+        "pressed": { "asset": "atlas.png", "rect": [176, 216, 16, 16] }
+      }
+    },
+    "btn_playlist": {
+      "width": 26,
+      "height": 26,
+      "commandId": "CMD_PLAYLIST",
+      "tooltip": "Playlist (F8)",
+      "states": {
+        "normal": { "asset": "atlas.png", "rect": [200, 216, 26, 26] },
+        "hover": { "asset": "atlas.png", "rect": [226, 216, 26, 26] },
+        "pressed": { "asset": "atlas.png", "rect": [252, 216, 26, 26] }
+      }
+    }
+  },
+  "overlayAnimation": {
+    "fadeInMs": 150,
+    "holdMs": 350,
+    "fadeOutMs": 200,
+    "maxOpacity": 0.85,
+    "playSprite": {
+      "asset": "atlas.png",
+      "rect": [350, 0, 64, 64]
+    },
+    "pauseSprite": {
+      "asset": "atlas.png",
+      "rect": [420, 0, 64, 64]
+    }
+  },
+  "scrollBar": {
+    "arrowUp": {
+      "asset": "atlas.png",
+      "rect": [280, 216, 16, 16]
+    },
+    "arrowDown": {
+      "asset": "atlas.png",
+      "rect": [296, 216, 16, 16]
+    },
+    "trackVertical": {
+      "asset": "atlas.png",
+      "rect": [312, 0, 16, 64],
+      "margins": [0, 4, 0, 4]
+    },
+    "thumbMiddleVertical": {
+      "asset": "atlas.png",
+      "rect": [328, 0, 16, 64],
+      "margins": [0, 4, 0, 4]
+    }
+  }
+}

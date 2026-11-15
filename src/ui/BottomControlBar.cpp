@@ -193,12 +193,89 @@ void BottomControlBar::setLoopPoints(double aSec, double bSec, double totalSec) 
     update();
 }
 
+void BottomControlBar::applyTheme(const SkinThemeModel& model) {
+    m_palette = model.palette;
+
+    int totalH = (model.windowChrome.bottomControlHeight > 0) ? model.windowChrome.bottomControlHeight : 62;
+    setFixedHeight(totalH);
+
+    // Style Seek Slider
+    if (m_seekSlider) {
+        QString trackCol = m_palette.seekbarTrack.isValid() ? m_palette.seekbarTrack.name() : "#2d2d30";
+        QString progCol = m_palette.seekbarProgress.isValid() ? m_palette.seekbarProgress.name() : "#f0b414";
+        QString handleCol = m_palette.seekbarHandle.isValid() ? m_palette.seekbarHandle.name() : "#d0d0d5";
+        QString borderCol = m_palette.borderColor.isValid() ? m_palette.borderColor.name() : "#646468";
+
+        m_seekSlider->setStyleSheet(QString(
+            "QSlider::groove:horizontal { height: 4px; background: %1; border-radius: 2px; } "
+            "QSlider::sub-page:horizontal { background: %2; border-radius: 2px; } "
+            "QSlider::handle:horizontal { background: %3; border: 1px solid %4; width: 10px; margin: -3px 0; border-radius: 3px; } "
+            "QSlider::handle:horizontal:hover { background: #ffffff; }"
+        ).arg(trackCol, progCol, handleCol, borderCol));
+    }
+
+    // Style Volume Slider
+    if (m_volumeSlider) {
+        QString trackCol = m_palette.seekbarTrack.isValid() ? m_palette.seekbarTrack.name() : "#2d2d30";
+        QString progCol = m_palette.seekbarProgress.isValid() ? m_palette.seekbarProgress.name() : "#f0b414";
+        QString handleCol = m_palette.seekbarHandle.isValid() ? m_palette.seekbarHandle.name() : "#c8c8cd";
+
+        m_volumeSlider->setStyleSheet(QString(
+            "QSlider::groove:horizontal { height: 4px; background: %1; border-radius: 2px; } "
+            "QSlider::sub-page:horizontal { background: %2; border-radius: 2px; } "
+            "QSlider::handle:horizontal { background: %3; width: 8px; margin: -2px 0; border-radius: 2px; } "
+            "QSlider::handle:horizontal:hover { background: #ffffff; }"
+        ).arg(trackCol, progCol, handleCol));
+    }
+
+    // Style Transport Buttons
+    QString btnTextCol = m_palette.buttonText.isValid() ? m_palette.buttonText.name() : "#d0d0d0";
+    QString btnHoverBg = m_palette.buttonHoverBackground.isValid() ? m_palette.buttonHoverBackground.name() : "#323236";
+    QString btnHoverText = m_palette.buttonHoverText.isValid() ? m_palette.buttonHoverText.name() : "#ffffff";
+    QString btnPressBg = m_palette.buttonPressedBackground.isValid() ? m_palette.buttonPressedBackground.name() : "#18181a";
+
+    QString btnStyle = QString(
+        "QPushButton { background: transparent; color: %1; border: none; font-size: 13px; font-weight: bold; border-radius: 3px; } "
+        "QPushButton:hover { background: %2; color: %3; } "
+        "QPushButton:pressed { background: %4; }"
+    ).arg(btnTextCol, btnHoverBg, btnHoverText, btnPressBg);
+
+    QList<QPushButton*> btns = {m_btnPlay, m_btnPause, m_btnStop, m_btnPrev, m_btnNext, m_btnOpen, m_btnControlBox, m_btnPlaylist};
+    for (auto* b : btns) {
+        if (b) b->setStyleSheet(btnStyle);
+    }
+
+    if (m_btnMute) {
+        QString muteCol = m_palette.secondaryText.isValid() ? m_palette.secondaryText.name() : "#a0a0a0";
+        m_btnMute->setStyleSheet(QString(
+            "QPushButton { background: transparent; color: %1; border: none; font-size: 10px; } "
+            "QPushButton:hover { color: #ffffff; }"
+        ).arg(muteCol));
+    }
+
+    // Style Time Labels
+    if (m_lblCurrentTime) {
+        QString curTextCol = m_palette.primaryText.isValid() ? m_palette.primaryText.name() : "#dcdcdc";
+        m_lblCurrentTime->setStyleSheet(QString("color: %1; font-family: Tahoma; font-size: 11px;").arg(curTextCol));
+    }
+    if (m_lblTotalTime) {
+        QString totTextCol = m_palette.secondaryText.isValid() ? m_palette.secondaryText.name() : "#909090";
+        m_lblTotalTime->setStyleSheet(QString("color: %1; font-family: Tahoma; font-size: 11px;").arg(totTextCol));
+    }
+
+    update();
+}
+
 void BottomControlBar::paintEvent(QPaintEvent* event) {
     Q_UNUSED(event);
     QPainter p(this);
+
     // Draw 22px seek rail row background
-    p.fillRect(0, 0, width(), 22, QColor(32, 32, 34));
-    p.setPen(QColor(45, 45, 48));
+    QColor seekRowBg = m_palette.bottomBarBackground.isValid() ? m_palette.bottomBarBackground.lighter(115) : QColor(32, 32, 34);
+    QColor borderCol = m_palette.borderColor.isValid() ? m_palette.borderColor : QColor(45, 45, 48);
+
+    p.fillRect(0, 0, width(), 22, seekRowBg);
+    p.setPen(borderCol);
     p.drawLine(0, 0, width(), 0);
 
     // Draw A-B loop timeline markers on the seek rail if active
@@ -223,9 +300,10 @@ void BottomControlBar::paintEvent(QPaintEvent* event) {
         }
     }
 
-    // Draw 40px buttons row background
-    p.fillRect(0, 22, width(), 40, QColor(24, 24, 26));
-    p.setPen(QColor(38, 38, 40));
+    // Draw buttons row background
+    QColor btnRowBg = m_palette.bottomBarBackground.isValid() ? m_palette.bottomBarBackground : QColor(24, 24, 26);
+    p.fillRect(0, 22, width(), height() - 22, btnRowBg);
+    p.setPen(borderCol);
     p.drawLine(0, 22, width(), 22);
 }
 

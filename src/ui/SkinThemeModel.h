@@ -215,6 +215,33 @@ struct WindowChromeSpec {
 };
 
 /**
+ * @brief Semantic theme color tokens for entire application UI.
+ */
+struct ThemePalette {
+    QColor windowBackground{QColor(24, 24, 28)};
+    QColor titleBarBackground{QColor(38, 38, 42)};
+    QColor titleBarText{QColor(208, 208, 208)};
+    QColor bottomBarBackground{QColor(24, 24, 28)};
+    QColor primaryText{QColor(220, 220, 220)};
+    QColor secondaryText{QColor(144, 144, 144)};
+    QColor accentColor{QColor(240, 180, 20)}; // Amber/Gold or theme-specific
+    QColor seekbarTrack{QColor(45, 45, 48)};
+    QColor seekbarProgress{QColor(240, 180, 20)};
+    QColor seekbarHandle{QColor(208, 208, 213)};
+    QColor buttonBackground{Qt::transparent};
+    QColor buttonHoverBackground{QColor(50, 50, 54)};
+    QColor buttonPressedBackground{QColor(24, 24, 26)};
+    QColor buttonText{QColor(208, 208, 208)};
+    QColor buttonHoverText{Qt::white};
+    QColor borderColor{QColor(60, 60, 64)};
+    QColor playlistBackground{QColor(28, 28, 32)};
+    QColor playlistItemHover{QColor(40, 40, 46)};
+    QColor playlistItemSelected{QColor(50, 50, 60)};
+    QColor osdBackground{QColor(0, 0, 0, 180)};
+    QColor osdText{Qt::white};
+};
+
+/**
  * @brief Platform-neutral common intermediate representation for skin & theme layout.
  *
  * Decouples source skin formats (PotPlayer DSF/XML vs Native JSON) from the Qt SkinRenderer.
@@ -223,11 +250,17 @@ class SkinThemeModel {
 public:
     SkinThemeModel() = default;
 
-    std::string name{"DefaultSkin"};
+    std::string id{"default_dark"};
+    std::string name{"Default Dark"};
     std::string author{"Jonaki Team"};
     std::string version{"1.0"};
+    std::string description{"Default high-contrast dark theme"};
+    std::string schemaVersion{"1.0"};
+    std::string minAppVersion{"0.8.0"};
+    std::string themeDirectory;
     std::string rootControlId;
 
+    ThemePalette palette;
     std::unordered_map<std::string, ControlDefinition> controls;
     std::unordered_map<std::string, std::string> commandIndex; // commandId -> controlId
     std::unordered_map<std::string, QImage> atlases;           // assetId -> QImage

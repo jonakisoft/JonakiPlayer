@@ -4,6 +4,7 @@
 #include <QPushButton>
 #include <QLabel>
 #include <QHBoxLayout>
+#include "SkinThemeModel.h"
 
 namespace Jonaki {
 
@@ -18,6 +19,7 @@ public:
     explicit TitleBarWidget(QWidget* parent = nullptr);
 
     void setTitleText(const QString& title);
+    void applyTheme(const SkinThemeModel& model);
 
 signals:
     void mainMenuClicked();
@@ -37,6 +39,8 @@ private:
     QPushButton* m_btnMin = nullptr;
     QPushButton* m_btnMax = nullptr;
     QPushButton* m_btnClose = nullptr;
+
+    ThemePalette m_palette;
 };
 
 } // namespace Jonaki

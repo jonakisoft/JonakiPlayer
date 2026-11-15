@@ -64,6 +64,10 @@ private:
     // Sub-page 6: Skin / Theme (Dialog 376)
     QComboBox* m_cmbActiveSkin = nullptr;
     QCheckBox* m_chkDarkMode = nullptr;
+    QLabel* m_lblThemeInfo = nullptr;
+    QLabel* m_lblThemePreview = nullptr;
+
+    void updateThemePreview();
 
     bool m_dirty = false;
     void markDirty();

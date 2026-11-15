@@ -32,7 +32,8 @@ To maintain absolute engineering integrity, every directive, attribute, and beha
 | **Interactive**| `<PlayPauseWidget>` | `Image`, `AlphaMode`, `PlayImageLeft/Top/Width/Height`, `PauseImageLeft/Top/Width/Height` | **Supported (Implemented in Wave 8.2)** | DRO / SI | Centered play/pause fade overlay (`PlayPauseOverlayWidget`). Timing: 150ms in, 350ms hold, 250ms out with smooth retriggering. |
 | **Chrome** | `<ScrollBar>` (Composite) | `<ArrowUp/Down>`, `<ThumbUp/Down/Middle>` | **Supported (Implemented in Wave 8.2)** | SRE / DRO | Custom 3-patch scrollbar thumbs, track, and 4-state arrow buttons from `ScrollBar.bmp`. |
 | **Chrome** | `<WindowType0/1/2>` | `TopLeft`, `TopRight`, `BottomLeft`, `BottomRight`, `Left`, `Right`, `Top`, `Bottom`, `Center` | **Supported (Implemented in Wave 8.2)** | SRE / DRO | 9-patch window chrome border slicing from `Window.png` via `NinePatchRenderer`. |
-| **Menus** | `<CustomPopupMenuDef>` | `CmdID`, `Title`, `FontName`, `FontSize`, `ItemHeight` | **Scheduled for M8.3** | SRE / DRO | Clean-room popup menu template styling. |
+| **Menus** | `<CustomPopupMenuDef>` | `CmdID`, `Title`, `FontName`, `FontSize`, `ItemHeight` | **Supported (Implemented in Wave 8.3 via ThemePalette)** | SRE / DRO | Clean-room popup menu template styling synchronized with `ThemePalette`. |
+| **Native Theme** | `theme.json` (JSON v1.0) | `id`, `name`, `author`, `version`, `palette`, `window`, `controls`, `overlayAnimation`, `scrollBar` | **Supported (Implemented in Wave 8.3)** | DRO | Clean-room Native JSON Theme Engine, verified in `NativeThemeLoader` and `ThemeManager`. |
 | **Macro** | `#if / #else / #endif` | `Var == Val` conditions | **Supported** | SRE | Preprocessor conditionally branches layout on language/mode. |
 | **Korean VOD** | Korean Chat / VOD modules | Broadcast UI, Chat, Kakao TV | **Excluded (Non-Goal)** | SRE | Proprietary Korean broadcast services (Out of scope per SPEC.md). |
 
