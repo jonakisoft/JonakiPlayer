@@ -1,7 +1,7 @@
 # PROJECT_CONTEXT.md — Primary Project Context
 
-> **Last Updated:** 2026-11-09  
-> **Status:** Active Development — Milestone M0 (Project Initialization & Reconnaissance)
+> **Last Updated:** 2026-11-16  
+> **Status:** Milestone M8 (Skin Engine Fidelity & Unified Theme Architecture) Completed & Verified
 
 ---
 
@@ -13,9 +13,9 @@ JonakiPlayer is an autonomous, clean-room, cross-platform reimplementation of **
 
 ## 2. Current Development Stage & Milestones
 
-- **Active Milestone:** **M7 — Advanced Features & Preferences Dialog Hierarchy**
-- **Last Completed Milestone:** **M6 — Audio & Video Processing Systems**
-- **Overall Progress:** Milestones M0 through M6 completed and verified. 10-band equalizer, dynamic audio normalizer, hardware/software deinterlacing, audio delay adjustment, and video aspect ratio scaling implemented and covered by 7 passing CTest targets.
+- **Active Milestone:** **M8 — Skin Engine Fidelity & Unified Theme Architecture (Completed & Verified)**
+- **Next Milestone:** **M9 — Core Subtitle Systems, Advanced ASS/SSA Styles & OSD (Awaiting Authorization)**
+- **Overall Progress:** Milestones M0 through M8 completed and verified. Full application UI theming, Common Intermediate Representation (`SkinThemeModel`), unified Qt `SkinRenderer`, PotPlayer skin compiler (`.dsf` / XML), clean-room native JSON theme engine (`default_dark`, `classic_navy`, `clean_light`), dedicated theme preferences UI, standalone Windows release packaging, and automated visual regression test suite passing 100% across all 17 registered CTest targets.
 
 ### Milestone Schedule Summary
 
@@ -28,10 +28,10 @@ JonakiPlayer is an autonomous, clean-room, cross-platform reimplementation of **
 | **M4** | Playlist & Interaction System | **Completed** 🟢 | Playlist drawer, drag-drop, hotkeys, mouse gestures |
 | **M5** | Subtitle Engine & OSD System | **Completed** 🟢 | SRT, ASS/SSA rendering, styling, delay adjustment, OSD |
 | **M6** | Audio & Video Processing | **Completed** 🟢 | Equalizer, dynaudnorm, deinterlacing, aspect ratio |
-| **M7** | Advanced Features | **In Progress** | Streaming URLs, capture, hardware decoding selection, preferences |
-| **M8** | Visual & Functional Parity Audit | Pending | Screenshot comparison, parity matrix sign-off |
-| **M9** | Stability & Optimization | Pending | Benchmarks, memory leak tests, stress playback |
-| **M10** | Packaging & Release Engineering | Pending | Windows installer / portable zip, Linux AppImage/packages |
+| **M7** | Advanced Features & Remediation | **Completed** 🟢 | Streaming URLs, capture safety, HWDEC selection, preferences |
+| **M8** | Skin Engine Fidelity & Unified Theming | **Completed** 🟢 | Common IR, 9-patch engine, 3 native themes, Preferences UI, standalone packaging |
+| **M9** | Subtitle Engine Depth & ASS/SSA Styling | Pending | Advanced font attachment caching, karaoke timers, secondary subtitle tracks |
+| **M10** | Release Engineering & Cross-Platform Distribution | Pending | Multi-platform installers, auto-updater, performance stress benchmarks |
 
 ---
 

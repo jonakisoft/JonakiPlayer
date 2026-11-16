@@ -67,7 +67,21 @@ This file maintains the immediate, ordered implementation tasks for active sessi
    - Automated testing in `ThemeManagerTest` (14/14 passed) and full 16-target CTest suite passed 100% in 55.95s.
    - Visual evidence generated across resolutions (723x399, 1024x576, 1366x768) and DPIs (125%, 150%).
 
-4. [ ] **Wave 8.4 — Unified Skin & Theme Management Dialog and Packaging (Awaiting Authorization):**
-   - Dedicated Skin & Theme Manager modal dialog with DSF skin import and ZIP package export.
-   - Clean-room skin packaging manifest and installation rules.
-   - Final M8 closure verification and parity matrix sign-off.
+4. [x] **Wave 8.4 — Unified Skin & Theme Management, Full App Integration & Release Validation (Completed & Verified):**
+   - Completed build and linking of `JonakiPlayer` and `AppVisualRegressionTest`.
+   - Unified Skin & Theme Management interface integrated into `Preferences -> General -> Skin & Theme` (Dialog 376 layout): theme combobox, active indicator, dynamic 240x135 thumbnail preview, metadata labels, error banners, and action buttons (`Apply Theme Now`, `Restore Default Dark`, `Rescan Themes`, `Import Theme / Skin...`).
+   - Full application theming across `MainWindow` (title bar, bottom control bar, seekbar, volume, playlist drawer, video container), `PreferencesDialog` (tree, groupboxes, buttons), `OpenUrlDialog`, `ContextMenuBuilder` (dynamic theme colors), and OSD synchronization via `MpvPlaybackEngine::setOsdColors`.
+   - Global application palette propagation via `ThemeManager::applyApplicationPalette` (`qApp->setPalette(pal)`).
+   - Security hardening: Symlink and directory junction rejection in `NativeThemeLoader::isSafeAssetPath`; SVG vector sanitization in `NativeThemeLoader::validateSvgSecurity` (XXE, scripts, event handlers, external URLs).
+   - Dual-pipeline convergence verified: Native JSON themes and PotPlayer `.dsf`/XML skins both compile cleanly into unified `SkinThemeModel`.
+   - Runtime theme switching during playback verified with 100% invariant preservation (position, speed, playlist, subtitle sync, A-B repeat loop points, active hardware decoder).
+   - Visual regression testing in `AppVisualRegressionTest`: 9/9 passed (100%), capturing real application screenshots across all 3 themes (`default_dark`, `classic_navy`, `clean_light`) at 723x399, 1024x576, 1366x768, playlist drawer open, Preferences pages, Open URL dialog, and context menus.
+   - Standalone Windows release package built in `dist/JonakiPlayer-Release-Windows/`: 182 files, 257.86 MB, complete DLL runtime dependencies, 0 proprietary PotPlayer assets.
+   - Standalone execution verified in `tools/verify_standalone_package.py` with sanitized PATH containing 0 MSYS2/GCC dependencies. Real application screenshot generated at `docs/reverse-engineering/evidence/app_standalone_packaged_run.png`.
+   - Full test suite verified: all 17 registered CTest targets passing 100% in 58.21s.
+
+---
+
+## Next Milestone: M9 — Core Subtitle Systems, Advanced ASS/SSA Styles & OSD
+
+*Awaiting user review and authorization before beginning M9.*

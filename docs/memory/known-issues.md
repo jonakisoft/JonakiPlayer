@@ -36,6 +36,11 @@ This document records active technical limitations, known defects, and pending f
 - **Impact:** Stale loop bounds persisted across media load because native `ab-loop-a` and `ab-loop-b` were not cleared.
 - **Resolution:** Native properties cleared to `"no"` on `loadMedia()`, `stop()`, and `shutdown()`. Verified real playback wrapping in `ABRepeatTest`.
 
+### ISS-007: Standalone Packaging Platform Plugin Deployment (`qoffscreen.dll`)
+- **Status:** Resolved
+- **Impact:** `windeployqt` by default only deploys `qwindows.dll` to `platforms/`. Headless verification or automated test runners requesting `-platform offscreen` hung on a modal message box.
+- **Resolution:** Added explicit copy of `qoffscreen.dll` to `platforms/` in `tools/package_windows_release.py`. Verified in `tools/verify_standalone_package.py`.
+
 ---
 
 ## Platform-Specific Constraints

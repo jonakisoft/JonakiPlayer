@@ -65,6 +65,7 @@ public:
 
     // --- On-Screen Display (OSD) ---
     void showOsdMessage(const std::string& text, int durationMs = 1500) override;
+    void setOsdColors(const std::string& osdColor, const std::string& osdBorderColor) override;
     void setAudioDelay(double seconds) override;
     double getAudioDelay() const override;
 

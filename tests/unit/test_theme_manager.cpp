@@ -29,6 +29,13 @@ private slots:
     void testSwitchingRollbackOnError();
     void testSettingsPersistence();
     void testEmbeddedFallback();
+    void testSymlinkEscapeRejection();
+    void testMaliciousSvgRejection();
+    void testCorruptedThemeJsonRejection();
+    void testOversizedImageRejection();
+    void testMissingAtlasRejection();
+    void testStartupFallback();
+    void testPotPlayerSkinCompilation();
     void testGenerateVisualEvidence();
 };
 
@@ -223,6 +230,192 @@ void ThemeManagerTest::testEmbeddedFallback() {
     QCOMPARE(mgr.activeThemeId(), QString("embedded_dark"));
     QVERIFY(mgr.activeModel() != nullptr);
     QVERIFY(mgr.activeModel()->palette.windowBackground.isValid());
+}
+
+void ThemeManagerTest::testSymlinkEscapeRejection() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    QTemporaryDir outsideDir;
+    QVERIFY(outsideDir.isValid());
+    QString outsideFile = outsideDir.filePath("secret.txt");
+    QFile f(outsideFile);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("secret");
+    f.close();
+
+    QString symlinkPath = tempDir.filePath("symlink.png");
+    QFile::link(outsideFile, symlinkPath);
+
+    QString canonical;
+    bool ok = NativeThemeLoader::isSafeAssetPath("symlink.png", tempDir.path(), &canonical);
+    if (QFileInfo(symlinkPath).isSymLink()) {
+        QVERIFY(!ok);
+    }
+}
+
+void ThemeManagerTest::testMaliciousSvgRejection() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    // 1. XXE attack SVG
+    QString xxeSvg = tempDir.filePath("xxe.svg");
+    QFile f1(xxeSvg);
+    QVERIFY(f1.open(QIODevice::WriteOnly));
+    f1.write(
+        "<?xml version=\"1.0\"?>\n"
+        "<!DOCTYPE svg SYSTEM \"http://attacker.com/evil.dtd\">\n"
+        "<svg><text>XXE</text></svg>"
+    );
+    f1.close();
+    QString err;
+    QVERIFY(!NativeThemeLoader::validateSvgSecurity(xxeSvg, &err));
+    QVERIFY(err.contains("XML Entity") || err.contains("external DTD"));
+
+    // 2. Script injection SVG
+    QString scriptSvg = tempDir.filePath("script.svg");
+    QFile f2(scriptSvg);
+    QVERIFY(f2.open(QIODevice::WriteOnly));
+    f2.write(
+        "<svg><script>alert('xss')</script></svg>"
+    );
+    f2.close();
+    QVERIFY(!NativeThemeLoader::validateSvgSecurity(scriptSvg, &err));
+    QVERIFY(err.contains("script") || err.contains("Executable"));
+
+    // 3. External network URL SVG
+    QString urlSvg = tempDir.filePath("url.svg");
+    QFile f3(urlSvg);
+    QVERIFY(f3.open(QIODevice::WriteOnly));
+    f3.write(
+        "<svg><image href=\"https://malicious.com/tracker.png\"/></svg>"
+    );
+    f3.close();
+    QVERIFY(!NativeThemeLoader::validateSvgSecurity(urlSvg, &err));
+    QVERIFY(err.contains("External network URL"));
+
+    // 4. Valid clean SVG
+    QString validSvg = tempDir.filePath("valid.svg");
+    QFile f4(validSvg);
+    QVERIFY(f4.open(QIODevice::WriteOnly));
+    f4.write(
+        "<svg width=\"100\" height=\"100\"><rect width=\"100\" height=\"100\" fill=\"red\"/></svg>"
+    );
+    f4.close();
+    QVERIFY(NativeThemeLoader::validateSvgSecurity(validSvg, &err));
+}
+
+void ThemeManagerTest::testCorruptedThemeJsonRejection() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    QString jsonPath = tempDir.filePath("theme.json");
+    QFile f(jsonPath);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("{ invalid json [}");
+    f.close();
+
+    SkinThemeModel model;
+    QStringList diags;
+    QVERIFY(!NativeThemeLoader::loadThemeFromDirectory(tempDir.path(), model, &diags));
+    QVERIFY(!diags.isEmpty());
+}
+
+void ThemeManagerTest::testOversizedImageRejection() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    QJsonObject root;
+    root["id"] = "oversized_theme";
+    root["name"] = "Oversized Theme";
+    root["version"] = "1.0";
+    root["schemaVersion"] = "1.0";
+    root["minAppVersion"] = "0.8.0";
+
+    QJsonObject assets;
+    assets["atlas"] = "huge.png";
+    root["assets"] = assets;
+
+    QFile jsonFile(tempDir.filePath("theme.json"));
+    QVERIFY(jsonFile.open(QIODevice::WriteOnly));
+    jsonFile.write(QJsonDocument(root).toJson());
+    jsonFile.close();
+
+    QImage huge(4097, 10, QImage::Format_ARGB32);
+    huge.fill(Qt::black);
+    QVERIFY(huge.save(tempDir.filePath("huge.png")));
+
+    SkinThemeModel model;
+    QStringList diags;
+    QVERIFY(!NativeThemeLoader::loadThemeFromDirectory(tempDir.path(), model, &diags));
+    QVERIFY(diags.join(" ").contains("exceeds dimension limit"));
+}
+
+void ThemeManagerTest::testMissingAtlasRejection() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    QJsonObject root;
+    root["id"] = "missing_atlas_theme";
+    root["name"] = "Missing Atlas Theme";
+    root["version"] = "1.0";
+    root["schemaVersion"] = "1.0";
+    root["minAppVersion"] = "0.8.0";
+
+    QJsonObject assets;
+    assets["atlas"] = "missing.png";
+    root["assets"] = assets;
+
+    QFile jsonFile(tempDir.filePath("theme.json"));
+    QVERIFY(jsonFile.open(QIODevice::WriteOnly));
+    jsonFile.write(QJsonDocument(root).toJson());
+    jsonFile.close();
+
+    SkinThemeModel model;
+    QStringList diags;
+    QVERIFY(!NativeThemeLoader::loadThemeFromDirectory(tempDir.path(), model, &diags));
+    QVERIFY(diags.join(" ").contains("Security violation or missing asset"));
+}
+
+void ThemeManagerTest::testStartupFallback() {
+    auto& mgr = ThemeManager::instance();
+    SettingsManager::instance().setString("General", "Theme", "completely_nonexistent_theme_404");
+
+    mgr.initialize("completely_nonexistent_theme_404");
+    QVERIFY(mgr.activeThemeId() == "default_dark" || mgr.activeThemeId() == "embedded_dark");
+    QVERIFY(mgr.activeModel() != nullptr);
+}
+
+void ThemeManagerTest::testPotPlayerSkinCompilation() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    QString xmlContent =
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+        "<Skin Title=\"Synthetic PotPlayer Test Skin\" Author=\"Tester\" Version=\"1.0\">\n"
+        "  <Image File=\"Main.png\">\n"
+        "    <SubImage Id=\"play_btn\" Left=\"0\" Top=\"0\" Width=\"20\" Height=\"20\" Alignment=\"5\"/>\n"
+        "  </Image>\n"
+        "</Skin>";
+
+    QFile xmlFile(tempDir.filePath("Skin.xml"));
+    QVERIFY(xmlFile.open(QIODevice::WriteOnly));
+    xmlFile.write(xmlContent.toUtf8());
+    xmlFile.close();
+
+    QImage atlas(64, 64, QImage::Format_ARGB32);
+    atlas.fill(Qt::darkCyan);
+    QVERIFY(atlas.save(tempDir.filePath("Main.png")));
+
+    auto& mgr = ThemeManager::instance();
+    QString err;
+    bool ok = mgr.loadPotPlayerSkin(tempDir.path(), &err);
+    QVERIFY2(ok, qPrintable(err));
+
+    QVERIFY(mgr.activeModel() != nullptr);
+    QVERIFY(mgr.activeModel()->hasAtlas("Main.png"));
+
+    mgr.applyTheme("default_dark");
 }
 
 void ThemeManagerTest::testGenerateVisualEvidence() {

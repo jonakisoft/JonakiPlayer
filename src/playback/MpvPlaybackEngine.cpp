@@ -642,6 +642,22 @@ void MpvPlaybackEngine::showOsdMessage(const std::string& text, int durationMs) 
 #endif
 }
 
+void MpvPlaybackEngine::setOsdColors(const std::string& osdColor, const std::string& osdBorderColor) {
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        if (!osdColor.empty()) {
+            mpv_set_property_string(m_mpv, "osd-color", osdColor.c_str());
+        }
+        if (!osdBorderColor.empty()) {
+            mpv_set_property_string(m_mpv, "osd-border-color", osdBorderColor.c_str());
+        }
+    }
+#else
+    (void)osdColor;
+    (void)osdBorderColor;
+#endif
+}
+
 void MpvPlaybackEngine::setAudioDelay(double seconds) {
     double clamped = std::clamp(seconds, -10.0, 10.0);
 #if defined(HAVE_MPV)

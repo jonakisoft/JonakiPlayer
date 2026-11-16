@@ -101,6 +101,10 @@ public:
 
     // --- On-Screen Display (OSD) ---
     virtual void showOsdMessage(const std::string& text, int durationMs = 1500) = 0;
+    virtual void setOsdColors(const std::string& osdColor, const std::string& osdBorderColor) {
+        (void)osdColor;
+        (void)osdBorderColor;
+    }
 
     // --- Audio Delay ---
     virtual void setAudioDelay(double seconds) = 0;

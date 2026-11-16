@@ -72,3 +72,30 @@ Label text colors are resolved dynamically by reading pixel colors from the acti
 ## 4. Architectural Target for Milestone M8
 
 All supported and upcoming directives will compile into the unified **SkinThemeModel** Intermediate Representation (IR), decoupling skin sources (PotPlayer `.dsf` vs Native Jonaki `.json`) from the single Qt `SkinRenderer`.
+
+---
+
+## 5. Wave 8.4 Dual-Pipeline Convergence & Third-Party Compatibility Scope
+
+### 5.1 Fully Supported Clean-Room Scope
+Milestone M8 establishes 100% feature parity for the core clean-room PotPlayer skin model:
+- Monolithic PNG atlas and sub-atlas extraction via `DsfArchiveExtractor`.
+- XML layout normalization across `Skin.xml`, `Main.txt`, `BottomVideo.txt`, `Title.txt`, and `Bottom.txt`.
+- 4-frame horizontal button stride computation into `StateFrameMap`.
+- `NinePatchRenderer` supporting single slice (1:1), 3-patch (horizontal & vertical), and 9-patch edge tiling and center stretching.
+- Dynamic bitmap palette sampling (`ColorX`, `ColorY`, `DimTextColorX`, `OverColorX`).
+- Centered play/pause fade overlay widget with 150ms in, 350ms hold, 250ms out animation ticker.
+- Window chrome border slicing (top, bottom, left, right, corners) from `Window.png`.
+- Custom composite scrollbar parsing and rendering (`ScrollBar.bmp`).
+- Native JSON theme schema (v1.0) with SVG vector scaling, tokenized colors, and dark/navy/light theme definitions.
+
+### 5.2 Documented Third-Party Compatibility Limitations
+Third-party community PotPlayer skins created over the past 15 years may exhibit non-standard extensions:
+1. **DirectShow / VMR9 Hardware Blitter Hooks:**
+   - Some legacy skins attempt to register raw GDI hook callbacks for direct blitting onto the DirectShow video window surface. JonakiPlayer isolates `VideoOpenGLWidget` (`mpv_render_context`) from GDI blitters for cross-platform stability (Windows/Linux).
+2. **Proprietary Scripting Plugins:**
+   - Advanced skins referencing custom Win32 `.dll` plugin extensions (e.g., custom Equalizer visualizations or Korean chat clients) are safely ignored; core playback and transport controls remain fully functional.
+3. **Non-Standard Charset / Encoding in XML:**
+   - Skins using EUC-KR / CP949 without UTF-8 declaration are automatically pre-processed by `DsfArchiveExtractor` using safe UTF-8 conversion.
+4. **Extreme Coordinate Overflows:**
+   - Malformed third-party skins specifying atlas coordinates beyond bitmap dimensions fall back gracefully to neutral procedural bounding boxes without application crash.

@@ -42,6 +42,11 @@ public:
                                 const QString& themeDirectory,
                                 QString* outCanonicalPath = nullptr);
 
+    /**
+     * @brief Inspects an SVG file to ensure it does not contain XXE, scripts, or external network references.
+     */
+    static bool validateSvgSecurity(const QString& filePath, QString* outError = nullptr);
+
 private:
     static bool parsePalette(const QJsonObject& paletteObj, ThemePalette& outPalette, QStringList* diags);
     static bool parseControls(const QJsonObject& controlsObj, SkinThemeModel& outModel, QStringList* diags);

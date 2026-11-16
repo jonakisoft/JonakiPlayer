@@ -71,6 +71,17 @@ public:
      */
     bool registerThemeDirectory(const QString& dirPath, QString* errorMessage = nullptr);
 
+    /**
+     * @brief Ingests, compiles, and activates a Daum/Kakao PotPlayer skin (.dsf or directory).
+     * Compiles to SkinThemeModel and activates through the unified SkinRenderer.
+     */
+    bool loadPotPlayerSkin(const QString& skinPath, QString* errorMessage = nullptr);
+
+    /**
+     * @brief Applies theme palette colors globally to QApplication.
+     */
+    void applyApplicationPalette(const SkinThemeModel& model);
+
 signals:
     void themeChanged(const QString& themeId, const SkinThemeModel& model);
     void themeListUpdated();

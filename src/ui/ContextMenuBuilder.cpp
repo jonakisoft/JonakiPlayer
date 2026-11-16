@@ -3,6 +3,7 @@
 #include "FrameCaptureHelper.h"
 #include "OpenUrlDialog.h"
 #include "../playback/IPlaybackEngine.h"
+#include "../theme/ThemeManager.h"
 #include <QFileDialog>
 #include <QInputDialog>
 #include <QMessageBox>
@@ -13,12 +14,21 @@ namespace Jonaki {
 
 std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
     auto menu = std::make_unique<QMenu>(parentWindow);
-    menu->setStyleSheet(
-        "QMenu { background: #202024; color: #dcdcdc; border: 1px solid #3c3c40; font-family: Tahoma; font-size: 11px; padding: 2px; } "
+
+    auto model = ThemeManager::instance().activeModel();
+    QColor bg = model ? model->palette.windowBackground : QColor(32, 32, 36);
+    QColor fg = model ? model->palette.primaryText : QColor(220, 220, 220);
+    QColor border = model ? model->palette.borderColor : QColor(60, 60, 64);
+    QColor hoverBg = model ? ((model->palette.buttonHoverBackground.isValid() && model->palette.buttonHoverBackground != Qt::transparent) ? model->palette.buttonHoverBackground : model->palette.windowBackground.lighter(130)) : QColor(53, 53, 58);
+    QColor hoverFg = model ? model->palette.buttonHoverText : Qt::white;
+    QColor sep = model ? model->palette.borderColor : QColor(56, 56, 60);
+
+    menu->setStyleSheet(QString(
+        "QMenu { background: %1; color: %2; border: 1px solid %3; font-family: Tahoma; font-size: 11px; padding: 2px; } "
         "QMenu::item { padding: 4px 20px 4px 20px; } "
-        "QMenu::item:selected { background: #35353a; color: #ffffff; } "
-        "QMenu::separator { height: 1px; background: #38383c; margin: 3px 5px; }"
-    );
+        "QMenu::item:selected { background: %4; color: %5; } "
+        "QMenu::separator { height: 1px; background: %6; margin: 3px 5px; }"
+    ).arg(bg.name(), fg.name(), border.name(), hoverBg.name(), hoverFg.name(), sep.name()));
 
     // 1. Open Submenu
     auto* openMenu = menu->addMenu("Open");

@@ -1,8 +1,13 @@
 #include "ThemeManager.h"
 #include "../settings/SettingsManager.h"
 #include "../core/Logger.h"
+#include "../ui/PotPlayerSkinCompiler.h"
+#include "../ui/PaletteSampler.h"
 
 #include <QDir>
+#include <QFileInfo>
+#include <QPalette>
+#include <QApplication>
 #include <QCoreApplication>
 #include <QStandardPaths>
 
@@ -38,6 +43,7 @@ void ThemeManager::initialize(const QString& preferredThemeId) {
             m_activeModel = createEmbeddedFallbackModel();
             m_activeThemeId = "embedded_dark";
             SkinRenderer::instance().setThemeModel(m_activeModel);
+            applyApplicationPalette(*m_activeModel);
             emit themeChanged(m_activeThemeId, *m_activeModel);
         }
     }
@@ -165,6 +171,7 @@ bool ThemeManager::applyTheme(const QString& themeId, QString* errorMessage) {
     m_activeModel = tempModel;
     m_activeThemeId = themeId;
     SkinRenderer::instance().setThemeModel(m_activeModel);
+    applyApplicationPalette(*m_activeModel);
 
     // 4. Persist to settings
     SettingsManager::instance().setString("General", "Theme", themeId.toStdString());
@@ -175,6 +182,91 @@ bool ThemeManager::applyTheme(const QString& themeId, QString* errorMessage) {
     // 5. Notify all components
     emit themeChanged(themeId, *m_activeModel);
     return true;
+}
+
+bool ThemeManager::loadPotPlayerSkin(const QString& skinPath, QString* errorMessage) {
+    QFileInfo fi(skinPath);
+    if (!fi.exists()) {
+        if (errorMessage) *errorMessage = "Skin file or directory does not exist: " + skinPath;
+        return false;
+    }
+
+    PotPlayerSkinCompiler compiler;
+    PaletteSampler sampler;
+
+    bool success = false;
+    if (fi.isDir()) {
+        success = compiler.compileFromDirectory(skinPath, sampler);
+    } else if (fi.isFile() && fi.suffix().compare("dsf", Qt::CaseInsensitive) == 0) {
+        QString extractBase = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/jonaki/skins/" + fi.completeBaseName();
+        QDir().mkpath(extractBase);
+        success = compiler.compileFromDsf(skinPath, extractBase, sampler);
+    } else {
+        if (errorMessage) *errorMessage = "Unsupported skin format (must be .dsf or directory): " + skinPath;
+        return false;
+    }
+
+    if (!success) {
+        if (errorMessage) {
+            *errorMessage = compiler.diagnostics().join("; ");
+            if (errorMessage->isEmpty()) *errorMessage = "PotPlayer skin compilation failed";
+        }
+        return false;
+    }
+
+    auto model = compiler.themeModel();
+    if (!model) {
+        if (errorMessage) *errorMessage = "Skin compilation did not produce a valid ThemeModel";
+        return false;
+    }
+
+    // Preflight fallback checks
+    if (!model->palette.windowBackground.isValid()) {
+        model->palette.windowBackground = QColor(24, 24, 28);
+    }
+    if (!model->palette.primaryText.isValid()) {
+        model->palette.primaryText = QColor(220, 220, 220);
+    }
+
+    m_activeModel = model;
+    m_activeThemeId = QString::fromStdString(model->id);
+    if (m_activeThemeId.isEmpty()) {
+        m_activeThemeId = fi.baseName();
+    }
+
+    SkinRenderer::instance().setThemeModel(m_activeModel);
+    applyApplicationPalette(*m_activeModel);
+
+    Logger::info("ThemeManager: Successfully compiled and activated PotPlayer skin '" + m_activeThemeId.toStdString() + "'");
+    emit themeChanged(m_activeThemeId, *m_activeModel);
+    return true;
+}
+
+void ThemeManager::applyApplicationPalette(const SkinThemeModel& model) {
+    if (!qApp) return;
+
+    QPalette pal = qApp->palette();
+    const auto& tp = model.palette;
+
+    if (tp.windowBackground.isValid()) pal.setColor(QPalette::Window, tp.windowBackground);
+    if (tp.primaryText.isValid()) pal.setColor(QPalette::WindowText, tp.primaryText);
+    if (tp.playlistBackground.isValid()) pal.setColor(QPalette::Base, tp.playlistBackground);
+    if (tp.playlistItemHover.isValid()) pal.setColor(QPalette::AlternateBase, tp.playlistItemHover);
+    if (tp.osdBackground.isValid()) pal.setColor(QPalette::ToolTipBase, tp.osdBackground);
+    if (tp.osdText.isValid()) pal.setColor(QPalette::ToolTipText, tp.osdText);
+    if (tp.primaryText.isValid()) pal.setColor(QPalette::Text, tp.primaryText);
+    if (tp.buttonBackground.isValid() && tp.buttonBackground != Qt::transparent) {
+        pal.setColor(QPalette::Button, tp.buttonBackground);
+    } else if (tp.windowBackground.isValid()) {
+        pal.setColor(QPalette::Button, tp.windowBackground.lighter(115));
+    }
+    if (tp.buttonText.isValid()) pal.setColor(QPalette::ButtonText, tp.buttonText);
+    if (tp.accentColor.isValid()) pal.setColor(QPalette::Highlight, tp.accentColor);
+    pal.setColor(QPalette::HighlightedText, Qt::white);
+    if (tp.borderColor.isValid()) pal.setColor(QPalette::Mid, tp.borderColor);
+    if (tp.secondaryText.isValid()) pal.setColor(QPalette::PlaceholderText, tp.secondaryText);
+
+    qApp->setPalette(pal);
 }
 
 std::shared_ptr<SkinThemeModel> ThemeManager::createEmbeddedFallbackModel() {

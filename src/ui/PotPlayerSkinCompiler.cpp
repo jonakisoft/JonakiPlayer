@@ -70,6 +70,7 @@ bool PotPlayerSkinCompiler::compileFromDirectory(const QString& skinDir, Palette
 
     // Standard PotPlayer layout files to compile in logical order
     static const QStringList layoutFiles = {
+        "Skin.xml",
         "Common.txt",
         "VideoSkin.xml",
         "TopCommon.txt",

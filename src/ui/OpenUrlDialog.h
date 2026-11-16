@@ -2,6 +2,7 @@
 
 #include <QDialog>
 #include <QStringList>
+#include "SkinThemeModel.h"
 
 class QComboBox;
 class QCheckBox;
@@ -50,6 +51,8 @@ public:
      */
     bool isStoreEnteredUrlsOnlyEnabled() const;
     void setStoreEnteredUrlsOnlyEnabled(bool enabled);
+
+    void applyTheme(const SkinThemeModel& model);
 
     /**
      * @brief Sets the maximum number of history items to retain.

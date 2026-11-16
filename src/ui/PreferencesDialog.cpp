@@ -108,6 +108,14 @@ void PreferencesDialog::setupUi() {
     connect(m_btnReset, &QPushButton::clicked, this, &PreferencesDialog::resetCurrentPage);
     connect(m_btnExport, &QPushButton::clicked, this, &PreferencesDialog::exportSettings);
 
+    // Initial theme styling & live updates
+    if (auto m = ThemeManager::instance().activeModel()) {
+        applyTheme(*m);
+    }
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this](const QString&, const SkinThemeModel& model) {
+        applyTheme(model);
+    });
+
     // Wire dirty change notification from pages
     auto connectPage = [this](PreferencesPageBase* page) {
         connect(page, &PreferencesPageBase::pageModified, this, &PreferencesDialog::onPageModified);
@@ -298,6 +306,30 @@ void PreferencesDialog::exportSettings() {
     } else {
         QMessageBox::critical(this, "Export Failed", "Failed to write settings to:\n" + path);
     }
+}
+
+void PreferencesDialog::applyTheme(const SkinThemeModel& model) {
+    const auto& pal = model.palette;
+    setStyleSheet(QString(
+        "QDialog { background: %1; color: %2; } "
+        "QTreeWidget { background: %3; color: %2; border: 1px solid %4; border-radius: 4px; padding: 4px; } "
+        "QTreeWidget::item:selected { background: %5; color: %6; } "
+        "QTreeWidget::item:hover:!selected { background: %7; } "
+        "QGroupBox { font-weight: bold; border: 1px solid %4; border-radius: 4px; margin-top: 10px; padding-top: 12px; } "
+        "QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 8px; padding: 0 4px; color: %2; } "
+        "QPushButton { background: %8; color: %9; border: 1px solid %4; border-radius: 3px; padding: 4px 14px; min-width: 60px; } "
+        "QPushButton:hover { background: %10; color: %11; } "
+        "QPushButton:disabled { color: #606065; border-color: #38383c; } "
+    ).arg(pal.windowBackground.name(), pal.primaryText.name(),
+         pal.playlistBackground.isValid() ? pal.playlistBackground.name() : pal.windowBackground.name(),
+         pal.borderColor.name(),
+         pal.playlistItemSelected.isValid() ? pal.playlistItemSelected.name() : pal.accentColor.name(),
+         pal.buttonHoverText.name(),
+         pal.playlistItemHover.isValid() ? pal.playlistItemHover.name() : pal.windowBackground.lighter(115).name(),
+         (pal.buttonBackground.isValid() && pal.buttonBackground != Qt::transparent) ? pal.buttonBackground.name() : pal.windowBackground.lighter(120).name(),
+         pal.buttonText.name(),
+         (pal.buttonHoverBackground.isValid() && pal.buttonHoverBackground != Qt::transparent) ? pal.buttonHoverBackground.name() : pal.windowBackground.lighter(140).name(),
+         pal.buttonHoverText.name()));
 }
 
 } // namespace Jonaki

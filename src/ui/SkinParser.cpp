@@ -181,6 +181,16 @@ bool SkinParser::parseFile(const std::string& filePath, std::shared_ptr<SkinElem
 
 bool SkinParser::parseXmlString(const std::string& xmlContent, std::shared_ptr<SkinElementNode>& rootOut) {
     std::string processed = preprocessMacros(xmlContent);
+
+    // Strip any <?xml ... ?> declaration before wrapping with <SkinRoot>
+    size_t xmlDeclStart = processed.find("<?xml");
+    if (xmlDeclStart != std::string::npos) {
+        size_t xmlDeclEnd = processed.find("?>", xmlDeclStart);
+        if (xmlDeclEnd != std::string::npos) {
+            processed.erase(xmlDeclStart, (xmlDeclEnd + 2) - xmlDeclStart);
+        }
+    }
+
     // Wrap with root tag to ensure valid XML stream
     std::string wrappedXml = "<SkinRoot>" + processed + "</SkinRoot>";
 

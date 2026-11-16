@@ -138,14 +138,20 @@ flowchart TD
 
 ---
 
-### M8 — Visual & Functional Parity Audit
-- **Objective:** Comprehensive audit against the reference PotPlayer installation; verify UI layout, menus, hotkeys, and behavioral parity.
+### M8 — Skin Engine Fidelity & Unified Theme Architecture
+- **Objective:** Comprehensive clean-room theme subsystem; Common Intermediate Representation (`SkinThemeModel`), unified Qt `SkinRenderer`, PotPlayer skin compiler (`.dsf` / XML), 3 native JSON themes, unified preferences management UI, and standalone release package.
 - **Tasks:**
-  - [ ] Automated visual regression testing (side-by-side screenshot comparisons).
-  - [ ] Feature parity checklist validation across all 16 major categories.
-  - [ ] Parity gap resolution and UI polish.
-  - [ ] Linux parity verification on Ubuntu / KDE / GNOME.
-- **Status:** **Pending**
+  - [x] Secure DSF archive ingestion and Zip Slip / Bomb guards (`DsfArchiveExtractor`).
+  - [x] Common Intermediate Representation (`SkinThemeModel`) and Nine-Patch renderer (`NinePatchRenderer`).
+  - [x] Dynamic palette sampling (`PaletteSampler`) and 4-frame button stride extraction.
+  - [x] Clean-room Native JSON Theme Engine (`NativeThemeLoader`, `ThemeManifest`, 3 production themes).
+  - [x] Transactional `ThemeManager` with preflight validation and atomic rollback.
+  - [x] Full application UI theming across MainWindow, Dialogs, Context Menu, and OSD synchronization.
+  - [x] Unified Skin & Theme Preferences UI (`Preferences -> General -> Skin & Theme`).
+  - [x] Playback invariant preservation during live runtime theme switching.
+  - [x] Automated visual regression test suite (`AppVisualRegressionTest`) and multi-resolution validation.
+  - [x] Standalone Windows distribution package (`dist/JonakiPlayer-Release-Windows/`) verified on isolated PATH.
+- **Status:** **Completed 🟢**
 - **Dependencies:** M7
 
 ---
@@ -157,7 +163,7 @@ flowchart TD
   - [ ] 24-hour continuous playback stress test.
   - [ ] Corrupted and edge-case media file handling.
   - [ ] Memory leak detection (AddressSanitizer / Valgrind / DrMemory).
-- **Status:** **Pending**
+- **Status:** **Pending (Awaiting Authorization)**
 - **Dependencies:** M8
 
 ---

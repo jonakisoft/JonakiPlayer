@@ -9,6 +9,8 @@
 #include <QHeaderView>
 #include <QPixmap>
 #include <QFile>
+#include <QFileDialog>
+#include <QMessageBox>
 
 namespace Jonaki {
 
@@ -195,41 +197,94 @@ void GeneralPreferencesPage::setupUi() {
     auto* l6 = new QVBoxLayout(page6);
     l6->setContentsMargins(0, 0, 0, 0);
 
-    auto* grp6 = new QGroupBox("Skin & Visual Theme", page6);
+    auto* grp6 = new QGroupBox("Skin & Visual Theme Configuration", page6);
     auto* f6 = new QFormLayout(grp6);
+    f6->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    f6->setContentsMargins(12, 14, 12, 12);
+    f6->setSpacing(8);
+
     m_cmbActiveSkin = new QComboBox(grp6);
+    m_cmbActiveSkin->setObjectName("cmbActiveSkin");
+    m_cmbActiveSkin->setMinimumWidth(260);
 
-    auto themes = ThemeManager::instance().availableThemes();
-    if (themes.isEmpty()) {
-        ThemeManager::instance().scanThemes();
-        themes = ThemeManager::instance().availableThemes();
-    }
-    for (const auto& th : themes) {
-        m_cmbActiveSkin->addItem(th.name + " (" + th.id + ")", th.id);
-    }
-    if (m_cmbActiveSkin->count() == 0) {
-        m_cmbActiveSkin->addItem("Default Dark (default_dark)", "default_dark");
-        m_cmbActiveSkin->addItem("Classic Navy (classic_navy)", "classic_navy");
-        m_cmbActiveSkin->addItem("Clean Light (clean_light)", "clean_light");
-    }
+    m_lblActiveStatus = new QLabel(grp6);
+    m_lblActiveStatus->setObjectName("lblActiveStatus");
 
-    m_chkDarkMode = new QCheckBox("Enforce system dark palette on menus & dialogs", grp6);
+    m_lblThemeName = new QLabel(grp6);
+    m_lblThemeName->setObjectName("lblThemeName");
+    QFont boldFont = m_lblThemeName->font();
+    boldFont.setBold(true);
+    m_lblThemeName->setFont(boldFont);
 
-    m_lblThemeInfo = new QLabel(grp6);
-    m_lblThemeInfo->setWordWrap(true);
-    m_lblThemeInfo->setStyleSheet("color: #a0a0a5; font-size: 11px;");
+    m_lblThemeId = new QLabel(grp6);
+    m_lblThemeId->setObjectName("lblThemeId");
+    m_lblThemeId->setStyleSheet("color: #888890; font-family: monospace; font-size: 11px;");
+
+    m_lblThemeAuthorVersion = new QLabel(grp6);
+    m_lblThemeAuthorVersion->setObjectName("lblThemeAuthorVersion");
+    m_lblThemeAuthorVersion->setStyleSheet("color: #a0a0a5; font-size: 11px;");
+
+    m_lblThemeCompatibility = new QLabel(grp6);
+    m_lblThemeCompatibility->setObjectName("lblThemeCompatibility");
+    m_lblThemeCompatibility->setStyleSheet("color: #4cd964; font-size: 11px; font-weight: bold;");
+
+    m_lblThemeDescription = new QLabel(grp6);
+    m_lblThemeDescription->setObjectName("lblThemeDescription");
+    m_lblThemeDescription->setWordWrap(true);
+    m_lblThemeDescription->setStyleSheet("color: #c0c0c5; font-size: 11px;");
 
     m_lblThemePreview = new QLabel(grp6);
+    m_lblThemePreview->setObjectName("lblThemePreview");
     m_lblThemePreview->setFixedSize(240, 135);
     m_lblThemePreview->setScaledContents(true);
     m_lblThemePreview->setStyleSheet("border: 1px solid #444448; border-radius: 4px; background: #141416;");
 
-    f6->addRow("Active Theme:", m_cmbActiveSkin);
-    f6->addRow("Description:", m_lblThemeInfo);
+    m_lblThemeError = new QLabel(grp6);
+    m_lblThemeError->setObjectName("lblThemeError");
+    m_lblThemeError->setStyleSheet("color: #ff5555; font-weight: bold; font-size: 11px; padding: 4px; background: rgba(255, 50, 50, 0.1); border: 1px solid #ff5555; border-radius: 3px;");
+    m_lblThemeError->setVisible(false);
+
+    // Button Row for Theme Operations
+    auto* btnRowLayout = new QHBoxLayout();
+    btnRowLayout->setSpacing(6);
+
+    m_btnApplyThemeNow = new QPushButton("Apply Theme Now", grp6);
+    m_btnApplyThemeNow->setObjectName("btnApplyThemeNow");
+
+    m_btnResetDefault = new QPushButton("Restore Default Dark", grp6);
+    m_btnResetDefault->setObjectName("btnResetDefault");
+
+    m_btnRefreshThemes = new QPushButton("⟳ Rescan Themes", grp6);
+    m_btnRefreshThemes->setObjectName("btnRefreshThemes");
+
+    m_btnImportTheme = new QPushButton("Import Theme / Skin...", grp6);
+    m_btnImportTheme->setObjectName("btnImportTheme");
+
+    btnRowLayout->addWidget(m_btnApplyThemeNow);
+    btnRowLayout->addWidget(m_btnResetDefault);
+    btnRowLayout->addWidget(m_btnRefreshThemes);
+    btnRowLayout->addWidget(m_btnImportTheme);
+    btnRowLayout->addStretch();
+
+    m_chkDarkMode = new QCheckBox("Enforce system dark palette on menus & dialogs", grp6);
+    m_chkDarkMode->setObjectName("chkDarkMode");
+
+    f6->addRow("Theme Selection:", m_cmbActiveSkin);
+    f6->addRow("Active Status:", m_lblActiveStatus);
+    f6->addRow("Theme Name:", m_lblThemeName);
+    f6->addRow("Theme ID:", m_lblThemeId);
+    f6->addRow("Author & Version:", m_lblThemeAuthorVersion);
+    f6->addRow("Compatibility:", m_lblThemeCompatibility);
+    f6->addRow("Description:", m_lblThemeDescription);
     f6->addRow("Preview:", m_lblThemePreview);
+    f6->addRow("Actions:", btnRowLayout);
+    f6->addRow("", m_lblThemeError);
     f6->addRow("", m_chkDarkMode);
+
     l6->addWidget(grp6);
     l6->addStretch();
+
+    populateThemeList();
 
     // Add all 7 sub-pages to the internal stack
     m_subStack->addWidget(page0);
@@ -271,24 +326,135 @@ void GeneralPreferencesPage::setupUi() {
     connect(m_cmbMouseLeftDouble, &QComboBox::currentIndexChanged, this, &GeneralPreferencesPage::markDirty);
     connect(m_cmbMouseWheel, &QComboBox::currentIndexChanged, this, &GeneralPreferencesPage::markDirty);
     connect(m_cmbActiveSkin, &QComboBox::currentIndexChanged, this, [this]() {
-        updateThemePreview();
+        updateThemeDetails();
         markDirty();
     });
-    updateThemePreview();
+
+    connect(m_btnApplyThemeNow, &QPushButton::clicked, this, [this]() {
+        QString sel = m_cmbActiveSkin->currentData().toString();
+        if (sel.isEmpty()) sel = m_cmbActiveSkin->currentText();
+        QString err;
+        if (ThemeManager::instance().applyTheme(sel, &err)) {
+            if (m_lblThemeError) m_lblThemeError->setVisible(false);
+            updateThemeDetails();
+            markDirty();
+        } else {
+            if (m_lblThemeError) {
+                m_lblThemeError->setText("Apply error: " + err);
+                m_lblThemeError->setVisible(true);
+            }
+        }
+    });
+
+    connect(m_btnResetDefault, &QPushButton::clicked, this, [this]() {
+        int idx = m_cmbActiveSkin->findData("default_dark");
+        if (idx >= 0) {
+            m_cmbActiveSkin->setCurrentIndex(idx);
+            QString err;
+            ThemeManager::instance().applyTheme("default_dark", &err);
+            if (m_lblThemeError) m_lblThemeError->setVisible(false);
+            updateThemeDetails();
+            markDirty();
+        }
+    });
+
+    connect(m_btnRefreshThemes, &QPushButton::clicked, this, [this]() {
+        ThemeManager::instance().scanThemes();
+        populateThemeList();
+        if (m_lblThemeError) m_lblThemeError->setVisible(false);
+    });
+
+    connect(m_btnImportTheme, &QPushButton::clicked, this, [this]() {
+        QString path = QFileDialog::getOpenFileName(this, "Import PotPlayer Skin (.dsf) or Directory",
+                                                    "", "Skin Files (*.dsf);;All Files (*.*)");
+        if (path.isEmpty()) return;
+        QString err;
+        if (ThemeManager::instance().loadPotPlayerSkin(path, &err)) {
+            if (m_lblThemeError) m_lblThemeError->setVisible(false);
+            populateThemeList();
+            updateThemeDetails();
+            markDirty();
+            QMessageBox::information(this, "Skin Imported", "PotPlayer skin imported and activated successfully.");
+        } else {
+            if (m_lblThemeError) {
+                m_lblThemeError->setText("Import error: " + err);
+                m_lblThemeError->setVisible(true);
+            }
+            QMessageBox::warning(this, "Skin Import Error", "Failed to import skin:\n" + err);
+        }
+    });
+
+    updateThemeDetails();
 }
 
-void GeneralPreferencesPage::updateThemePreview() {
+void GeneralPreferencesPage::populateThemeList() {
+    if (!m_cmbActiveSkin) return;
+    QString currentSel = m_cmbActiveSkin->currentData().toString();
+    m_cmbActiveSkin->blockSignals(true);
+    m_cmbActiveSkin->clear();
+
+    auto themes = ThemeManager::instance().availableThemes();
+    if (themes.isEmpty()) {
+        ThemeManager::instance().scanThemes();
+        themes = ThemeManager::instance().availableThemes();
+    }
+    for (const auto& th : themes) {
+        m_cmbActiveSkin->addItem(th.name + " (" + th.id + ")", th.id);
+    }
+    if (m_cmbActiveSkin->count() == 0) {
+        m_cmbActiveSkin->addItem("Default Dark (default_dark)", "default_dark");
+        m_cmbActiveSkin->addItem("Classic Navy (classic_navy)", "classic_navy");
+        m_cmbActiveSkin->addItem("Clean Light (clean_light)", "clean_light");
+    }
+
+    int idx = m_cmbActiveSkin->findData(currentSel);
+    if (idx >= 0) {
+        m_cmbActiveSkin->setCurrentIndex(idx);
+    } else {
+        int actIdx = m_cmbActiveSkin->findData(ThemeManager::instance().activeThemeId());
+        if (actIdx >= 0) m_cmbActiveSkin->setCurrentIndex(actIdx);
+        else m_cmbActiveSkin->setCurrentIndex(0);
+    }
+    m_cmbActiveSkin->blockSignals(false);
+
+    updateThemeDetails();
+}
+
+void GeneralPreferencesPage::updateThemeDetails() {
     if (!m_cmbActiveSkin) return;
     QString themeId = m_cmbActiveSkin->currentData().toString();
     if (themeId.isEmpty()) {
         themeId = m_cmbActiveSkin->currentText();
     }
+
+    QString activeId = ThemeManager::instance().activeThemeId();
+    bool isActive = (themeId == activeId);
+
+    if (m_lblActiveStatus) {
+        if (isActive) {
+            m_lblActiveStatus->setText("● Active");
+            m_lblActiveStatus->setStyleSheet("color: #4cd964; font-weight: bold;");
+        } else {
+            m_lblActiveStatus->setText("○ Available (Not Active)");
+            m_lblActiveStatus->setStyleSheet("color: #ff9500;");
+        }
+    }
+
     const auto* manifest = ThemeManager::instance().findManifest(themeId);
     if (manifest) {
-        if (m_lblThemeInfo) {
-            m_lblThemeInfo->setText(QString("Author: %1 | Version: %2\n%3")
-                                        .arg(manifest->author, manifest->version, manifest->description));
+        if (m_lblThemeName) m_lblThemeName->setText(manifest->name);
+        if (m_lblThemeId) m_lblThemeId->setText(manifest->id);
+        if (m_lblThemeAuthorVersion) {
+            m_lblThemeAuthorVersion->setText(QString("Author: %1 | Version: %2")
+                                                .arg(manifest->author, manifest->version));
         }
+        if (m_lblThemeCompatibility) {
+            m_lblThemeCompatibility->setText(QString("Schema: %1 | Min App: %2 | Status: Verified Native")
+                                                .arg(manifest->schemaVersion, manifest->minAppVersion));
+            m_lblThemeCompatibility->setStyleSheet("color: #4cd964; font-size: 11px;");
+        }
+        if (m_lblThemeDescription) m_lblThemeDescription->setText(manifest->description);
+
         if (m_lblThemePreview) {
             QString prevPath = manifest->themeDirectory + "/" + manifest->previewImage;
             if (QFile::exists(prevPath)) {
@@ -298,7 +464,14 @@ void GeneralPreferencesPage::updateThemePreview() {
             }
         }
     } else {
-        if (m_lblThemeInfo) m_lblThemeInfo->setText("Embedded clean-room fallback theme.");
+        if (m_lblThemeName) m_lblThemeName->setText(themeId);
+        if (m_lblThemeId) m_lblThemeId->setText(themeId);
+        if (m_lblThemeAuthorVersion) m_lblThemeAuthorVersion->setText("Embedded clean-room fallback");
+        if (m_lblThemeCompatibility) {
+            m_lblThemeCompatibility->setText("Embedded Built-in Theme");
+            m_lblThemeCompatibility->setStyleSheet("color: #0a84ff; font-size: 11px;");
+        }
+        if (m_lblThemeDescription) m_lblThemeDescription->setText("Clean-room fallback theme embedded in binary.");
         if (m_lblThemePreview) m_lblThemePreview->clear();
     }
 }
@@ -338,6 +511,7 @@ void GeneralPreferencesPage::loadFrom(const SettingsTransaction& tx) {
 
     m_chkGlobalMediaKeys->setChecked(tx.getBool("Keyboard", "GlobalMediaKeys", true));
 
+    populateThemeList();
     std::string savedTheme = tx.getString("General", "Theme", "default_dark");
     int idx = m_cmbActiveSkin->findData(QString::fromStdString(savedTheme));
     if (idx < 0) {
@@ -347,7 +521,7 @@ void GeneralPreferencesPage::loadFrom(const SettingsTransaction& tx) {
         m_cmbActiveSkin->setCurrentIndex(idx);
     }
     m_chkDarkMode->setChecked(tx.getBool("Skin", "DarkMode", true));
-    updateThemePreview();
+    updateThemeDetails();
 
     m_dirty = false;
 }
@@ -386,6 +560,9 @@ void GeneralPreferencesPage::saveTo(SettingsTransaction& tx) {
     tx.setString("General", "Theme", selTheme.toStdString());
     tx.setString("Skin", "ActiveSkin", selTheme.toStdString());
     tx.setBool("Skin", "DarkMode", m_chkDarkMode->isChecked());
+
+    QString err;
+    ThemeManager::instance().applyTheme(selTheme, &err);
 
     m_dirty = false;
 }

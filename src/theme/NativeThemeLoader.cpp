@@ -53,6 +53,11 @@ bool NativeThemeLoader::isSafeAssetPath(const QString& relativePath,
         return false;
     }
 
+    // Explicitly reject symlinks, shortcuts, and non-regular files
+    if (fi.isSymLink() || fi.isSymbolicLink() || !fi.isFile()) {
+        return false;
+    }
+
     QString canonical = fi.canonicalFilePath();
     if (canonical.isEmpty() || (!canonical.startsWith(baseCanonical + "/") && canonical != baseCanonical)) {
         return false;
@@ -61,6 +66,44 @@ bool NativeThemeLoader::isSafeAssetPath(const QString& relativePath,
     if (outCanonicalPath) {
         *outCanonicalPath = canonical;
     }
+    return true;
+}
+
+bool NativeThemeLoader::validateSvgSecurity(const QString& filePath, QString* outError) {
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (outError) *outError = "Cannot open SVG asset for validation: " + filePath;
+        return false;
+    }
+
+    if (file.size() > 2 * 1024 * 1024) { // Max 2 MB for SVG vector
+        if (outError) *outError = "SVG asset exceeds size limit (2 MB)";
+        return false;
+    }
+
+    QByteArray content = file.readAll();
+    file.close();
+
+    QString text = QString::fromUtf8(content).toLower();
+
+    // 1. XXE & DTD entity expansion protection
+    if (text.contains("<!entity") || (text.contains("<!doctype") && (text.contains("system") || text.contains("public")))) {
+        if (outError) *outError = "SVG security rejection: XML Entity or external DTD definition detected";
+        return false;
+    }
+
+    // 2. Script injection protection
+    if (text.contains("<script") || text.contains("onload") || text.contains("onerror") || text.contains("javascript:")) {
+        if (outError) *outError = "SVG security rejection: Executable script or event handler detected";
+        return false;
+    }
+
+    // 3. External network link protection
+    if (text.contains("http://") || text.contains("https://") || text.contains("ftp://")) {
+        if (outError) *outError = "SVG security rejection: External network URL detected in SVG";
+        return false;
+    }
+
     return true;
 }
 
@@ -121,6 +164,16 @@ bool NativeThemeLoader::loadThemeFromDirectory(const QString& dirPath,
                     diagnostics->append(QString("Security violation or missing asset '%1' -> '%2'").arg(assetKey, relPath));
                 }
                 return false;
+            }
+
+            if (canonicalAsset.endsWith(".svg", Qt::CaseInsensitive)) {
+                QString svgErr;
+                if (!validateSvgSecurity(canonicalAsset, &svgErr)) {
+                    if (diagnostics) {
+                        diagnostics->append(QString("Security violation in SVG '%1': %2").arg(assetKey, svgErr));
+                    }
+                    return false;
+                }
             }
 
             QImage img(canonicalAsset);

@@ -41,6 +41,8 @@ bool JonakiApplication::init() {
     for (int i = 1; i < args.size(); ++i) {
         if (args[i] == "--capture" && i + 1 < args.size()) {
             captureFile = args[++i];
+        } else if (args[i] == "-platform" && i + 1 < args.size()) {
+            ++i;
         } else if (!args[i].startsWith("-") && mediaToOpen.isEmpty()) {
             mediaToOpen = args[i];
         }
@@ -57,6 +59,7 @@ bool JonakiApplication::init() {
                 QDir().mkpath(QFileInfo(captureFile).absolutePath());
                 pix.save(captureFile, "PNG");
                 Logger::info("Captured window pixmap to " + captureFile.toStdString());
+                m_mainWindow->close();
             }
             quit();
         });

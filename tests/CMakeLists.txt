@@ -359,6 +359,70 @@ target_link_libraries(ThemeManagerTest PRIVATE
 
 add_test(NAME ThemeManagerTest COMMAND ThemeManagerTest)
 
+# 18. Application Visual Regression Tests (Wave 8.4)
+add_executable(AppVisualRegressionTest
+    ui/test_app_visual_regression.cpp
+    ../src/ui/MainWindow.cpp
+    ../src/ui/TitleBarWidget.cpp
+    ../src/ui/BottomControlBar.cpp
+    ../src/ui/PlaylistDrawer.cpp
+    ../src/ui/ContextMenuBuilder.cpp
+    ../src/ui/OpenUrlDialog.cpp
+    ../src/ui/PreferencesDialog.cpp
+    ../src/ui/FramelessWindowHelper.cpp
+    ../src/ui/FrameCaptureHelper.cpp
+    ../src/ui/NinePatchRenderer.cpp
+    ../src/ui/PlayPauseOverlayWidget.cpp
+    ../src/ui/SkinRenderer.cpp
+    ../src/ui/PotPlayerSkinCompiler.cpp
+    ../src/ui/SkinParser.cpp
+    ../src/ui/PaletteSampler.cpp
+    ../src/ui/DsfArchiveExtractor.cpp
+    ../src/ui/preferences/PreferencesPageBase.cpp
+    ../src/ui/preferences/GeneralPreferencesPage.cpp
+    ../src/ui/preferences/PlaybackPreferencesPage.cpp
+    ../src/ui/preferences/VideoPreferencesPage.cpp
+    ../src/ui/preferences/AudioPreferencesPage.cpp
+    ../src/ui/preferences/SubtitlePreferencesPage.cpp
+    ../src/ui/preferences/FilterControlPreferencesPage.cpp
+    ../src/video/VideoOpenGLWidget.cpp
+    ../src/playlist/PlaylistController.cpp
+    ../src/playlist/PlaylistModel.cpp
+    ../src/playlist/DplPlaylistParser.cpp
+    ../src/playlist/ResumeStore.cpp
+    ../src/subtitles/SubtitleManager.cpp
+    ../src/network/UrlValidator.cpp
+    ../src/playback/MpvPlaybackEngine.cpp
+    ../src/theme/ThemeManifest.cpp
+    ../src/theme/NativeThemeLoader.cpp
+    ../src/theme/ThemeManager.cpp
+    ../src/settings/SettingsManager.cpp
+    ../src/settings/SettingsTransaction.cpp
+    ../src/core/Logger.cpp
+)
+
+target_link_libraries(AppVisualRegressionTest PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Network
+    Qt6::OpenGL
+    Qt6::OpenGLWidgets
+    Qt6::Test
+    ZLIB::ZLIB
+    sqlite3
+    ${MPV_LIBRARIES}
+)
+
+target_compile_definitions(AppVisualRegressionTest PRIVATE HAVE_MPV=1)
+
+if(WIN32)
+    target_compile_definitions(AppVisualRegressionTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(AppVisualRegressionTest PRIVATE dwmapi shell32 user32)
+endif()
+
+add_test(NAME AppVisualRegressionTest COMMAND AppVisualRegressionTest)
+
 
 
 

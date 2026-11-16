@@ -34,6 +34,11 @@ public:
     IPlaybackEngine* engine() const;
     void openPreferencesDialog(int categoryIndex = 0, int subPageIndex = 0);
     void openUrlDialog();
+    void togglePlaylist();
+
+    PlaylistController* playlistController() const { return m_playlistController.get(); }
+    BottomControlBar* controlBar() const { return m_controlBar; }
+    TitleBarWidget* titleBar() const { return m_titleBar; }
 
 protected:
     void closeEvent(QCloseEvent* event) override;

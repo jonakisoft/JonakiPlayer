@@ -2,6 +2,7 @@
 #include "../network/UrlValidator.h"
 #include "../settings/SettingsManager.h"
 #include "../core/Logger.h"
+#include "../theme/ThemeManager.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -114,6 +115,14 @@ void OpenUrlDialog::setupUi() {
     connect(m_btnClearAll, &QPushButton::clicked, this, &OpenUrlDialog::onClearAllHistory);
     connect(m_btnDeleteSelected, &QPushButton::clicked, this, &OpenUrlDialog::onDeleteSelectedHistory);
     connect(m_urlCombo->lineEdit(), &QLineEdit::textChanged, this, &OpenUrlDialog::onUrlTextChanged);
+
+    // Initial theme styling & live updates
+    if (auto m = ThemeManager::instance().activeModel()) {
+        applyTheme(*m);
+    }
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this](const QString&, const SkinThemeModel& model) {
+        applyTheme(model);
+    });
 }
 
 void OpenUrlDialog::loadHistory() {
@@ -237,6 +246,25 @@ bool OpenUrlDialog::isStoreEnteredUrlsOnlyEnabled() const {
 
 void OpenUrlDialog::setStoreEnteredUrlsOnlyEnabled(bool enabled) {
     m_chkStoreEnteredOnly->setChecked(enabled);
+}
+
+void OpenUrlDialog::applyTheme(const SkinThemeModel& model) {
+    const auto& pal = model.palette;
+    setStyleSheet(QString(
+        "QDialog#OpenUrlDialog { background: %1; color: %2; } "
+        "QLabel { color: %2; } "
+        "QCheckBox { color: %2; } "
+        "QComboBox { background: %3; color: %2; border: 1px solid %4; border-radius: 3px; padding: 4px; } "
+        "QComboBox:focus { border: 1px solid %5; } "
+        "QPushButton { background: %6; color: %7; border: 1px solid %4; border-radius: 3px; padding: 4px 12px; } "
+        "QPushButton:hover { background: %8; color: %9; } "
+    ).arg(pal.windowBackground.name(), pal.primaryText.name(),
+         pal.playlistBackground.isValid() ? pal.playlistBackground.name() : pal.windowBackground.name(),
+         pal.borderColor.name(), pal.accentColor.name(),
+         (pal.buttonBackground.isValid() && pal.buttonBackground != Qt::transparent) ? pal.buttonBackground.name() : pal.windowBackground.lighter(120).name(),
+         pal.buttonText.name(),
+         (pal.buttonHoverBackground.isValid() && pal.buttonHoverBackground != Qt::transparent) ? pal.buttonHoverBackground.name() : pal.windowBackground.lighter(140).name(),
+         pal.buttonHoverText.name()));
 }
 
 } // namespace Jonaki

@@ -237,6 +237,11 @@ void MainWindow::connectSignals() {
         if (centralWidget()) {
             centralWidget()->setStyleSheet(QString("background: %1;").arg(model.palette.windowBackground.name()));
         }
+        if (m_engine) {
+            std::string osdCol = model.palette.osdText.isValid() ? model.palette.osdText.name().toStdString() : "#ffffff";
+            std::string borderCol = model.palette.borderColor.isValid() ? model.palette.borderColor.name().toStdString() : "#000000";
+            m_engine->setOsdColors(osdCol, borderCol);
+        }
     });
 }
 
@@ -274,15 +279,7 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
             m_controlBar->setMuted(m_engine->isMute());
             break;
         case Qt::Key_F8:
-            if (m_playlistDrawer) {
-                bool vis = !m_playlistDrawer->isVisible();
-                m_playlistDrawer->setVisible(vis);
-                if (vis) {
-                    resize(width() + m_playlistDrawer->width(), height());
-                } else {
-                    resize(std::max(723, width() - m_playlistDrawer->width()), height());
-                }
-            }
+            togglePlaylist();
             break;
         case Qt::Key_PageDown:
             if (m_playlistController) m_playlistController->playNext();
@@ -536,6 +533,18 @@ void MainWindow::openPreferencesDialog(int categoryIndex, int subPageIndex) {
         }
     });
     dlg.exec();
+}
+
+void MainWindow::togglePlaylist() {
+    if (m_playlistDrawer) {
+        bool vis = !m_playlistDrawer->isVisible();
+        m_playlistDrawer->setVisible(vis);
+        if (vis) {
+            resize(width() + m_playlistDrawer->width(), height());
+        } else {
+            resize(std::max(723, width() - m_playlistDrawer->width()), height());
+        }
+    }
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {

@@ -6,6 +6,7 @@
 #include <QPushButton>
 #include <memory>
 #include "../settings/SettingsTransaction.h"
+#include "SkinThemeModel.h"
 
 namespace Jonaki {
 
@@ -33,6 +34,7 @@ public:
 
     void selectCategoryAndSubPage(int categoryIndex, int subPageIndex = 0);
     bool hasUnappliedChanges() const;
+    void applyTheme(const SkinThemeModel& model);
 
 signals:
     void settingsApplied();

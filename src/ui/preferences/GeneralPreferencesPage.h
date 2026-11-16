@@ -7,6 +7,7 @@
 #include <QSpinBox>
 #include <QFontComboBox>
 #include <QLabel>
+#include <QPushButton>
 
 namespace Jonaki {
 
@@ -64,10 +65,22 @@ private:
     // Sub-page 6: Skin / Theme (Dialog 376)
     QComboBox* m_cmbActiveSkin = nullptr;
     QCheckBox* m_chkDarkMode = nullptr;
-    QLabel* m_lblThemeInfo = nullptr;
+    QLabel* m_lblThemeName = nullptr;
+    QLabel* m_lblThemeId = nullptr;
+    QLabel* m_lblThemeAuthorVersion = nullptr;
+    QLabel* m_lblThemeDescription = nullptr;
+    QLabel* m_lblThemeCompatibility = nullptr;
+    QLabel* m_lblActiveStatus = nullptr;
+    QLabel* m_lblThemeError = nullptr;
     QLabel* m_lblThemePreview = nullptr;
 
-    void updateThemePreview();
+    QPushButton* m_btnApplyThemeNow = nullptr;
+    QPushButton* m_btnResetDefault = nullptr;
+    QPushButton* m_btnRefreshThemes = nullptr;
+    QPushButton* m_btnImportTheme = nullptr;
+
+    void updateThemeDetails();
+    void populateThemeList();
 
     bool m_dirty = false;
     void markDirty();

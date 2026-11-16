@@ -4,15 +4,15 @@
 
 ## Phases
 
-- [ ] **Phase 0: Project Initialization & Environment Setup** (Milestone M0)
-- [ ] **Phase 1: PotPlayer Reconnaissance & Evidence Extraction** (Milestone M1)
-- [ ] **Phase 2: Architecture & Playback Core Foundation** (Milestone M2)
-- [ ] **Phase 3: Main Interface & Skin Engine Reconstruction** (Milestone M3)
-- [ ] **Phase 4: Playlist & Interaction Management** (Milestone M4)
-- [ ] **Phase 5: Subtitle Engine & Styling** (Milestone M5)
-- [ ] **Phase 6: Audio & Video Systems** (Milestone M6)
-- [ ] **Phase 7: Advanced Features (Streaming, Capture)** (Milestone M7)
-- [ ] **Phase 8: Parity Audit & Visual Regression** (Milestone M8)
+- [x] **Phase 0: Project Initialization & Environment Setup** (Milestone M0) 🟢
+- [x] **Phase 1: PotPlayer Reconnaissance & Evidence Extraction** (Milestone M1) 🟢
+- [x] **Phase 2: Architecture & Playback Core Foundation** (Milestone M2) 🟢
+- [x] **Phase 3: Main Interface & Skin Engine Reconstruction** (Milestone M3) 🟢
+- [x] **Phase 4: Playlist & Interaction Management** (Milestone M4) 🟢
+- [x] **Phase 5: Subtitle Engine & Styling** (Milestone M5) 🟢
+- [x] **Phase 6: Audio & Video Systems** (Milestone M6) 🟢
+- [x] **Phase 7: Advanced Features (Streaming, Capture)** (Milestone M7) 🟢
+- [x] **Phase 8: Skin Engine Fidelity & Complete Theming** (Milestone M8) 🟢
 - [ ] **Phase 9: Stability & Optimization** (Milestone M9)
 - [ ] **Phase 10: Packaging & Cross-Platform Release** (Milestone M10)
 
