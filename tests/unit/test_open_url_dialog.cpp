@@ -10,6 +10,7 @@
 #include "../../src/ui/OpenUrlDialog.h"
 #include "../../src/network/UrlValidator.h"
 #include "../../src/settings/SettingsManager.h"
+#include "../../src/theme/ThemeManager.h"
 
 using namespace Jonaki;
 
@@ -39,6 +40,7 @@ private slots:
     void testUrlValidatorCaseInsensitiveAndPercentEncodedCdnParameters();
     void testProcessSubtitlesCheckboxWiring();
     void testStoreOnlyEnteredUrlsManualEntry();
+    void testDialogThemeUpdates();
 };
 
 void TestOpenUrlDialog::initTestCase() {
@@ -357,6 +359,48 @@ void TestOpenUrlDialog::testStoreOnlyEnteredUrlsManualEntry() {
     QString recents2 = QString::fromStdString(SettingsManager::instance().getString("Network", "RecentUrls", ""));
     QVERIFY(recents2.contains("https://stream2.example.com/live.m3u8"));
     QVERIFY(recents2.contains("https://stream1.example.com/live.m3u8"));
+}
+
+void TestOpenUrlDialog::testDialogThemeUpdates() {
+    OpenUrlDialog dlg;
+    dlg.show();
+
+    // Verify initial styling was applied from active model
+    QString initialStyle = dlg.styleSheet();
+    QVERIFY(!initialStyle.isEmpty());
+
+    // Construct a distinct theme model
+    SkinThemeModel customModel;
+    customModel.id = "test_custom_navy";
+    customModel.palette.windowBackground = QColor("#102030");
+    customModel.palette.primaryText = QColor("#ffffff");
+    customModel.palette.borderColor = QColor("#506070");
+    customModel.palette.accentColor = QColor("#00aaff");
+    customModel.palette.buttonBackground = QColor("#203040");
+    customModel.palette.buttonText = QColor("#ffffff");
+    customModel.palette.buttonHoverBackground = QColor("#304050");
+    customModel.palette.buttonHoverText = QColor("#ffffff");
+
+    // Apply directly
+    dlg.applyTheme(customModel);
+    QVERIFY(dlg.styleSheet().contains("#102030"));
+    QVERIFY(dlg.styleSheet().contains("#506070"));
+
+    // Verify dynamic live update via ThemeManager signal
+    SkinThemeModel signalModel;
+    signalModel.id = "test_signal_theme";
+    signalModel.palette.windowBackground = QColor("#442211");
+    signalModel.palette.primaryText = QColor("#eeeeee");
+    signalModel.palette.borderColor = QColor("#663322");
+    signalModel.palette.accentColor = QColor("#ff8800");
+    signalModel.palette.buttonBackground = QColor("#553322");
+    signalModel.palette.buttonText = QColor("#eeeeee");
+    signalModel.palette.buttonHoverBackground = QColor("#774433");
+    signalModel.palette.buttonHoverText = QColor("#ffffff");
+
+    emit ThemeManager::instance().themeChanged("test_signal_theme", signalModel);
+    QVERIFY(dlg.styleSheet().contains("#442211"));
+    QVERIFY(dlg.styleSheet().contains("#ff8800"));
 }
 
 QTEST_MAIN(TestOpenUrlDialog)

@@ -1,5 +1,6 @@
 #include <QTest>
 #include <QFileInfo>
+#include <QFile>
 #include <QDir>
 #include <thread>
 #include <chrono>
@@ -19,6 +20,15 @@ private:
     std::string m_vttPath;
     std::string m_unicodeSrtPath;
     std::string m_bengaliSrtPath;
+
+    static bool createFixtureFile(const QString& path) {
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            return false;
+        }
+        file.close();
+        return true;
+    }
 
 private slots:
     void initTestCase() {
@@ -114,10 +124,10 @@ private slots:
         QString matchingEnSrt = dir.absoluteFilePath("sample_episode.en.srt");
         QString nonMatchingSrt = dir.absoluteFilePath("other_movie.srt");
 
-        QFile(mediaFile).open(QIODevice::WriteOnly);
-        QFile(matchingSrt).open(QIODevice::WriteOnly);
-        QFile(matchingEnSrt).open(QIODevice::WriteOnly);
-        QFile(nonMatchingSrt).open(QIODevice::WriteOnly);
+        QVERIFY2(createFixtureFile(mediaFile), qPrintable("Failed to create fixture: " + mediaFile));
+        QVERIFY2(createFixtureFile(matchingSrt), qPrintable("Failed to create fixture: " + matchingSrt));
+        QVERIFY2(createFixtureFile(matchingEnSrt), qPrintable("Failed to create fixture: " + matchingEnSrt));
+        QVERIFY2(createFixtureFile(nonMatchingSrt), qPrintable("Failed to create fixture: " + nonMatchingSrt));
 
         QStringList matches = subMgr.findMatchingSubtitles(mediaFile.toStdString());
         QCOMPARE(matches.size(), 2);
@@ -242,14 +252,14 @@ private slots:
         QString commentaryFile = dir.absoluteFilePath("video.commentary.srt");
         QString unrelated = dir.absoluteFilePath("other.srt");
 
-        QFile(mediaFile).open(QIODevice::WriteOnly);
-        QFile(srtFile).open(QIODevice::WriteOnly);
-        QFile(assFile).open(QIODevice::WriteOnly);
-        QFile(vttFile).open(QIODevice::WriteOnly);
-        QFile(bnSrtFile).open(QIODevice::WriteOnly);
-        QFile(enSrtFile).open(QIODevice::WriteOnly);
-        QFile(commentaryFile).open(QIODevice::WriteOnly);
-        QFile(unrelated).open(QIODevice::WriteOnly);
+        QVERIFY2(createFixtureFile(mediaFile), qPrintable("Failed to create fixture: " + mediaFile));
+        QVERIFY2(createFixtureFile(srtFile), qPrintable("Failed to create fixture: " + srtFile));
+        QVERIFY2(createFixtureFile(assFile), qPrintable("Failed to create fixture: " + assFile));
+        QVERIFY2(createFixtureFile(vttFile), qPrintable("Failed to create fixture: " + vttFile));
+        QVERIFY2(createFixtureFile(bnSrtFile), qPrintable("Failed to create fixture: " + bnSrtFile));
+        QVERIFY2(createFixtureFile(enSrtFile), qPrintable("Failed to create fixture: " + enSrtFile));
+        QVERIFY2(createFixtureFile(commentaryFile), qPrintable("Failed to create fixture: " + commentaryFile));
+        QVERIFY2(createFixtureFile(unrelated), qPrintable("Failed to create fixture: " + unrelated));
 
         QStringList matches = subMgr.findMatchingSubtitles(mediaFile.toStdString());
         QCOMPARE(matches.size(), 6);

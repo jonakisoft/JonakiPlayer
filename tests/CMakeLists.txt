@@ -204,6 +204,16 @@ add_executable(OpenUrlDialogTest
     ../src/ui/OpenUrlDialog.cpp
     ../src/network/UrlValidator.cpp
     ../src/settings/SettingsManager.cpp
+    ../src/theme/ThemeManifest.cpp
+    ../src/theme/NativeThemeLoader.cpp
+    ../src/theme/ThemeManager.cpp
+    ../src/ui/SkinRenderer.cpp
+    ../src/ui/NinePatchRenderer.cpp
+    ../src/ui/PlayPauseOverlayWidget.cpp
+    ../src/ui/PotPlayerSkinCompiler.cpp
+    ../src/ui/SkinParser.cpp
+    ../src/ui/PaletteSampler.cpp
+    ../src/ui/DsfArchiveExtractor.cpp
     ../src/core/Logger.cpp
 )
 
@@ -212,6 +222,7 @@ target_link_libraries(OpenUrlDialogTest PRIVATE
     Qt6::Gui
     Qt6::Widgets
     Qt6::Test
+    ZLIB::ZLIB
 )
 
 add_test(NAME OpenUrlDialogTest COMMAND OpenUrlDialogTest)
