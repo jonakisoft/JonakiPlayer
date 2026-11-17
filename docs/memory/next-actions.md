@@ -82,6 +82,15 @@ This file maintains the immediate, ordered implementation tasks for active sessi
 
 ---
 
-## Next Milestone: M9 — Core Subtitle Systems, Advanced ASS/SSA Styles & OSD
+## Active Milestone: Post-M8 Audit & M9 Planning (Completed)
 
-*Awaiting user review and authorization before beginning M9.*
+- [x] **Post-M8 Independent Acceptance Audit:** Completed across Skin Compatibility, Theme Architecture, Security/Packaging, and Test Quality.
+- [x] **M8 Defect Register:** Logged DEF-M8-01 (CSS styling vs. sprite blitting in MainWindow), DEF-M8-02 (loose git object traversal), and DEF-M8-03 (portable folder vs installer).
+- [x] **Roadmap Reconciliation:** Evaluated Options 1-3; recommended Option 1 (Preserve M9: Stability & Performance, M10: Packaging & Cross-Platform Release).
+- [x] **Audit Decision:** Milestone M8 **Conditionally Accepted**.
+
+---
+
+## Next Milestone: M9 — Stability, Performance & Hardening
+
+*Awaiting user authorization before beginning Milestone M9 execution.*

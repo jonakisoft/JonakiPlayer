@@ -43,11 +43,9 @@
 | **VID-03** | Video | Frame capture to PNG/JPG (`Ctrl+E`) | Should-have | High | [DIRECTLY-OBSERVED] | M7 🟢 | Managed async ops, safe thread coordination, clipboard cleanup |
 | **ADV-01** | Streaming | HTTP/HTTPS/HLS network stream playback | Should-have | High | [DIRECTLY-OBSERVED] | M7 🟢 | Stream loading via URL, TLS cert validation, URL redaction |
 | **ADV-02** | Streaming | YouTube URL playback via yt-dlp integration | Nice-to-have | Medium | [INFERRED] | M7 🟢 | yt-dlp hook in libmpv |
-| **SK-01** | Skins | PotPlayer Skin Ingestion & 9-Patch Rendering | Must-have | High | [DIRECTLY-OBSERVED] | M8 🟢 | `.dsf` archive extractor, XML compiler, 9-patch border tiling, palette sampling |
+| **SK-01** | Skins | PotPlayer Skin Ingestion & 9-Patch Rendering | Must-have | High | [DIRECTLY-OBSERVED] | M8 🟡 | .dsf extractor, XML compiler, palette sampling verified; MainWindow applies sampled palette CSS (bitmap blitting in offscreen renderer) |
 | **SK-02** | Skins | Clean-Room Native JSON Theme Engine | Must-have | High | [DIRECTLY-OBSERVED] | M8 🟢 | JSON v1.0 schema, SVG vector scaling, semantic color tokens, 3 themes |
 | **SK-03** | Skins | Unified Skin & Theme Preferences UI | Must-have | High | [DIRECTLY-OBSERVED] | M8 🟢 | Dialog 376 layout in Preferences -> General -> Skin & Theme |
 | **SK-04** | Release | Standalone Windows Distribution Bundle | Must-have | High | [DIRECTLY-OBSERVED] | M8 🟢 | 0 proprietary assets, complete DLL deployment, verified on isolated PATH |
-| **OUT-01** | Cloud | Daum/Kakao live broadcast streaming & chat room | Out-of-scope | Low | [UNRESOLVED] | Deferred | Commercial proprietary service |
-| **OUT-02** | Ads | Commercial advertising popups & banners | Out-of-scope | None | [DIRECTLY-OBSERVED] | Excluded | Adware non-goal (SPEC.md) |
 | **OUT-01** | Cloud | Daum/Kakao live broadcast streaming & chat room | Out-of-scope | Low | [UNRESOLVED] | Deferred | Commercial proprietary service |
 | **OUT-02** | Ads | Commercial advertising popups & banners | Out-of-scope | None | [DIRECTLY-OBSERVED] | Excluded | Adware non-goal (SPEC.md) |

@@ -6,29 +6,25 @@ updated: 2026-11-16T18:35:00+06:00
 
 ## Current Position
 
-**Milestone:** Milestone M8 — High-Fidelity Custom Skin Engine (COMPLETED & VERIFIED)
+**Milestone:** Milestone M8 — High-Fidelity Custom Skin Engine (CONDITIONALLY ACCEPTED)
 **Phase:** Phase 8 - Skin Engine Fidelity & Complete Theming
-**Wave:** Wave 8.4 — Unified Skin & Theme Management, Full Application Integration and Release Validation (Completed & Verified)
-**Status:** milestone-completed (Milestone M8 finalized; awaiting review before Milestone M9)
+**Wave:** Wave 8.4 — Unified Skin & Theme Management, Full Application Integration and Release Validation (Audited)
+**Status:** conditionally-accepted (Milestone M8 audited; conditional acceptance pending DEF-M8-01 documentation and roadmap alignment)
 **Plan:** Milestone M8 Implementation Plan (`docs/milestones/milestone-reports/milestone_M8_implementation_plan.md`)
 
 ## Last Action
 
-- Executed and verified Milestone M8 Wave 8.4 (Unified Skin & Theme Management, Full Application Integration and Release Validation):
-  - Application-Wide UI Theming: Unified theming across `MainWindow` (title bar, bottom control bar, seekbar, volume, playlist drawer, video container), `PreferencesDialog` (category tree, groupboxes, standard buttons), `OpenUrlDialog`, `ContextMenuBuilder` (dynamic colors, hover, separators), and `MpvPlaybackEngine::setOsdColors` (OSD sync).
-  - Global Palette Propagation: Integrated `ThemeManager::applyApplicationPalette` calling `QApplication::setPalette()` on theme changes and initialization.
-  - Dedicated Theme Management Interface: Full implementation in `Preferences -> General -> Skin & Theme` (Dialog 376 layout) with dynamic theme combobox, active indicator, dynamic 240×135 px thumbnail preview, metadata labels, error banners, and action buttons (`Apply Theme Now`, `Restore Default Dark`, `Rescan Themes`, `Import Theme / Skin...`).
-  - Dual-Pipeline Ingestion: Both native JSON themes and PotPlayer `.dsf` / XML skins compile into the unified `SkinThemeModel`.
-  - Security Hardening: Symlink and directory junction protection in `NativeThemeLoader::isSafeAssetPath`; SVG vector sanitization in `NativeThemeLoader::validateSvgSecurity` (XXE, scripts, event handlers, external URLs).
-  - Playback Invariant Preservation: Verified runtime switching during active playback preserves position, speed, playlist, subtitle sync, A-B repeat points, and active hardware decoder with zero reload or glitching.
-  - Automated Visual Regression: `AppVisualRegressionTest` (9/9 passed, 100%) capturing real application screenshots across all 3 themes (`default_dark`, `classic_navy`, `clean_light`) at 723x399, 1024x576, 1366x768, and all dialogs/menus.
-  - Standalone Windows Packaging: Assembled standalone distribution bundle in `dist/JonakiPlayer-Release-Windows/` (182 files, 257.86 MB) with 0 proprietary assets and all Qt/libmpv/FFmpeg runtimes. Verified execution with isolated PATH in `tools/verify_standalone_package.py`.
-  - Full Regression Suite: All 17 registered CTest targets passing 100% in 58.21s.
+- Executed comprehensive Post-M8 Independent Acceptance Audit & Roadmap Reconciliation:
+  - Verified 17/17 CTest targets passing 100% in 90.30s.
+  - Audited skin compatibility pipeline: identified that `MainWindow` applies sampled palette colors via dynamic Qt style sheets rather than direct `SkinRenderer` multi-patch bitmap blitting (logged DEF-M8-01).
+  - Audited native JSON theme engine and `ThemeManager`: verified dual-pipeline convergence, transactional switching with atomic rollback, and settings persistence.
+  - Audited security & package integrity: verified Zip Slip/bomb defense, SVG sanitization, 0 proprietary assets in `dist/JonakiPlayer-Release-Windows/`, and isolated PATH execution.
+  - Reconciled roadmap conflict: evaluated Options 1, 2, and 3; recommended Option 1 (Preserve original roadmap: M9 Stability, Performance & Hardening; M10 Packaging & Cross-Platform Release), confirming that core subtitle functionality was already delivered in M5.
 
 ## Next Steps
 
-1. Present Milestone M8 completion report to user.
-2. Await user review and authorization before beginning **Milestone M9: Core Subtitle Systems, Advanced ASS/SSA Styles & OSD**.
+1. Await user review and authorization of the Post-M8 Acceptance Audit & Roadmap Recommendation.
+2. Upon user approval, begin **Milestone M9: Stability, Performance & Hardening**.
 
 ## Active Decisions
 
