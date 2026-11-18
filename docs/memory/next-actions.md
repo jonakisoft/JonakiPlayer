@@ -93,10 +93,13 @@ This file maintains the immediate, ordered implementation tasks for active sessi
 
 ## Active Milestone: Post-M8 Audit & M9 Planning (Completed)
 
-- [x] **Post-M8 Independent Acceptance Audit:** Completed across Skin Compatibility, Theme Architecture, Security/Packaging, and Test Quality.
-- [x] **M8 Defect Register:** Remediated DEF-M8-01 in Wave 8.5 (live sprite blitting integrated); DEF-M8-02 (loose git object traversal) and DEF-M8-03 (installer packaging for M10) noted.
+- [x] **Post-M8 Independent Acceptance Audit:** Completed across Skin Compatibility, Theme Architecture, Security/Packaging, Git Integrity, and Test Quality.
+- [x] **M8 Defect Register:**
+  - DEF-M8-01: Remediated in Wave 8.5 (live sprite blitting integrated via `SkinButton`).
+  - DEF-M8-02: Remediated during Audit (git commit object `569c40b` restored non-destructively via direct fetch from `origin`; `git fsck --full` verified 100% clean).
+  - DEF-M8-03: Distribution packaging verified standalone with isolated PATH; NSIS/MSI installer scheduled for M10.
 - [x] **Roadmap Reconciliation:** Evaluated Options 1-3; recommended Option 1 (Preserve M9: Stability & Performance, M10: Packaging & Cross-Platform Release).
-- [x] **Audit Decision:** Milestone M8 **Finalized & Verified** with live sprite rendering.
+- [x] **Audit Decision:** Milestone M8 **Finalized & Independently Verified** with live sprite rendering, synthetic DSF integration testing, clean rebuild, and standalone packaging.
 
 ---
 

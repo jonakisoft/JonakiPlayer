@@ -30,6 +30,8 @@ ThemeManager::ThemeManager() {
 }
 
 void ThemeManager::initialize(const QString& preferredThemeId) {
+    if (m_initialized) return;
+    m_initialized = true;
     scanThemes();
 
     std::string saved = SettingsManager::instance().getString("General", "Theme", preferredThemeId.toStdString());
@@ -230,8 +232,9 @@ bool ThemeManager::loadPotPlayerSkin(const QString& skinPath, QString* errorMess
 
     m_activeModel = model;
     m_activeThemeId = QString::fromStdString(model->id);
-    if (m_activeThemeId.isEmpty()) {
+    if (m_activeThemeId.isEmpty() || m_activeThemeId == "default_dark") {
         m_activeThemeId = fi.baseName();
+        model->id = m_activeThemeId.toStdString();
     }
 
     SkinRenderer::instance().setThemeModel(m_activeModel);

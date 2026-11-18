@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-16T18:35:00+06:00
+updated: 2026-11-18T10:35:00+06:00
 ---
 
 # Project State
@@ -8,25 +8,25 @@ updated: 2026-11-16T18:35:00+06:00
 
 **Milestone:** Milestone M8 — High-Fidelity Custom Skin Engine (FINALIZED & VERIFIED)
 **Phase:** Phase 8 - Skin Engine Fidelity & Complete Theming
-**Wave:** Wave 8.5 — Live Skin Sprite Rendering & Integration Remediation (Completed & Verified)
-**Status:** milestone-completed (Milestone M8 fully verified with live sprite rendering; ready for Milestone M9 authorization)
+**Wave:** Wave 8.5 & Independent Acceptance Audit (Completed & Verified)
+**Status:** milestone-completed (Milestone M8 independently verified with live sprite rendering, synthetic DSF integration test, git integrity restoration, clean rebuild, and standalone packaging; ready for Milestone M9 authorization)
 **Plan:** Milestone M8 Implementation Plan (`docs/milestones/milestone-reports/milestone_M8_implementation_plan.md`)
 
 ## Last Action
 
-- Executed and verified Milestone M8 Wave 8.5 (Live Skin Sprite Rendering & Integration Remediation):
-  - Refreshed and committed root `README.md` (commit `652421e`) to accurately reflect post-M8 project state, architecture, test instructions, and limitations.
-  - Implemented `SkinButton` widget (`src/ui/SkinButton.h`, `src/ui/SkinButton.cpp`) supporting 4-state sprite rendering (`Normal`, `Hover`, `Pressed`, `Disabled`, and checked states) with seamless CSS/text glyph fallback.
-  - Integrated `SkinButton` across `TitleBarWidget` (`CMD_MINIMIZE`, `CMD_MAXIMIZE`, `CMD_CLOSE`, `CMD_PIN`, `CMD_MAIN_MENU`) and `BottomControlBar` (`CMD_PLAY`, `CMD_PAUSE`, `CMD_STOP`, `CMD_PREV`, `CMD_NEXT`, `CMD_OPEN`, `CMD_PLAYLIST`, `CMD_CONTROL_BOX`, `CMD_MUTE`).
-  - Fixed `NativeThemeLoader::parseControls` to assign `ControlType::Button` when state maps are present, and enhanced `SkinRenderer::renderControl` to fall back to `stateFrames` when available.
-  - Created dedicated unit test suite `SkinButtonTest` (`tests/unit/test_skin_button.cpp`) verifying fallback behavior, alias command resolution (`CMD_MEDIA_PLAY`), 4-state pixel colors, live widget binding, and theme switching.
-  - Expanded `AppVisualRegressionTest` with `testLiveControlBarSpriteFidelity` confirming live window buttons bind valid sprites under active themes.
-  - Updated visual regression evidence across themes and verified standalone Windows package execution (`tools/verify_standalone_package.py`) with isolated PATH.
-  - Full test suite verified: **18/18 registered CTest targets passing 100% in 78.57s**.
+- Completed M8 Final Independent Verification & Acceptance Audit across all 8 phases:
+  - Phase 1 (Repository & Commit State): Verified commit chronology (`652421e` preceded `3ad7c61`), restored missing commit `569c40b` non-destructively from remote `origin` without history rewriting or grafts. Ran `git fsck --full`: verified 0 broken links, 0 missing objects, exit code 0 (DEF-M8-02 resolved).
+  - Phase 2 (Live Sprite Rendering): Traced DSF -> extractor -> compiler -> SkinThemeModel -> SkinRenderer -> SkinButton -> MainWindow pipeline. Verified 4-frame states, QPushButton fallback, command resolution, high-DPI scaling, and state transitions.
+  - Phase 3 (End-to-End DSF Integration Test): Added `testSyntheticDsfToLiveWindowPipeline` to `AppVisualRegressionTest`. Verified in-memory clean-room DSF extraction, compilation, `ThemeManager` activation, live `MainWindow` rendering, mouse state transitions with exact pixel inspection, cache invalidation, and saved evidence screenshots (`app_synthetic_dsf_live_controlbar.png`, `app_synthetic_dsf_live_titlebar.png`).
+  - Phase 4 (Test Hardening): Enhanced `SkinButtonTest` with mouse press/release transitions, keyboard activation (Space and Enter), and high-DPI rendering. Set `QT_QPA_PLATFORM=offscreen` across all 18 CTest targets to eliminate Windows clipboard contention.
+  - Phase 5 (Clean Rebuild): Cleaned build directory with `ninja -C build clean`, reconfigured CMake, rebuilt all 274 targets from scratch (0 errors, 0 warnings). Verified all 18 CTest targets passed 100% in 60.43s.
+  - Phase 6 (Standalone Package): Rebuilt standalone Windows package (183 files, 253.54 MB, 147 DLLs, 0 proprietary assets). Verified execution with `tools/verify_standalone_package.py` under strictly sanitized PATH (no MSYS2/MinGW).
+  - Phase 7 (Feature Matrix Alignment): Updated `feature-matrix.md` to split Skins into 4 granular entries: `SK-01` (DSF Archive & Layout Parser, Full Parity), `SK-02` (Live Multi-State Sprite Blitting for Supported Controls, Full Parity), `SK-03` (Native JSON Theme Engine, Full Parity), and `SK-04` (Arbitrary/Complex Skin Directives, Partial Parity 🟡).
+  - Phase 8 (Acceptance Decision): Formulated final independent acceptance audit report with Conditional Acceptance recommendation (M8 verified and complete; DEF-M8-01 and DEF-M8-02 resolved; awaiting user authorization before M9).
 
 ## Next Steps
 
-1. Present Milestone M8 Wave 8.5 completion report and README refresh to user.
+1. Present Milestone M8 Final Independent Verification & Acceptance Report to user.
 2. Await user authorization before beginning **Milestone M9: Stability, Performance & Hardening**.
 
 ## Active Decisions
@@ -51,10 +51,11 @@ updated: 2026-11-16T18:35:00+06:00
 | TDR-016 Symlink & Vector Sanitization | Rejection of symlinks/junctions + XML entity/script filtering in SVGs | 2026-11-16 | M8 |
 | TDR-017 Standalone Windows Distribution | Transitive DLL dependency packaging via `objdump` and `windeployqt` | 2026-11-16 | M8, Release |
 | TDR-018 Live Multi-State SkinButton | `SkinButton` widget bridging `SkinRenderer` sprite blitting to live Qt controls | 2026-11-17 | M8 Wave 8.5 |
+| TDR-019 Non-Destructive Git Integrity Restoration | Direct commit fetch from remote origin resolving loose object loss without rebase/grafts | 2026-11-18 | Repo integrity |
 
 ## Blockers
 
-*None. Milestone M8 complete; awaiting user review for Milestone M9.*
+*None. Milestone M8 complete; awaiting user review and authorization for Milestone M9.*
 
 ## Concerns
 

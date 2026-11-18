@@ -48,6 +48,8 @@ public:
      */
     const ThemeManifest* findManifest(const QString& themeId) const;
 
+    bool isInitialized() const { return m_initialized; }
+
     /**
      * @brief Currently active theme identifier.
      */
@@ -95,6 +97,7 @@ private:
 
     std::shared_ptr<SkinThemeModel> createEmbeddedFallbackModel();
 
+    bool m_initialized{false};
     QString m_activeThemeId;
     std::shared_ptr<SkinThemeModel> m_activeModel;
     QList<ThemeManifest> m_availableThemes;

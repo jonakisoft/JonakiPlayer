@@ -1,6 +1,7 @@
 #include <QTest>
 #include <QImage>
 #include <QPainter>
+#include <QSignalSpy>
 #include <memory>
 
 #include "ui/SkinButton.h"
@@ -25,6 +26,9 @@ private slots:
     void testLiveBottomControlBarButtonsHaveSprites();
     void testThemeSwitchingUpdatesButtonSprites();
     void testPotPlayerDsfAliasBinding();
+    void testMousePressAndReleaseTransitions();
+    void testKeyboardActivation();
+    void testHighDpiPixelScalePreservation();
 };
 
 void SkinButtonTest::initTestCase() {
@@ -241,6 +245,78 @@ void SkinButtonTest::testPotPlayerDsfAliasBinding() {
     QCOMPARE(pNorm.toImage().pixelColor(10, 10), QColor(10, 20, 30));
     QPixmap pHov = btn.spriteForState(InteractionState::Hover);
     QCOMPARE(pHov.toImage().pixelColor(10, 10), QColor(50, 60, 70));
+}
+
+void SkinButtonTest::testMousePressAndReleaseTransitions() {
+    SkinButton btn;
+    btn.setCommandMapping("CMD_PLAY");
+    btn.setFixedSize(41, 36);
+    btn.applyTheme(*ThemeManager::instance().activeModel());
+    btn.show();
+    QCoreApplication::processEvents();
+
+    // 1. Initial Normal rendered pixel
+    QImage imgNorm = btn.grab().toImage();
+    QColor cNorm = imgNorm.pixelColor(20, 18);
+    QVERIFY(cNorm.alpha() > 200);
+
+    // 2. Mouse Press via QTest
+    QTest::mousePress(&btn, Qt::LeftButton, Qt::NoModifier, QPoint(20, 18));
+    QVERIFY(btn.isDown());
+    QCOMPARE(btn.currentInteractionState(), InteractionState::Pressed);
+
+    QImage imgPress = btn.grab().toImage();
+    QColor cPress = imgPress.pixelColor(20, 18);
+    QCOMPARE(cPress, btn.spriteForState(InteractionState::Pressed).toImage().pixelColor(20, 18));
+
+    // 3. Mouse Release via QTest
+    QTest::mouseRelease(&btn, Qt::LeftButton, Qt::NoModifier, QPoint(20, 18));
+    QVERIFY(!btn.isDown());
+    QVERIFY(btn.currentInteractionState() != InteractionState::Pressed);
+
+    QImage imgRel = btn.grab().toImage();
+    QColor cRel = imgRel.pixelColor(20, 18);
+    QVERIFY(cRel != cPress);
+    btn.hide();
+}
+
+void SkinButtonTest::testKeyboardActivation() {
+    SkinButton btn("Test");
+    btn.setCommandMapping("CMD_PLAY");
+    btn.setFixedSize(41, 36);
+    btn.setAutoDefault(true);
+    btn.applyTheme(*ThemeManager::instance().activeModel());
+    btn.show();
+    btn.setFocus();
+    QCoreApplication::processEvents();
+
+    QSignalSpy spy(&btn, &QPushButton::clicked);
+    QTest::keyClick(&btn, Qt::Key_Space);
+    QCOMPARE(spy.count(), 1);
+
+    QTest::keyClick(&btn, Qt::Key_Return);
+    QCOMPARE(spy.count(), 2);
+    btn.hide();
+}
+
+void SkinButtonTest::testHighDpiPixelScalePreservation() {
+    SkinButton btn;
+    btn.setCommandMapping("CMD_PLAY");
+    btn.setFixedSize(41, 36);
+    btn.applyTheme(*ThemeManager::instance().activeModel());
+
+    // Render at 2x DPI into an 82x72 surface
+    QImage highDpiImg(82, 72, QImage::Format_ARGB32_Premultiplied);
+    highDpiImg.fill(Qt::transparent);
+    highDpiImg.setDevicePixelRatio(2.0);
+
+    QPainter p(&highDpiImg);
+    btn.render(&p);
+    p.end();
+
+    // Verify pixels at center
+    QColor centerCol = highDpiImg.pixelColor(41, 36);
+    QVERIFY2(centerCol.alpha() > 180, "High-DPI 2x rendered image must paint opaque sprite");
 }
 
 QTEST_MAIN(SkinButtonTest)

@@ -477,6 +477,29 @@ endif()
 
 add_test(NAME SkinButtonTest COMMAND SkinButtonTest)
 
+# Ensure all CTest targets run in headless offscreen mode by default to prevent desktop clipboard contention
+set_tests_properties(
+    SettingsTest
+    PlaybackEngineMockTest
+    MpvPlaybackIntegrationTest
+    SkinParserTest
+    PlaylistTest
+    SubtitleTest
+    AudioVideoFilterTest
+    PreferencesDialogTest
+    FrameCaptureTest
+    OpenUrlDialogTest
+    NetworkStreamingTest
+    HwdecProfileTest
+    ABRepeatTest
+    SkinDirectiveTest
+    SkinRenderingTest
+    ThemeManagerTest
+    AppVisualRegressionTest
+    SkinButtonTest
+    PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
 
 
 

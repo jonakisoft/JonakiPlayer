@@ -46,7 +46,9 @@ MainWindow::MainWindow(QWidget* parent)
     setupUi();
     connectSignals();
     setupShortcuts();
-    ThemeManager::instance().initialize();
+    if (!ThemeManager::instance().isInitialized()) {
+        ThemeManager::instance().initialize();
+    }
 }
 
 MainWindow::~MainWindow() {
@@ -243,6 +245,16 @@ void MainWindow::connectSignals() {
             m_engine->setOsdColors(osdCol, borderCol);
         }
     });
+
+    // Apply active theme on initial construction
+    if (auto active = ThemeManager::instance().activeModel()) {
+        if (m_titleBar) m_titleBar->applyTheme(*active);
+        if (m_controlBar) m_controlBar->applyTheme(*active);
+        if (m_playlistDrawer) m_playlistDrawer->applyTheme(*active);
+        if (centralWidget()) {
+            centralWidget()->setStyleSheet(QString("background: %1;").arg(active->palette.windowBackground.name()));
+        }
+    }
 }
 
 void MainWindow::setupShortcuts() {

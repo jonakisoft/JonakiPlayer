@@ -27,10 +27,9 @@ The project is developed using an evidence-driven engineering approach powered b
 
 - **Milestone Progress:**
   - **Milestones M0–M7:** Completed and verified (Tooling, Playback Engine, Frameless UI, Playlist Drawer, Subtitles, Audio/Video Filters, Advanced Streaming/Capture).
-  - **Milestone M8 (Skin Engine Fidelity & Complete Theming):** **Conditionally Accepted** following independent acceptance audit.
-  - **Active Task:** **Milestone M8 Wave 8.5** — Live Skin Sprite Rendering & Integration Remediation (resolving [DEF-M8-01](#current-limitations--known-issues)).
+  - **Milestones M0–M8:** Completed and verified (Tooling, Playback Engine, Frameless UI, Playlist Drawer, Subtitles, Audio/Video Filters, Advanced Streaming/Capture, Skin Engine Fidelity & Complete Theming).
   - **Upcoming Milestones:** Recommended **M9: Stability, Performance & Hardening** (awaiting user authorization) and **M10: Packaging & Cross-Platform Release Engineering**.
-- **Automated Verification:** **17/17 CTest targets passing (100%)** covering unit logic, libmpv integration, GUI interactions, security boundaries, and multi-resolution application visual regression.
+- **Automated Verification:** **18/18 CTest targets passing (100%)** covering unit logic, libmpv integration, GUI interactions, security boundaries, live sprite rendering, and multi-resolution application visual regression.
 
 ---
 
@@ -95,8 +94,8 @@ The project is developed using an evidence-driven engineering approach powered b
 
 ## Current Limitations & Known Issues
 
-1. **Live Skin Sprite Rendering (DEF-M8-01):**
-   When loading PotPlayer `.dsf` skins, `MainWindow` currently applies the sampled color palette to standard Qt widgets via dynamic stylesheets; direct 4-state bitmap sprite blitting on the live title bar and transport bar is under active remediation in **Wave 8.5**.
+1. **Skin Directive Coverage & Approximations (DEF-M8-01 Resolved in Wave 8.5):**
+   Live 4-state bitmap sprite rendering is verified and operational across primary window controls (TitleBar and BottomControlBar buttons) via `SkinButton`. Unsupported, complex, or legacy PotPlayer directives (arbitrary script tags, non-standard embedded dialog overlays, complex composite scrollbars) gracefully fall back to native Qt stylesheet styling.
 2. **Distribution Package Scope (DEF-M8-03):**
    The current release package (`dist/JonakiPlayer-Release-Windows/`) is a portable standalone directory bundle. An automated NSIS/MSI installer, Windows registry shell associations, and Authenticode code-signing are scheduled for Milestone M10.
 3. **Non-Goals & Out-of-Scope Items:**
@@ -209,7 +208,7 @@ JonakiPlayer/
 │   │                           # PotPlayerSkinCompiler, SkinParser, PaletteSampler,
 │   │                           # PreferencesDialog, OpenUrlDialog, ContextMenuBuilder
 │   └── platform/               # Windows DWM / frameless window helpers; Linux stubs
-├── tests/                      # 17 automated unit, integration, and GUI test targets
+├── tests/                      # 18 automated unit, integration, and GUI test targets
 ├── resources/
 │   ├── themes/                 # Clean-room native JSON themes (default_dark, classic_navy, clean_light)
 │   ├── icons/                  # Application and control glyph icons
@@ -234,7 +233,7 @@ JonakiPlayer/
 | **M5** | Subtitle Engine & Styling | Discovery, auto-load, interactive sync, Preferences UI | Completed 🟢 |
 | **M6** | Audio & Video Processing | 10-band EQ, `dynaudnorm`, aspect ratios, deinterlacing | Completed 🟢 |
 | **M7** | Advanced Features | HTTPS streaming, async frame capture, A-B repeat | Completed 🟢 |
-| **M8** | Skin Engine Fidelity & Theming | Common IR, JSON themes, `.dsf` ingestion, Preferences UI | **Conditionally Accepted** 🟡<br>*(Wave 8.5 active)* |
+| **M8** | Skin Engine Fidelity & Theming | Common IR, JSON themes, `.dsf` ingestion, Preferences UI | Completed 🟢 |
 | **M9** | Stability, Performance & Hardening | CPU/RAM profiling, 12h stress playback, ASan sanitization | Planned ⚪ *(Recommended)* |
 | **M10** | Packaging & Cross-Platform Release | NSIS installer, Linux packages, release signing | Planned ⚪ |
 

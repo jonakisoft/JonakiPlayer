@@ -1,7 +1,12 @@
 #include <QTest>
 #include <QDir>
 #include <QImage>
+#include <QPainter>
+#include <QBuffer>
+#include <QTemporaryDir>
+#include <QEnterEvent>
 #include <memory>
+#include <zlib.h>
 
 #include "ui/MainWindow.h"
 #include "ui/TitleBarWidget.h"
@@ -30,6 +35,7 @@ private slots:
     void testThemeSwitchingDuringPlayback();
     void testPlayPauseOverlayThemed();
     void testLiveControlBarSpriteFidelity();
+    void testSyntheticDsfToLiveWindowPipeline();
 };
 
 void AppVisualRegressionTest::initTestCase() {
@@ -259,7 +265,7 @@ void AppVisualRegressionTest::testLiveControlBarSpriteFidelity() {
     QVERIFY(titleBar->closeButton()->hasSprites());
     QVERIFY(titleBar->pinButton()->hasSprites());
 
-    // Verify BottomControlBar buttons have sprites
+    // Verify BottomControlBar buttons have sprites and paint valid pixel artwork
     BottomControlBar* controlBar = w.controlBar();
     QVERIFY(controlBar != nullptr);
     QVERIFY(controlBar->playButton()->hasSprites());
@@ -269,6 +275,271 @@ void AppVisualRegressionTest::testLiveControlBarSpriteFidelity() {
     QVERIFY(controlBar->nextButton()->hasSprites());
     QVERIFY(controlBar->openButton()->hasSprites());
     QVERIFY(controlBar->playlistButton()->hasSprites());
+
+    // Verify actual painted sprite pixels on live playButton under active theme
+    QImage playImg = controlBar->playButton()->grab().toImage();
+    QVERIFY(!playImg.isNull());
+    QColor playCenterCol = playImg.pixelColor(controlBar->playButton()->width() / 2, controlBar->playButton()->height() / 2);
+    QVERIFY2(playCenterCol.alpha() > 180, "Live play button must paint an opaque sprite glyph");
+
+    w.hide();
+}
+
+namespace {
+
+struct TestZipEntry {
+    QString name;
+    QByteArray data;
+    TestZipEntry(QString n, QByteArray d) : name(std::move(n)), data(std::move(d)) {}
+};
+
+static QByteArray createSyntheticDsfZip(const QList<TestZipEntry>& files) {
+    QByteArray zipBytes;
+    QByteArray cdBytes;
+
+    for (const auto& f : files) {
+        QString name = f.name;
+        QByteArray data = f.data;
+        uint32_t uncompSize = static_cast<uint32_t>(data.size());
+
+        QByteArray compData;
+        uint16_t compMethod = 8;
+        uint32_t crc = crc32(0L, reinterpret_cast<const Bytef*>(data.constData()), data.size());
+
+        compData.resize(uncompSize + 128);
+        z_stream strm{};
+        strm.zalloc = Z_NULL;
+        strm.zfree = Z_NULL;
+        strm.opaque = Z_NULL;
+        strm.avail_in = uncompSize;
+        strm.next_in = reinterpret_cast<Bytef*>(data.data());
+        strm.avail_out = compData.size();
+        strm.next_out = reinterpret_cast<Bytef*>(compData.data());
+
+        deflateInit2(&strm, Z_DEFAULT_COMPRESSION, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY);
+        deflate(&strm, Z_FINISH);
+        deflateEnd(&strm);
+        compData.resize(strm.total_out);
+
+        uint32_t compSize = static_cast<uint32_t>(compData.size());
+        uint32_t localHeaderOffset = static_cast<uint32_t>(zipBytes.size());
+        QByteArray nameBytes = name.toUtf8();
+        uint16_t nameLen = static_cast<uint16_t>(nameBytes.size());
+
+        // Local header (30 bytes)
+        QByteArray localHdr(30, 0);
+        localHdr[0] = 0x50; localHdr[1] = 0x4B; localHdr[2] = 0x03; localHdr[3] = 0x04;
+        localHdr[4] = 20; localHdr[5] = 0;
+        localHdr[6] = 0; localHdr[7] = 0;
+        localHdr[8] = static_cast<char>(compMethod & 0xFF);
+        localHdr[9] = static_cast<char>((compMethod >> 8) & 0xFF);
+        localHdr[14] = static_cast<char>(crc & 0xFF);
+        localHdr[15] = static_cast<char>((crc >> 8) & 0xFF);
+        localHdr[16] = static_cast<char>((crc >> 16) & 0xFF);
+        localHdr[17] = static_cast<char>((crc >> 24) & 0xFF);
+        localHdr[18] = static_cast<char>(compSize & 0xFF);
+        localHdr[19] = static_cast<char>((compSize >> 8) & 0xFF);
+        localHdr[20] = static_cast<char>((compSize >> 16) & 0xFF);
+        localHdr[21] = static_cast<char>((compSize >> 24) & 0xFF);
+        localHdr[22] = static_cast<char>(uncompSize & 0xFF);
+        localHdr[23] = static_cast<char>((uncompSize >> 8) & 0xFF);
+        localHdr[24] = static_cast<char>((uncompSize >> 16) & 0xFF);
+        localHdr[25] = static_cast<char>((uncompSize >> 24) & 0xFF);
+        localHdr[26] = static_cast<char>(nameLen & 0xFF);
+        localHdr[27] = static_cast<char>((nameLen >> 8) & 0xFF);
+
+        zipBytes.append(localHdr);
+        zipBytes.append(nameBytes);
+        zipBytes.append(compData);
+
+        // Central Directory Header (46 bytes)
+        QByteArray cdHdr(46, 0);
+        cdHdr[0] = 0x50; cdHdr[1] = 0x4B; cdHdr[2] = 0x01; cdHdr[3] = 0x02;
+        cdHdr[4] = 20; cdHdr[5] = 0;
+        cdHdr[6] = 20; cdHdr[7] = 0;
+        cdHdr[8] = 0; cdHdr[9] = 0;
+        cdHdr[10] = static_cast<char>(compMethod & 0xFF);
+        cdHdr[11] = static_cast<char>((compMethod >> 8) & 0xFF);
+        cdHdr[16] = static_cast<char>(crc & 0xFF);
+        cdHdr[17] = static_cast<char>((crc >> 8) & 0xFF);
+        cdHdr[18] = static_cast<char>((crc >> 16) & 0xFF);
+        cdHdr[19] = static_cast<char>((crc >> 24) & 0xFF);
+        cdHdr[20] = static_cast<char>(compSize & 0xFF);
+        cdHdr[21] = static_cast<char>((compSize >> 8) & 0xFF);
+        cdHdr[22] = static_cast<char>((compSize >> 16) & 0xFF);
+        cdHdr[23] = static_cast<char>((compSize >> 24) & 0xFF);
+        cdHdr[24] = static_cast<char>(uncompSize & 0xFF);
+        cdHdr[25] = static_cast<char>((uncompSize >> 8) & 0xFF);
+        cdHdr[26] = static_cast<char>((uncompSize >> 16) & 0xFF);
+        cdHdr[27] = static_cast<char>((uncompSize >> 24) & 0xFF);
+        cdHdr[28] = static_cast<char>(nameLen & 0xFF);
+        cdHdr[29] = static_cast<char>((nameLen >> 8) & 0xFF);
+        cdHdr[42] = static_cast<char>(localHeaderOffset & 0xFF);
+        cdHdr[43] = static_cast<char>((localHeaderOffset >> 8) & 0xFF);
+        cdHdr[44] = static_cast<char>((localHeaderOffset >> 16) & 0xFF);
+        cdHdr[45] = static_cast<char>((localHeaderOffset >> 24) & 0xFF);
+
+        cdBytes.append(cdHdr);
+        cdBytes.append(nameBytes);
+    }
+
+    uint32_t cdOffset = static_cast<uint32_t>(zipBytes.size());
+    uint32_t cdSize = static_cast<uint32_t>(cdBytes.size());
+    uint16_t totalEntries = static_cast<uint16_t>(files.size());
+
+    zipBytes.append(cdBytes);
+
+    // End of Central Directory (22 bytes)
+    QByteArray eocd(22, 0);
+    eocd[0] = 0x50; eocd[1] = 0x4B; eocd[2] = 0x05; eocd[3] = 0x06;
+    eocd[8] = static_cast<char>(totalEntries & 0xFF);
+    eocd[9] = static_cast<char>((totalEntries >> 8) & 0xFF);
+    eocd[10] = static_cast<char>(totalEntries & 0xFF);
+    eocd[11] = static_cast<char>((totalEntries >> 8) & 0xFF);
+    eocd[12] = static_cast<char>(cdSize & 0xFF);
+    eocd[13] = static_cast<char>((cdSize >> 8) & 0xFF);
+    eocd[14] = static_cast<char>((cdSize >> 16) & 0xFF);
+    eocd[15] = static_cast<char>((cdSize >> 24) & 0xFF);
+    eocd[16] = static_cast<char>(cdOffset & 0xFF);
+    eocd[17] = static_cast<char>((cdOffset >> 8) & 0xFF);
+    eocd[18] = static_cast<char>((cdOffset >> 16) & 0xFF);
+    eocd[19] = static_cast<char>((cdOffset >> 24) & 0xFF);
+
+    zipBytes.append(eocd);
+    return zipBytes;
+}
+
+} // namespace
+
+void AppVisualRegressionTest::testSyntheticDsfToLiveWindowPipeline() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    // 1. Minimal valid clean-room skin XML mapping CMD_PLAY and CMD_CLOSE
+    QString xmlContent =
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+        "<Skin Title=\"Synthetic Clean-Room DSF\" Author=\"Jonaki Verification\" Version=\"1.0\">\n"
+        "  <Image File=\"Main.png\">\n"
+        "    <Button CmdID=\"CMD_PLAY\" Left=\"10\" Top=\"10\" Width=\"41\" Height=\"36\" ImageLeft=\"0\" ImageTop=\"0\" ImageWidth=\"41\" ImageHeight=\"36\" />\n"
+        "    <Button CmdID=\"CMD_CLOSE\" Left=\"100\" Top=\"5\" Width=\"16\" Height=\"16\" ImageLeft=\"0\" ImageTop=\"36\" ImageWidth=\"16\" ImageHeight=\"16\" />\n"
+        "  </Image>\n"
+        "</Skin>";
+
+    // 2. Atlas with distinct identifiable RGB per state frame
+    // Dimensions: 164 x 52
+    QImage atlas(164, 52, QImage::Format_ARGB32_Premultiplied);
+    atlas.fill(Qt::transparent);
+    QPainter p(&atlas);
+    // CMD_PLAY: 41x36 at Y=0
+    p.fillRect(0, 0, 41, 36, QColor(15, 65, 120));     // Normal: Deep Blue
+    p.fillRect(41, 0, 41, 36, QColor(30, 130, 240));   // Hover: Bright Cyan/Blue
+    p.fillRect(82, 0, 41, 36, QColor(230, 160, 20));   // Pressed: Amber Gold
+    p.fillRect(123, 0, 41, 36, QColor(50, 50, 50));    // Disabled: Dark Gray
+
+    // CMD_CLOSE: 16x16 at Y=36
+    p.fillRect(0, 36, 16, 16, QColor(180, 25, 25));    // Normal: Crimson Red
+    p.fillRect(16, 36, 16, 16, QColor(240, 50, 50));   // Hover: Bright Red
+    p.fillRect(32, 36, 16, 16, QColor(100, 10, 10));   // Pressed: Dark Red
+    p.fillRect(48, 36, 16, 16, QColor(60, 60, 60));    // Disabled: Slate Gray
+    p.end();
+
+    QByteArray atlasPng;
+    QBuffer buf(&atlasPng);
+    buf.open(QIODevice::WriteOnly);
+    atlas.save(&buf, "PNG");
+    buf.close();
+
+    // 3. Assemble synthetic .dsf archive
+    QList<TestZipEntry> entries;
+    entries.append(TestZipEntry("Skin.xml", xmlContent.toUtf8()));
+    entries.append(TestZipEntry("Main.png", atlasPng));
+    QByteArray dsfData = createSyntheticDsfZip(entries);
+
+    QString dsfPath = tempDir.filePath("synthetic_test.dsf");
+    QFile dsfFile(dsfPath);
+    QVERIFY(dsfFile.open(QIODevice::WriteOnly));
+    dsfFile.write(dsfData);
+    dsfFile.close();
+
+    // 4. Ingest and compile through actual ThemeManager pipeline
+    QString err;
+    bool loaded = ThemeManager::instance().loadPotPlayerSkin(dsfPath, &err);
+    QVERIFY2(loaded, qPrintable(err));
+    QVERIFY(ThemeManager::instance().activeModel() != nullptr);
+    QVERIFY(ThemeManager::instance().activeModel()->hasAtlas("Main.png"));
+
+    // 5. Instantiate actual live MainWindow
+    MainWindow w;
+    w.show();
+    QCoreApplication::processEvents();
+
+    // 6. Verify live BottomControlBar Play button renders synthetic sprite
+    BottomControlBar* controlBar = w.controlBar();
+    QVERIFY(controlBar != nullptr);
+    SkinButton* playBtn = controlBar->playButton();
+    QVERIFY(playBtn != nullptr);
+    QVERIFY2(playBtn->hasSprites(), "PlayButton must have sprites loaded from synthetic DSF");
+
+    // Grab normal rendered state
+    QImage playImgNormal = playBtn->grab().toImage();
+    QVERIFY(!playImgNormal.isNull());
+    QColor playNormColor = playImgNormal.pixelColor(playBtn->width() / 2, playBtn->height() / 2);
+    QCOMPARE(playNormColor, QColor(15, 65, 120));
+
+    // Test live state transitions: Hover
+    QEnterEvent enterEv(QPointF(playBtn->width() / 2, playBtn->height() / 2),
+                        QPointF(playBtn->width() / 2, playBtn->height() / 2),
+                        QPointF(playBtn->width() / 2, playBtn->height() / 2));
+    QCoreApplication::sendEvent(playBtn, &enterEv);
+    QCoreApplication::processEvents();
+    QImage playImgHover = playBtn->grab().toImage();
+    QColor playHovColor = playImgHover.pixelColor(playBtn->width() / 2, playBtn->height() / 2);
+    QCOMPARE(playHovColor, QColor(30, 130, 240));
+
+    // Test live state transitions: Pressed
+    playBtn->setDown(true);
+    QCoreApplication::processEvents();
+    QImage playImgPressed = playBtn->grab().toImage();
+    QColor playPressColor = playImgPressed.pixelColor(playBtn->width() / 2, playBtn->height() / 2);
+    QCOMPARE(playPressColor, QColor(230, 160, 20));
+
+    // Test live state transitions: Release back to Hover
+    playBtn->setDown(false);
+    QCoreApplication::processEvents();
+    QImage playImgReleased = playBtn->grab().toImage();
+    QColor playRelColor = playImgReleased.pixelColor(playBtn->width() / 2, playBtn->height() / 2);
+    QCOMPARE(playRelColor, QColor(30, 130, 240));
+
+    // Leave event back to Normal
+    QEvent leaveEv(QEvent::Leave);
+    QCoreApplication::sendEvent(playBtn, &leaveEv);
+    QCoreApplication::processEvents();
+    QImage playImgLeft = playBtn->grab().toImage();
+    QColor playLeftColor = playImgLeft.pixelColor(playBtn->width() / 2, playBtn->height() / 2);
+    QCOMPARE(playLeftColor, QColor(15, 65, 120));
+
+    // 7. Verify live TitleBar Close button renders synthetic sprite
+    TitleBarWidget* titleBar = w.titleBar();
+    QVERIFY(titleBar != nullptr);
+    SkinButton* closeBtn = titleBar->closeButton();
+    QVERIFY(closeBtn != nullptr);
+    QVERIFY2(closeBtn->hasSprites(), "CloseButton must have sprites loaded from synthetic DSF");
+    QImage closeImg = closeBtn->grab().toImage();
+    QColor closeColor = closeImg.pixelColor(closeBtn->width() / 2, closeBtn->height() / 2);
+    QCOMPARE(closeColor, QColor(180, 25, 25));
+
+    // 8. Capture visual evidence of the synthetic DSF live window
+    QImage ctrlBarImg = controlBar->grab().toImage();
+    ctrlBarImg.save("docs/reverse-engineering/evidence/app_synthetic_dsf_live_controlbar.png");
+    QImage titleBarImg = titleBar->grab().toImage();
+    titleBarImg.save("docs/reverse-engineering/evidence/app_synthetic_dsf_live_titlebar.png");
+
+    // 9. Revert to default_dark and verify sprite cache invalidation
+    QVERIFY(ThemeManager::instance().applyTheme("default_dark"));
+    QCoreApplication::processEvents();
+    QImage revertPlayImg = playBtn->grab().toImage();
+    QColor revertPlayColor = revertPlayImg.pixelColor(playBtn->width() / 2, playBtn->height() / 2);
+    QVERIFY2(revertPlayColor != QColor(15, 65, 120), "Theme switch must refresh sprite cache and remove synthetic DSF colors");
 
     w.hide();
 }
