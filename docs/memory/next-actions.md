@@ -91,18 +91,19 @@ This file maintains the immediate, ordered implementation tasks for active sessi
 
 ---
 
-## Active Milestone: Post-M8 Audit & M9 Planning (Completed)
+## Active Milestone: Post-M8 Closure & M9 Planning Lock (Completed)
 
 - [x] **Post-M8 Independent Acceptance Audit:** Completed across Skin Compatibility, Theme Architecture, Security/Packaging, Git Integrity, and Test Quality.
 - [x] **M8 Defect Register:**
   - DEF-M8-01: Remediated in Wave 8.5 (live sprite blitting integrated via `SkinButton`).
   - DEF-M8-02: Remediated during Audit (git commit object `569c40b` restored non-destructively via direct fetch from `origin`; `git fsck --full` verified 100% clean).
   - DEF-M8-03: Distribution packaging verified standalone with isolated PATH; NSIS/MSI installer scheduled for M10.
-- [x] **Roadmap Reconciliation:** Evaluated Options 1-3; recommended Option 1 (Preserve M9: Stability & Performance, M10: Packaging & Cross-Platform Release).
-- [x] **Audit Decision:** Milestone M8 **Finalized & Independently Verified** with live sprite rendering, synthetic DSF integration testing, clean rebuild, and standalone packaging.
+- [x] **M8 Acceptance Classification Reassessment:** Formally reassessed against original M8 scope and roadmap. Reconciled that arbitrary skin directive approximations (`SK-04` Partial Parity), Linux CI (M9), soak/leak profiling (M9), and installer (M10) do not block M8.
+- [x] **Final M8 Status:** Formally **Accepted with Documented Limitations**.
+- [x] **Milestone M9 Planning Package:** Detailed planning package prepared (`milestone_M9_implementation_plan.md`) covering Waves 9.1–9.5.
 
 ---
 
 ## Next Milestone: M9 — Stability, Performance & Hardening
 
-*Awaiting user authorization before beginning Milestone M9 execution.*
+*Planning package locked. Implementation is strictly on hold awaiting explicit user authorization.*

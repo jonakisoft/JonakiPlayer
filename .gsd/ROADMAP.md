@@ -12,20 +12,27 @@
 - [x] **Phase 5: Subtitle Engine & Styling** (Milestone M5) 🟢
 - [x] **Phase 6: Audio & Video Systems** (Milestone M6) 🟢
 - [x] **Phase 7: Advanced Features (Streaming, Capture)** (Milestone M7) 🟢
-- [x] **Phase 8: Skin Engine Fidelity & Complete Theming** (Milestone M8) 🟢
-- [ ] **Phase 9: Stability & Optimization** (Milestone M9)
-- [ ] **Phase 10: Packaging & Cross-Platform Release** (Milestone M10)
+- [x] **Phase 8: Skin Engine Fidelity & Complete Theming** (Milestone M8) 🟢 *(Accepted with Documented Limitations)*
+- [ ] **Phase 9: Stability, Performance & Hardening** (Milestone M9) ⚪ *(Planning Locked; Awaiting Authorization)*
+- [ ] **Phase 10: Packaging & Cross-Platform Release** (Milestone M10) ⚪
 
 ---
 
-## Phase 0 Breakdown (Active)
+## Phase 9 Breakdown: Stability, Performance & Hardening (Planning Locked)
 
-- **Goal:** Set up build toolchain, verify REA & GSD, structure repository, finalize specification, inspect PotPlayer reference assets.
-- **Wave 0.1: Environment & Tooling Verification**
-  - Task 1: Verify Node.js LTS, Git, MSYS2 UCRT64 toolchain (GCC 16, Qt 6.12, CMake, Ninja, libmpv).
-  - Task 2: Configure REA MCP server with Antigravity.
-  - Task 3: Validate GSD framework.
-- **Wave 0.2: Project Memory & Specifications**
-  - Task 4: Finalize `.gsd/SPEC.md` and release planning lock.
-  - Task 5: Initialize persistent memory files and evidence register.
-  - Task 6: Verify PotPlayer skin archive extraction and menu command IDs.
+- **Goal:** Harden thread safety and shutdown, eliminate memory leaks and resource growth, verify resilience on malformed media, profile performance against empirical baselines, validate Linux build/runtime, and expand edge-case coverage.
+- **Wave 9.1: Thread Safety, Deterministic Shutdown & Sanitizer Toolchain Setup**
+  - Task 9.1.1: Multi-threaded shutdown protocol audit (Qt GUI, libmpv event loops, async capture tasks, OpenGL render contexts).
+  - Task 9.1.2: Toolchain sanitizer matrix configuration (UBSan & Win32 heap analysis on Windows MSYS2 GCC; ASan, UBSan, TSan on Linux GCC/Clang).
+- **Wave 9.2: Corrupted, Fuzzed & Malformed Media Resilience**
+  - Task 9.2.1: Clean-room synthetic corrupted container suite (truncated MP4/MKV/AVI, zero-byte files, damaged headers).
+  - Task 9.2.2: Malformed streaming and subtitle error recovery (HTTP 4xx/5xx drops, broken ASS/SRT UTF encodings).
+- **Wave 9.3: Long-Duration Playback & Performance Baseline Profiling**
+  - Task 9.3.1: Reproducible benchmark test bench and empirical baseline establishment (idle, 1080p H.264, 4K HEVC).
+  - Task 9.3.2: Dedicated multi-hour soak test harness (verifying zero memory growth slope and zero decoder stalls).
+- **Wave 9.4: Linux Build, Headless CI & Platform Validation**
+  - Task 9.4.1: Native Linux CMake build and dependency resolution (`src/platform/` PipeWire/PulseAudio, Wayland/X11, VAAPI).
+  - Task 9.4.2: Linux headless CTest suite execution and TSan thread-race detection pass.
+- **Wave 9.5: Subsystem Edge-Case Hardening & Regression Suite Expansion**
+  - Task 9.5.1: Stress-testing across Subtitles, Playlist (10k items), Theme cycling, and rapid scrubbing/A-B repeats.
+  - Task 9.5.2: Verification and hardening completion report.

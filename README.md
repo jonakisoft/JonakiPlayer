@@ -26,9 +26,8 @@ The project is developed using an evidence-driven engineering approach powered b
 ## Current Project Status
 
 - **Milestone Progress:**
-  - **Milestones M0–M7:** Completed and verified (Tooling, Playback Engine, Frameless UI, Playlist Drawer, Subtitles, Audio/Video Filters, Advanced Streaming/Capture).
-  - **Milestones M0–M8:** Completed and verified (Tooling, Playback Engine, Frameless UI, Playlist Drawer, Subtitles, Audio/Video Filters, Advanced Streaming/Capture, Skin Engine Fidelity & Complete Theming).
-  - **Upcoming Milestones:** Recommended **M9: Stability, Performance & Hardening** (awaiting user authorization) and **M10: Packaging & Cross-Platform Release Engineering**.
+  - **Milestones M0–M8:** Completed and verified (Accepted with documented limitations). All core playback, UI, playlist, subtitle, audio/video filter, network streaming, and unified skin/theme subsystems are operational and verified.
+  - **Upcoming Milestones:** **M9: Stability, Performance & Hardening** (planning locked; implementation awaiting user authorization) and **M10: Packaging & Cross-Platform Release Engineering**.
 - **Automated Verification:** **18/18 CTest targets passing (100%)** covering unit logic, libmpv integration, GUI interactions, security boundaries, live sprite rendering, and multi-resolution application visual regression.
 
 ---
@@ -233,8 +232,8 @@ JonakiPlayer/
 | **M5** | Subtitle Engine & Styling | Discovery, auto-load, interactive sync, Preferences UI | Completed 🟢 |
 | **M6** | Audio & Video Processing | 10-band EQ, `dynaudnorm`, aspect ratios, deinterlacing | Completed 🟢 |
 | **M7** | Advanced Features | HTTPS streaming, async frame capture, A-B repeat | Completed 🟢 |
-| **M8** | Skin Engine Fidelity & Theming | Common IR, JSON themes, `.dsf` ingestion, Preferences UI | Completed 🟢 |
-| **M9** | Stability, Performance & Hardening | CPU/RAM profiling, 12h stress playback, ASan sanitization | Planned ⚪ *(Recommended)* |
+| **M8** | Skin Engine Fidelity & Theming | Common IR, JSON themes, `.dsf` ingestion, Preferences UI | Completed 🟢 (Accepted with documented limitations) |
+| **M9** | Stability, Performance & Hardening | Soak playback, sanitizer analysis, resource profiling, Linux CI | Planned ⚪ (Awaiting Authorization) |
 | **M10** | Packaging & Cross-Platform Release | NSIS installer, Linux packages, release signing | Planned ⚪ |
 
 ---

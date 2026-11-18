@@ -6,7 +6,7 @@
 **Auditor:** Antigravity Autonomous Independent Auditor  
 **Date:** November 18, 2026  
 **Commit Audited:** `f9d80af` (remediated from `3ad7c61`, `652421e`, and `b0a477a`)  
-**Status:** **Conditionally Accepted**  
+**Status:** **Accepted with Documented Limitations**  
 
 ---
 
@@ -236,14 +236,22 @@ To prevent misleading claims, `docs/feature-parity/feature-matrix.md` was audite
 
 ## 11. Final Acceptance Recommendation
 
-### Verdict: **CONDITIONAL ACCEPTANCE**
+### Verdict: **ACCEPTED WITH DOCUMENTED LIMITATIONS**
 
-**Rationale:**
-1. **Milestone M8 is complete, robust, and empirically verified.** All core architectural goals of M8 (DSF extraction, XML compilation, native JSON theme engine, 7-step transactional switching, and live 4-state sprite rendering) are fully operational and verified by 18 passing CTest targets.
-2. **The "Conditional" classification is applied solely because:**
-   - Full end-to-end parity with arbitrary third-party PotPlayer skins remains bounded by supported directive scopes (`SK-04` Partial Parity).
-   - Linux cross-platform automated CI verification remains to be conducted under Milestone M9/M10.
-   - Long-duration stress testing and memory leak profiling (M9) must occur before final 1.0 release packaging.
+**Rationale & Scope Reconciliation:**
+A rigorous reassessment of the preliminary conditional audit was conducted against the original Milestone M8 scope, the project roadmap, and the empirical evidence. The evaluation confirmed that the items previously cited as conditions do not constitute unfulfilled M8 requirements or architectural defects, but rather documented boundaries and work explicitly assigned to subsequent milestones:
+
+1. **Arbitrary Complex Skin Directives (`SK-04` Partial Parity 🟡):**
+   Milestone M8's objective was to deconstruct reference skins (`Default.dsf`, `WindowFrame.dsf`), design a unified Common IR (`SkinThemeModel`), and deliver live multi-state sprite blitting for primary window controls (`SkinButton`), with graceful fallback to native Qt stylesheets for unsupported directives. Attempting to guarantee 100% compatibility with every arbitrary, undocumented proprietary directive or script in the wild is an unbounded target outside M8. This is a **documented limitation**, fully acknowledged in `docs/feature-parity/feature-matrix.md` and `README.md`.
+2. **Pending Linux Automated CI Validation:**
+   The project roadmap explicitly assigns cross-platform Linux CI test execution, build verification, and Linux-native sanitizer passes to **Milestone M9** (`Wave 9.4`). Linux platform code and abstractions already exist in `src/platform/`. Conflating M9's cross-platform CI goals with M8 is a scope boundary violation.
+3. **Pending Long-Duration Playback & Memory Profiling:**
+   The project roadmap explicitly defines **Milestone M9** as *Stability, Performance & Hardening*, dedicated to multi-hour soak tests, memory leak detection, and performance profiling. Requiring M9's deliverables as a condition for M8 is circular.
+4. **Pending Standalone Installer & Digital Signing:**
+   Milestone M8 required assembling and validating a portable standalone Windows distribution bundle (`dist/JonakiPlayer-Release-Windows/`), which has been empirically verified running on an isolated PATH without MSYS2/MinGW. Generating an NSIS/MSI installer and Authenticode code-signing is explicitly scheduled for **Milestone M10**.
+
+**Conclusion:**
+Milestone M8 is **formally closed and accepted with documented limitations**. All 10 original roadmap deliverables and Wave 8.5 live sprite remediation tasks are verified and passing 100% of the CTest suite (18/18 targets).
 
 **Next Milestone:**
-Milestone M8 is hereby finalized. The agent will await explicit user authorization before commencing **Milestone M9: Stability, Performance & Hardening**.
+Milestone M8 is locked. Implementation on **Milestone M9: Stability, Performance & Hardening** is strictly paused and awaiting explicit user authorization.

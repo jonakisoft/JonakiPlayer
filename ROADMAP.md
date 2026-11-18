@@ -151,19 +151,22 @@ flowchart TD
   - [x] Playback invariant preservation during live runtime theme switching.
   - [x] Automated visual regression test suite (`AppVisualRegressionTest`) and multi-resolution validation.
   - [x] Standalone Windows distribution package (`dist/JonakiPlayer-Release-Windows/`) verified on isolated PATH.
-- **Status:** **Completed 🟢**
+- **Status:** **Completed 🟢 (Accepted with Documented Limitations)**
 - **Dependencies:** M7
 
 ---
 
 ### M9 — Stability, Performance & Hardening
-- **Objective:** Profile resource consumption, memory leaks, long-duration playback stability, and stress-test media formats.
+- **Objective:** Profile resource consumption, memory leaks, long-duration playback stability, stress-test media formats, validate Linux build/runtime, and expand edge-case coverage.
 - **Tasks:**
-  - [ ] Idle and active CPU/RAM profiling.
-  - [ ] 24-hour continuous playback stress test.
-  - [ ] Corrupted and edge-case media file handling.
-  - [ ] Memory leak detection (AddressSanitizer / Valgrind / DrMemory).
-- **Status:** **Pending (Awaiting Authorization)**
+  - [ ] Thread safety audit and deterministic multi-threaded shutdown verification.
+  - [ ] Memory leak and resource-growth investigation (toolchain-specific sanitizers and heap analysis).
+  - [ ] Corrupted, truncated, and malformed media file resilience tests.
+  - [ ] Dedicated long-duration soak playback (multi-hour looped stress testing).
+  - [ ] Performance profiling with reproducible benchmark conditions (baseline idle, 1080p, 4K).
+  - [ ] Linux build, headless CI execution, and platform abstraction validation (`src/platform/`).
+  - [ ] Subtitle, playlist, theme, and playback subsystem edge-case stress suites.
+- **Status:** **Planned ⚪ (Planning Locked; Awaiting Implementation Authorization)**
 - **Dependencies:** M8
 
 ---
