@@ -80,14 +80,23 @@ This file maintains the immediate, ordered implementation tasks for active sessi
    - Standalone execution verified in `tools/verify_standalone_package.py` with sanitized PATH containing 0 MSYS2/GCC dependencies. Real application screenshot generated at `docs/reverse-engineering/evidence/app_standalone_packaged_run.png`.
    - Full test suite verified: all 17 registered CTest targets passing 100% in 58.21s.
 
+5. [x] **Wave 8.5 — Live Skin Sprite Rendering & Integration Remediation (Completed & Verified):**
+   - Refreshed root `README.md` (commit `652421e`) with accurate post-M8 architecture, capabilities, build/test steps, and status.
+   - Designed and implemented `SkinButton` (`src/ui/SkinButton.h/.cpp`) delivering 4-state multi-sprite blitting (`Normal`, `Hover`, `Pressed`, `Disabled`, and checked states) with seamless fallback to styled CSS text glyphs.
+   - Integrated `SkinButton` across `TitleBarWidget` (`CMD_MINIMIZE`, `CMD_MAXIMIZE`, `CMD_CLOSE`, `CMD_PIN`, `CMD_MAIN_MENU`) and `BottomControlBar` (`CMD_PLAY`, `CMD_PAUSE`, `CMD_STOP`, `CMD_PREV`, `CMD_NEXT`, `CMD_OPEN`, `CMD_PLAYLIST`, `CMD_CONTROL_BOX`, `CMD_MUTE`).
+   - Fixed `NativeThemeLoader` control type assignment (`ControlType::Button`) and `SkinRenderer` state frame fallback.
+   - Added `SkinButtonTest` (`tests/unit/test_skin_button.cpp`) and added `testLiveControlBarSpriteFidelity` to `AppVisualRegressionTest`.
+   - Verified 18/18 CTest targets passing 100% in 78.57s.
+   - Verified standalone release package on isolated PATH with screenshot generation (`tools/verify_standalone_package.py`).
+
 ---
 
 ## Active Milestone: Post-M8 Audit & M9 Planning (Completed)
 
 - [x] **Post-M8 Independent Acceptance Audit:** Completed across Skin Compatibility, Theme Architecture, Security/Packaging, and Test Quality.
-- [x] **M8 Defect Register:** Logged DEF-M8-01 (CSS styling vs. sprite blitting in MainWindow), DEF-M8-02 (loose git object traversal), and DEF-M8-03 (portable folder vs installer).
+- [x] **M8 Defect Register:** Remediated DEF-M8-01 in Wave 8.5 (live sprite blitting integrated); DEF-M8-02 (loose git object traversal) and DEF-M8-03 (installer packaging for M10) noted.
 - [x] **Roadmap Reconciliation:** Evaluated Options 1-3; recommended Option 1 (Preserve M9: Stability & Performance, M10: Packaging & Cross-Platform Release).
-- [x] **Audit Decision:** Milestone M8 **Conditionally Accepted**.
+- [x] **Audit Decision:** Milestone M8 **Finalized & Verified** with live sprite rendering.
 
 ---
 

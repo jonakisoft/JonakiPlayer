@@ -323,6 +323,7 @@ bool NativeThemeLoader::parseControls(const QJsonObject& controlsObj, SkinThemeM
 
         // Parse States
         if (c.contains("states") && c["states"].isObject()) {
+            def.type = ControlType::Button;
             QJsonObject statesObj = c["states"].toObject();
             if (statesObj.contains("normal")) {
                 def.stateFrames.setState(InteractionState::Normal, parseSpriteSlice(statesObj["normal"].toObject(), defaultAtlas));

@@ -144,6 +144,8 @@ set(UI_SOURCES
     src/ui/TitleBarWidget.h
     src/ui/BottomControlBar.cpp
     src/ui/BottomControlBar.h
+    src/ui/SkinButton.cpp
+    src/ui/SkinButton.h
     src/ui/PlaylistDrawer.cpp
     src/ui/PlaylistDrawer.h
     src/ui/ContextMenuBuilder.cpp

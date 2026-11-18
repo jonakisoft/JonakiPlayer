@@ -60,7 +60,7 @@ QPixmap SkinRenderer::renderControl(const std::string& controlId,
     if (!ctrl) return {};
 
     SpriteSlice slice;
-    if (ctrl->type == ControlType::Button) {
+    if (ctrl->type == ControlType::Button || ctrl->stateFrames.hasState(state) || ctrl->stateFrames.hasState(InteractionState::Normal)) {
         slice = ctrl->stateFrames.getSlice(state);
     } else {
         slice = ctrl->backgroundSlice;

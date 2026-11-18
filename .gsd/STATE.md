@@ -6,30 +6,33 @@ updated: 2026-11-16T18:35:00+06:00
 
 ## Current Position
 
-**Milestone:** Milestone M8 — High-Fidelity Custom Skin Engine (CONDITIONALLY ACCEPTED)
+**Milestone:** Milestone M8 — High-Fidelity Custom Skin Engine (FINALIZED & VERIFIED)
 **Phase:** Phase 8 - Skin Engine Fidelity & Complete Theming
-**Wave:** Wave 8.4 — Unified Skin & Theme Management, Full Application Integration and Release Validation (Audited)
-**Status:** conditionally-accepted (Milestone M8 audited; conditional acceptance pending DEF-M8-01 documentation and roadmap alignment)
+**Wave:** Wave 8.5 — Live Skin Sprite Rendering & Integration Remediation (Completed & Verified)
+**Status:** milestone-completed (Milestone M8 fully verified with live sprite rendering; ready for Milestone M9 authorization)
 **Plan:** Milestone M8 Implementation Plan (`docs/milestones/milestone-reports/milestone_M8_implementation_plan.md`)
 
 ## Last Action
 
-- Executed comprehensive Post-M8 Independent Acceptance Audit & Roadmap Reconciliation:
-  - Verified 17/17 CTest targets passing 100% in 90.30s.
-  - Audited skin compatibility pipeline: identified that `MainWindow` applies sampled palette colors via dynamic Qt style sheets rather than direct `SkinRenderer` multi-patch bitmap blitting (logged DEF-M8-01).
-  - Audited native JSON theme engine and `ThemeManager`: verified dual-pipeline convergence, transactional switching with atomic rollback, and settings persistence.
-  - Audited security & package integrity: verified Zip Slip/bomb defense, SVG sanitization, 0 proprietary assets in `dist/JonakiPlayer-Release-Windows/`, and isolated PATH execution.
-  - Reconciled roadmap conflict: evaluated Options 1, 2, and 3; recommended Option 1 (Preserve original roadmap: M9 Stability, Performance & Hardening; M10 Packaging & Cross-Platform Release), confirming that core subtitle functionality was already delivered in M5.
+- Executed and verified Milestone M8 Wave 8.5 (Live Skin Sprite Rendering & Integration Remediation):
+  - Refreshed and committed root `README.md` (commit `652421e`) to accurately reflect post-M8 project state, architecture, test instructions, and limitations.
+  - Implemented `SkinButton` widget (`src/ui/SkinButton.h`, `src/ui/SkinButton.cpp`) supporting 4-state sprite rendering (`Normal`, `Hover`, `Pressed`, `Disabled`, and checked states) with seamless CSS/text glyph fallback.
+  - Integrated `SkinButton` across `TitleBarWidget` (`CMD_MINIMIZE`, `CMD_MAXIMIZE`, `CMD_CLOSE`, `CMD_PIN`, `CMD_MAIN_MENU`) and `BottomControlBar` (`CMD_PLAY`, `CMD_PAUSE`, `CMD_STOP`, `CMD_PREV`, `CMD_NEXT`, `CMD_OPEN`, `CMD_PLAYLIST`, `CMD_CONTROL_BOX`, `CMD_MUTE`).
+  - Fixed `NativeThemeLoader::parseControls` to assign `ControlType::Button` when state maps are present, and enhanced `SkinRenderer::renderControl` to fall back to `stateFrames` when available.
+  - Created dedicated unit test suite `SkinButtonTest` (`tests/unit/test_skin_button.cpp`) verifying fallback behavior, alias command resolution (`CMD_MEDIA_PLAY`), 4-state pixel colors, live widget binding, and theme switching.
+  - Expanded `AppVisualRegressionTest` with `testLiveControlBarSpriteFidelity` confirming live window buttons bind valid sprites under active themes.
+  - Updated visual regression evidence across themes and verified standalone Windows package execution (`tools/verify_standalone_package.py`) with isolated PATH.
+  - Full test suite verified: **18/18 registered CTest targets passing 100% in 78.57s**.
 
 ## Next Steps
 
-1. Await user review and authorization of the Post-M8 Acceptance Audit & Roadmap Recommendation.
-2. Upon user approval, begin **Milestone M9: Stability, Performance & Hardening**.
+1. Present Milestone M8 Wave 8.5 completion report and README refresh to user.
+2. Await user authorization before beginning **Milestone M9: Stability, Performance & Hardening**.
 
 ## Active Decisions
 
 | Decision | Choice | Made | Affects |
-|----------|--------|------|---------|
+|---|---|---|---|
 | TDR-001 Architecture Stack | C++20 + Qt6 + CMake + libmpv + FFmpeg | 2026-11-09 | All phases |
 | TDR-002 Skin Engine | Clean-room Qt XML skin parser & spritesheet renderer | 2026-11-09 | M3, M4, M8 |
 | TDR-003 Playback Decoupling | Abstract `IPlaybackEngine` interface | 2026-11-09 | M2, M5, M6 |
@@ -47,6 +50,7 @@ updated: 2026-11-16T18:35:00+06:00
 | TDR-015 Application Palette & OSD Sync | `applyApplicationPalette` + `MpvPlaybackEngine::setOsdColors` | 2026-11-16 | M8 |
 | TDR-016 Symlink & Vector Sanitization | Rejection of symlinks/junctions + XML entity/script filtering in SVGs | 2026-11-16 | M8 |
 | TDR-017 Standalone Windows Distribution | Transitive DLL dependency packaging via `objdump` and `windeployqt` | 2026-11-16 | M8, Release |
+| TDR-018 Live Multi-State SkinButton | `SkinButton` widget bridging `SkinRenderer` sprite blitting to live Qt controls | 2026-11-17 | M8 Wave 8.5 |
 
 ## Blockers
 

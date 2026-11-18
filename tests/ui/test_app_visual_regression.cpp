@@ -4,6 +4,8 @@
 #include <memory>
 
 #include "ui/MainWindow.h"
+#include "ui/TitleBarWidget.h"
+#include "ui/BottomControlBar.h"
 #include "ui/PreferencesDialog.h"
 #include "ui/OpenUrlDialog.h"
 #include "ui/ContextMenuBuilder.h"
@@ -27,6 +29,7 @@ private slots:
     void testContextMenuVisualRegression();
     void testThemeSwitchingDuringPlayback();
     void testPlayPauseOverlayThemed();
+    void testLiveControlBarSpriteFidelity();
 };
 
 void AppVisualRegressionTest::initTestCase() {
@@ -241,6 +244,33 @@ void AppVisualRegressionTest::testPlayPauseOverlayThemed() {
     QCoreApplication::processEvents();
     QImage imgPause = overlay.grab().toImage();
     QVERIFY(!imgPause.isNull());
+}
+
+void AppVisualRegressionTest::testLiveControlBarSpriteFidelity() {
+    MainWindow w;
+    w.show();
+    QCoreApplication::processEvents();
+
+    // Verify TitleBar buttons have sprites
+    TitleBarWidget* titleBar = w.titleBar();
+    QVERIFY(titleBar != nullptr);
+    QVERIFY(titleBar->minButton()->hasSprites());
+    QVERIFY(titleBar->maxButton()->hasSprites());
+    QVERIFY(titleBar->closeButton()->hasSprites());
+    QVERIFY(titleBar->pinButton()->hasSprites());
+
+    // Verify BottomControlBar buttons have sprites
+    BottomControlBar* controlBar = w.controlBar();
+    QVERIFY(controlBar != nullptr);
+    QVERIFY(controlBar->playButton()->hasSprites());
+    QVERIFY(controlBar->pauseButton()->hasSprites());
+    QVERIFY(controlBar->stopButton()->hasSprites());
+    QVERIFY(controlBar->prevButton()->hasSprites());
+    QVERIFY(controlBar->nextButton()->hasSprites());
+    QVERIFY(controlBar->openButton()->hasSprites());
+    QVERIFY(controlBar->playlistButton()->hasSprites());
+
+    w.hide();
 }
 
 QTEST_MAIN(AppVisualRegressionTest)

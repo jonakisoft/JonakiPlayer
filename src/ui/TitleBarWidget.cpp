@@ -14,9 +14,9 @@ TitleBarWidget::TitleBarWidget(QWidget* parent)
     layout->setSpacing(4);
 
     // Main Menu Button (89x30)
-    m_btnMainMenu = new QPushButton(this);
+    m_btnMainMenu = new SkinButton("Jonaki ▼", this);
+    m_btnMainMenu->setCommandMapping("CMD_MAIN_MENU");
     m_btnMainMenu->setFixedSize(89, 28);
-    m_btnMainMenu->setText("Jonaki ▼");
     m_btnMainMenu->setStyleSheet(
         "QPushButton { background: #26262a; color: #d0d0d0; border: 1px solid #3c3c40; font-family: Tahoma; font-size: 11px; font-weight: bold; border-radius: 2px; } "
         "QPushButton:hover { background: #323236; color: #ffffff; } "
@@ -33,7 +33,8 @@ TitleBarWidget::TitleBarWidget(QWidget* parent)
     layout->addWidget(m_lblTitle, 1);
 
     // Always on top / Pin Button
-    m_btnPin = new QPushButton("📌", this);
+    m_btnPin = new SkinButton("📌", this);
+    m_btnPin->setCommandMapping("CMD_PIN", {"CMD_PIN_WINDOW"});
     m_btnPin->setFixedSize(16, 16);
     m_btnPin->setStyleSheet(
         "QPushButton { background: transparent; color: #888888; border: none; font-size: 10px; } "
@@ -43,7 +44,8 @@ TitleBarWidget::TitleBarWidget(QWidget* parent)
     layout->addWidget(m_btnPin);
 
     // Minimize Button
-    m_btnMin = new QPushButton("─", this);
+    m_btnMin = new SkinButton("─", this);
+    m_btnMin->setCommandMapping("CMD_MINIMIZE", {"CMD_MIN_WINDOW"});
     m_btnMin->setFixedSize(16, 16);
     m_btnMin->setStyleSheet(
         "QPushButton { background: transparent; color: #a0a0a0; border: none; font-size: 10px; font-weight: bold; } "
@@ -53,7 +55,8 @@ TitleBarWidget::TitleBarWidget(QWidget* parent)
     layout->addWidget(m_btnMin);
 
     // Maximize/Restore Button
-    m_btnMax = new QPushButton("▢", this);
+    m_btnMax = new SkinButton("▢", this);
+    m_btnMax->setCommandMapping("CMD_MAXIMIZE", {"CMD_MAX_WINDOW", "CMD_RESTORE_WINDOW"});
     m_btnMax->setFixedSize(16, 16);
     m_btnMax->setStyleSheet(
         "QPushButton { background: transparent; color: #a0a0a0; border: none; font-size: 10px; } "
@@ -63,7 +66,9 @@ TitleBarWidget::TitleBarWidget(QWidget* parent)
     layout->addWidget(m_btnMax);
 
     // Close Button
-    m_btnClose = new QPushButton("✕", this);
+    m_btnClose = new SkinButton("✕", this);
+    m_btnClose->setCommandMapping("CMD_CLOSE", {"ID_APP_EXIT"});
+    m_btnClose->setCustomHoverBackground(QColor(196, 43, 28));
     m_btnClose->setFixedSize(16, 16);
     m_btnClose->setStyleSheet(
         "QPushButton { background: transparent; color: #a0a0a0; border: none; font-size: 10px; } "
@@ -137,6 +142,13 @@ void TitleBarWidget::applyTheme(const SkinThemeModel& model) {
             "QPushButton:hover { background: #c42b1c; color: #ffffff; }"
         ).arg(normalCol));
     }
+
+    // Apply model sprite frames to all SkinButtons
+    if (m_btnMainMenu) m_btnMainMenu->applyTheme(model);
+    if (m_btnPin) m_btnPin->applyTheme(model);
+    if (m_btnMin) m_btnMin->applyTheme(model);
+    if (m_btnMax) m_btnMax->applyTheme(model);
+    if (m_btnClose) m_btnClose->applyTheme(model);
 
     update();
 }

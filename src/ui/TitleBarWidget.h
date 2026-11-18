@@ -1,10 +1,10 @@
 #pragma once
 
 #include <QWidget>
-#include <QPushButton>
 #include <QLabel>
 #include <QHBoxLayout>
 #include "SkinThemeModel.h"
+#include "SkinButton.h"
 
 namespace Jonaki {
 
@@ -21,6 +21,12 @@ public:
     void setTitleText(const QString& title);
     void applyTheme(const SkinThemeModel& model);
 
+    SkinButton* menuButton() const { return m_btnMainMenu; }
+    SkinButton* pinButton() const { return m_btnPin; }
+    SkinButton* minButton() const { return m_btnMin; }
+    SkinButton* maxButton() const { return m_btnMax; }
+    SkinButton* closeButton() const { return m_btnClose; }
+
 signals:
     void mainMenuClicked();
     void minimizeClicked();
@@ -34,11 +40,11 @@ protected:
 
 private:
     QLabel* m_lblTitle = nullptr;
-    QPushButton* m_btnMainMenu = nullptr;
-    QPushButton* m_btnPin = nullptr;
-    QPushButton* m_btnMin = nullptr;
-    QPushButton* m_btnMax = nullptr;
-    QPushButton* m_btnClose = nullptr;
+    SkinButton* m_btnMainMenu = nullptr;
+    SkinButton* m_btnPin = nullptr;
+    SkinButton* m_btnMin = nullptr;
+    SkinButton* m_btnMax = nullptr;
+    SkinButton* m_btnClose = nullptr;
 
     ThemePalette m_palette;
 };

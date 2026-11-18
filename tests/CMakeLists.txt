@@ -281,6 +281,13 @@ add_executable(ABRepeatTest
     ../src/playback/MpvPlaybackEngine.cpp
     ../src/network/UrlValidator.cpp
     ../src/ui/BottomControlBar.cpp
+    ../src/ui/SkinButton.cpp
+    ../src/ui/SkinRenderer.cpp
+    ../src/ui/NinePatchRenderer.cpp
+    ../src/ui/PotPlayerSkinCompiler.cpp
+    ../src/ui/SkinParser.cpp
+    ../src/ui/PaletteSampler.cpp
+    ../src/ui/DsfArchiveExtractor.cpp
     ../src/core/Logger.cpp
 )
 
@@ -290,6 +297,7 @@ target_link_libraries(ABRepeatTest PRIVATE
     Qt6::Widgets
     Qt6::Test
     ${MPV_LIBRARIES}
+    ZLIB::ZLIB
 )
 
 target_compile_definitions(ABRepeatTest PRIVATE HAVE_MPV=1)
@@ -376,6 +384,7 @@ add_executable(AppVisualRegressionTest
     ../src/ui/MainWindow.cpp
     ../src/ui/TitleBarWidget.cpp
     ../src/ui/BottomControlBar.cpp
+    ../src/ui/SkinButton.cpp
     ../src/ui/PlaylistDrawer.cpp
     ../src/ui/ContextMenuBuilder.cpp
     ../src/ui/OpenUrlDialog.cpp
@@ -433,6 +442,40 @@ if(WIN32)
 endif()
 
 add_test(NAME AppVisualRegressionTest COMMAND AppVisualRegressionTest)
+
+# 19. Skin Button Unit Tests (Wave 8.5)
+add_executable(SkinButtonTest
+    unit/test_skin_button.cpp
+    ../src/ui/SkinButton.cpp
+    ../src/ui/TitleBarWidget.cpp
+    ../src/ui/BottomControlBar.cpp
+    ../src/ui/SkinRenderer.cpp
+    ../src/ui/NinePatchRenderer.cpp
+    ../src/ui/PotPlayerSkinCompiler.cpp
+    ../src/ui/SkinParser.cpp
+    ../src/ui/PaletteSampler.cpp
+    ../src/ui/DsfArchiveExtractor.cpp
+    ../src/theme/ThemeManifest.cpp
+    ../src/theme/NativeThemeLoader.cpp
+    ../src/theme/ThemeManager.cpp
+    ../src/settings/SettingsManager.cpp
+    ../src/core/Logger.cpp
+)
+
+target_link_libraries(SkinButtonTest PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Test
+    ZLIB::ZLIB
+)
+
+if(WIN32)
+    target_compile_definitions(SkinButtonTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(SkinButtonTest PRIVATE dwmapi shell32 user32)
+endif()
+
+add_test(NAME SkinButtonTest COMMAND SkinButtonTest)
 
 
 

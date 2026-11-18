@@ -43,7 +43,7 @@
 | **VID-03** | Video | Frame capture to PNG/JPG (`Ctrl+E`) | Should-have | High | [DIRECTLY-OBSERVED] | M7 🟢 | Managed async ops, safe thread coordination, clipboard cleanup |
 | **ADV-01** | Streaming | HTTP/HTTPS/HLS network stream playback | Should-have | High | [DIRECTLY-OBSERVED] | M7 🟢 | Stream loading via URL, TLS cert validation, URL redaction |
 | **ADV-02** | Streaming | YouTube URL playback via yt-dlp integration | Nice-to-have | Medium | [INFERRED] | M7 🟢 | yt-dlp hook in libmpv |
-| **SK-01** | Skins | PotPlayer Skin Ingestion & 9-Patch Rendering | Must-have | High | [DIRECTLY-OBSERVED] | M8 🟡 | .dsf extractor, XML compiler, palette sampling verified; MainWindow applies sampled palette CSS (bitmap blitting in offscreen renderer) |
+| **SK-01** | Skins | PotPlayer Skin Ingestion & 9-Patch Rendering | Must-have | High | [DIRECTLY-OBSERVED] | M8 🟢 | .dsf extractor, XML compiler, palette sampling verified; live 4-state sprite rendering integrated across MainWindow controls via SkinButton |
 | **SK-02** | Skins | Clean-Room Native JSON Theme Engine | Must-have | High | [DIRECTLY-OBSERVED] | M8 🟢 | JSON v1.0 schema, SVG vector scaling, semantic color tokens, 3 themes |
 | **SK-03** | Skins | Unified Skin & Theme Preferences UI | Must-have | High | [DIRECTLY-OBSERVED] | M8 🟢 | Dialog 376 layout in Preferences -> General -> Skin & Theme |
 | **SK-04** | Release | Standalone Windows Distribution Bundle | Must-have | High | [DIRECTLY-OBSERVED] | M8 🟢 | 0 proprietary assets, complete DLL deployment, verified on isolated PATH |

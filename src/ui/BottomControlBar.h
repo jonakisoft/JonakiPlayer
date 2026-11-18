@@ -1,10 +1,10 @@
 #pragma once
 
 #include <QWidget>
-#include <QPushButton>
 #include <QSlider>
 #include <QLabel>
 #include "SkinThemeModel.h"
+#include "SkinButton.h"
 
 namespace Jonaki {
 
@@ -20,6 +20,16 @@ public:
     void setMuted(bool muted);
     void setLoopPoints(double aSec, double bSec, double totalSec);
     void applyTheme(const SkinThemeModel& model);
+
+    SkinButton* playButton() const { return m_btnPlay; }
+    SkinButton* pauseButton() const { return m_btnPause; }
+    SkinButton* stopButton() const { return m_btnStop; }
+    SkinButton* prevButton() const { return m_btnPrev; }
+    SkinButton* nextButton() const { return m_btnNext; }
+    SkinButton* openButton() const { return m_btnOpen; }
+    SkinButton* playlistButton() const { return m_btnPlaylist; }
+    SkinButton* muteButton() const { return m_btnMute; }
+    SkinButton* controlBoxButton() const { return m_btnControlBox; }
 
 signals:
     void playClicked();
@@ -46,20 +56,20 @@ private:
 
     QSlider* m_seekSlider = nullptr;
     QSlider* m_volumeSlider = nullptr;
-    QPushButton* m_btnMute = nullptr;
+    SkinButton* m_btnMute = nullptr;
 
-    QPushButton* m_btnPlay = nullptr;
-    QPushButton* m_btnPause = nullptr;
-    QPushButton* m_btnStop = nullptr;
-    QPushButton* m_btnPrev = nullptr;
-    QPushButton* m_btnNext = nullptr;
-    QPushButton* m_btnOpen = nullptr;
+    SkinButton* m_btnPlay = nullptr;
+    SkinButton* m_btnPause = nullptr;
+    SkinButton* m_btnStop = nullptr;
+    SkinButton* m_btnPrev = nullptr;
+    SkinButton* m_btnNext = nullptr;
+    SkinButton* m_btnOpen = nullptr;
 
     QLabel* m_lblCurrentTime = nullptr;
     QLabel* m_lblTotalTime = nullptr;
 
-    QPushButton* m_btnPlaylist = nullptr;
-    QPushButton* m_btnControlBox = nullptr;
+    SkinButton* m_btnPlaylist = nullptr;
+    SkinButton* m_btnControlBox = nullptr;
 
     bool m_userSeeking = false;
     double m_loopASec = -1.0;

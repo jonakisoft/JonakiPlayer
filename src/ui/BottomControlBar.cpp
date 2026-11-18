@@ -61,7 +61,8 @@ void BottomControlBar::setupSeekRow() {
     layout->addWidget(m_seekSlider, 1);
 
     // Mute Button (13x10)
-    m_btnMute = new QPushButton("🔊", m_seekRow);
+    m_btnMute = new SkinButton("🔊", m_seekRow);
+    m_btnMute->setCommandMapping("CMD_MUTE", {"ID_AUDIO_MUTE", "CMD_AUDIO_MUTE"});
     m_btnMute->setFixedSize(18, 16);
     m_btnMute->setStyleSheet(
         "QPushButton { background: transparent; color: #a0a0a0; border: none; font-size: 10px; } "
@@ -93,8 +94,9 @@ void BottomControlBar::setupButtonRow() {
     layout->setContentsMargins(6, 0, 8, 0);
     layout->setSpacing(4);
 
-    auto makeBtn = [](const QString& text, int w = 41, int h = 36) {
-        auto* btn = new QPushButton(text);
+    auto makeBtn = [](const QString& text, const std::string& cmd, const std::vector<std::string>& aliases = {}, int w = 41, int h = 36) {
+        auto* btn = new SkinButton(text);
+        btn->setCommandMapping(cmd, aliases);
         btn->setFixedSize(w, h);
         btn->setStyleSheet(
             "QPushButton { background: transparent; color: #d0d0d0; border: none; font-size: 13px; font-weight: bold; border-radius: 3px; } "
@@ -104,28 +106,28 @@ void BottomControlBar::setupButtonRow() {
         return btn;
     };
 
-    m_btnPlay = makeBtn("▶");
+    m_btnPlay = makeBtn("▶", "CMD_PLAY", {"CMD_MEDIA_PLAY"});
     connect(m_btnPlay, &QPushButton::clicked, this, &BottomControlBar::playClicked);
     layout->addWidget(m_btnPlay);
 
-    m_btnPause = makeBtn("❚❚");
+    m_btnPause = makeBtn("❚❚", "CMD_PAUSE", {"CMD_MEDIA_PAUSE"});
     m_btnPause->setVisible(false);
     connect(m_btnPause, &QPushButton::clicked, this, &BottomControlBar::pauseClicked);
     layout->addWidget(m_btnPause);
 
-    m_btnStop = makeBtn("■");
+    m_btnStop = makeBtn("■", "CMD_STOP", {"CMD_MEDIA_STOP", "CMD_MEDIA_CLOSE"});
     connect(m_btnStop, &QPushButton::clicked, this, &BottomControlBar::stopClicked);
     layout->addWidget(m_btnStop);
 
-    m_btnPrev = makeBtn("⏮");
+    m_btnPrev = makeBtn("⏮", "CMD_PREV", {"ID_PROCESS_PREV", "ID_PLAYBACK_5SEC_BACK"});
     connect(m_btnPrev, &QPushButton::clicked, this, &BottomControlBar::prevClicked);
     layout->addWidget(m_btnPrev);
 
-    m_btnNext = makeBtn("⏭");
+    m_btnNext = makeBtn("⏭", "CMD_NEXT", {"ID_PROCESS_NEXT", "ID_PLAYBACK_5SEC_FORW"});
     connect(m_btnNext, &QPushButton::clicked, this, &BottomControlBar::nextClicked);
     layout->addWidget(m_btnNext);
 
-    m_btnOpen = makeBtn("📂");
+    m_btnOpen = makeBtn("📂", "CMD_OPEN", {"ID_BASE_OPEN", "ID_OPEN_FILE"});
     connect(m_btnOpen, &QPushButton::clicked, this, &BottomControlBar::openFileClicked);
     layout->addWidget(m_btnOpen);
 
@@ -146,11 +148,11 @@ void BottomControlBar::setupButtonRow() {
     layout->addStretch(1);
 
     // Right drawers: Playlist & Control box
-    m_btnControlBox = makeBtn("🎛", 26, 26);
+    m_btnControlBox = makeBtn("🎛", "CMD_CONTROL_BOX", {"CMD_CONTROL_PANEL", "CMD_PREFERENCES"}, 26, 26);
     connect(m_btnControlBox, &QPushButton::clicked, this, &BottomControlBar::controlBoxClicked);
     layout->addWidget(m_btnControlBox);
 
-    m_btnPlaylist = makeBtn("☰", 26, 26);
+    m_btnPlaylist = makeBtn("☰", "CMD_PLAYLIST", {"CMD_PLAYLIST_TAB_SELECT", "CMD_ATTACH_PLAYLIST"}, 26, 26);
     connect(m_btnPlaylist, &QPushButton::clicked, this, &BottomControlBar::playlistClicked);
     layout->addWidget(m_btnPlaylist);
 }
@@ -251,6 +253,12 @@ void BottomControlBar::applyTheme(const SkinThemeModel& model) {
             "QPushButton { background: transparent; color: %1; border: none; font-size: 10px; } "
             "QPushButton:hover { color: #ffffff; }"
         ).arg(muteCol));
+    }
+
+    // Apply model sprite frames to all SkinButtons
+    QList<SkinButton*> skinBtns = {m_btnPlay, m_btnPause, m_btnStop, m_btnPrev, m_btnNext, m_btnOpen, m_btnControlBox, m_btnPlaylist, m_btnMute};
+    for (auto* b : skinBtns) {
+        if (b) b->applyTheme(model);
     }
 
     // Style Time Labels
