@@ -100,7 +100,7 @@ This file maintains the immediate, ordered implementation tasks for active sessi
   - DEF-M8-03: Distribution packaging verified standalone with isolated PATH; NSIS/MSI installer scheduled for M10.
 - [x] **M8 Acceptance Classification Reassessment:** Formally reassessed against original M8 scope and roadmap. Reconciled that arbitrary skin directive approximations (`SK-04` Partial Parity), Linux CI (M9), soak/leak profiling (M9), and installer (M10) do not block M8.
 - [x] **Final M8 Status:** Formally **Accepted with Documented Limitations**.
-- [x] **Milestone M9 Planning Package:** Detailed planning package prepared (`milestone_M9_implementation_plan.md`) covering Waves 9.1–9.5.
+- [x] **Milestone M9 Planning Package & Specification Audit:** Detailed planning package prepared and audited (`milestone_M9_implementation_plan.md`) covering Waves 9.1–9.5. Refined specifications include asynchronous libmpv shutdown (`mpv_command_async`), event-based error classification (`MPV_EVENT_END_FILE`), decoupled hardware fallback vs malformed media resilience, frame-drop telemetry properties, three-tier OS classification matrix, and Machine B physical silicon boundary requirements.
 
 ---
 

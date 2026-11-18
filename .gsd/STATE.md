@@ -22,7 +22,7 @@ updated: 2026-11-18T10:35:00+06:00
   - Verified synthetic DSF-to-live-MainWindow pipeline test with exact pixel color assertions across Normal, Hover, Pressed, Released, and Disabled states.
   - Verified standalone Windows release package under sanitized PATH without MSYS2/MinGW on PATH.
   - Aligned documentation across `README.md`, `ROADMAP.md`, `.gsd/ROADMAP.md`, `feature-matrix.md`, and project memory.
-  - Authored comprehensive Milestone M9 Implementation Plan (`milestone_M9_implementation_plan.md`) covering soak testing, sanitizer capabilities, corrupted media resilience, resource baselines, and Linux CI. Implementation remains strictly locked awaiting authorization.
+  - Authored and audited comprehensive Milestone M9 Implementation Plan (`milestone_M9_implementation_plan.md`) covering asynchronous teardown (`mpv_command_async`), `MPV_EVENT_END_FILE` error classification, separated hardware fallback vs malformed media criteria, frame-drop telemetry properties, three-tier OS support matrix, and Machine B physical GPU requirements. Implementation remains strictly locked awaiting authorization.
 
 ## Next Steps
 

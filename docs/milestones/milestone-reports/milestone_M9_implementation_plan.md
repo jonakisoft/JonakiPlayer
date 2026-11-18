@@ -1,7 +1,7 @@
 # Milestone M9 Implementation Plan: Stability, Performance & Hardening
 
 > **Milestone:** M9 — Stability, Performance & Hardening  
-> **Status:** PLANNING LOCKED — REFINED TECHNICAL SPECIFICATION (Awaiting Implementation Authorization)  
+> **Status:** PLANNING LOCKED — AUDITED & REFINED SPECIFICATION (Awaiting Implementation Authorization)  
 > **Date:** November 18, 2026  
 > **Architecture Reference:** [`PROJECT_CONTEXT.md`](file:///f:/Projects/JonakiPlayer/PROJECT_CONTEXT.md), [`ROADMAP.md`](file:///f:/Projects/JonakiPlayer/ROADMAP.md)  
 > **Planning Rule:** Implementation for Wave 9.1 will NOT begin until this plan is formally authorized by the user.  
@@ -13,8 +13,8 @@
 Milestone M9 transitions **JonakiPlayer** from a feature-complete reimplementation of PotPlayer to an exceptionally robust, hardened, production-grade media player. Milestones M0 through M8 established core playback, frameless UI, playlist drawer, subtitle engine, audio/video filters, network streaming, async frame capture, and a unified clean-room skin and JSON theme engine (passing 18/18 CTest targets, 100%).
 
 Milestone M9 is structured into five focused waves:
-- **Wave 9.1 — Thread Safety & Deterministic Teardown:** Provably safe multi-threaded teardown, non-destructive timeout semantics, diagnostic crash dumping on hang, and separated sanitizer build configurations.
-- **Wave 9.2 — Corrupted & Malformed Media Resilience:** Hardening decoders, demuxers, and parsers against truncated containers, damaged headers, zero-byte inputs, dropped streaming sockets, and empirical hardware-decoder fallback testing using `hwdec-current`.
+- **Wave 9.1 — Thread Safety & Deterministic Teardown:** Provably safe multi-threaded teardown using asynchronous libmpv commands (`mpv_command_async`), non-destructive timeout semantics, diagnostic crash dumping on hang, and separated sanitizer build configurations.
+- **Wave 9.2 — Corrupted & Malformed Media Resilience:** Hardening decoders, demuxers, and parsers against truncated containers, damaged headers, zero-byte inputs, and dropped streaming sockets; and rigorous hardware-decoder fallback testing using `hwdec-current`.
 - **Wave 9.3 — Long-Duration Playback & Performance Baselines:** Establishing empirical performance baselines on reference hardware (with 4K HEVC explicitly software-bound on Haswell), multi-run statistical benchmarking (distinguishing run-level vs time-series distributions), rigorous A/V synchronization verification using libmpv's documented properties (`avsync`, `total-avsync-change`), and continuous soak testing decoupled from standard CTest.
 - **Wave 9.4 — Linux Build Validation & Cross-Platform CI:** Two-level Linux validation comprising Level 1 (automated GitHub Actions CI with GCC/Clang, headless CTest, and Linux sanitizers) and Level 2 (native desktop runtime session on Debian KDE Wayland/X11 with PipeWire/PulseAudio and VAAPI hardware capability gating).
 - **Wave 9.5 — Subsystem Edge-Case Hardening:** Stress-testing playlist scaling (10,000 items), rapid subtitle track cycling, live theme switching stress, and high-frequency seek scrubbing.
@@ -23,11 +23,15 @@ Milestone M9 is structured into five focused waves:
 
 ## 2. Operating System & Reference Hardware Benchmark Matrix
 
-### 2.1 Operating System Support Policy
-JonakiPlayer officially targets desktop multimedia environments with first-class support across:
-- **Windows 10 (64-bit, Version 22H2 / Build 19045+):** Maintained as the primary legacy compatibility target.
-- **Windows 11 (64-bit, Versions 23H2 / 24H2):** Validated for modern Direct3D 11/12, HDR presentation, and fractional DPI scaling.
-- **Linux Desktop (Debian 12+ / Ubuntu 22.04+ / Arch / Fedora 39+):** Validated under Wayland and X11 compositors.
+### 2.1 Operating System Classification Matrix
+To ensure accuracy, the operating system support policy is divided into three distinct classifications:
+
+| Operating System | Intended Compatibility Target | Currently Serviced OS Release Status | Actually Verified Project Environment |
+|---|---|---|---|
+| **Windows 10 (64-bit)** | Yes (Desktop multimedia target) | **Legacy / End of Servicing:** Home/Pro 22H2 reached Microsoft end of servicing (October 2025); Enterprise/IoT LTSC maintains support. Retained as an intentional compatibility target. | **Verified:** Windows 10 Pro 64-bit (Version 22H2 / Build 19045) on reference test bench Machine A. |
+| **Windows 11 (64-bit)** | Yes (Primary modern target) | **Active Servicing:** Version 23H2 (serviced through November 2025) and Version 24H2 (serviced through November 2026). Validated for modern D3D11/12 presentation and HDR. | **Scheduled for M9/M10:** Validation on physical Windows 11 23H2/24H2 desktop machines. |
+| **Linux (Wayland)** | Yes (First-class desktop target) | **Active Servicing:** Debian 12 (Bookworm), Ubuntu 22.04 LTS, Ubuntu 24.04 LTS, Fedora 40+ (Note: Fedora 39 reached EOL November 2024 and is excluded). | **Targeted for Wave 9.4:** Debian KDE Plasma (Wayland) as primary Level 2 native validation target. *(Not claimed as verified until tests pass).* |
+| **Linux (X11)** | Yes (Fallback desktop session) | Active on major distributions alongside Wayland. | **Targeted for Wave 9.4:** Secondary Level 2 desktop session where available. *(Not claimed as verified until tests pass).* |
 
 ### 2.2 Reference Hardware Configurations & Benchmark Matrix
 
@@ -41,7 +45,7 @@ To ensure empirical integrity, benchmark testing is strictly divided between the
 | **Machine A (Reference Bench)** | Intel Core i5-4200U (2C/4T @ 1.60 GHz), Intel HD Graphics 4400 (Direct3D 11.1), 8 GB DDR3, SATA SSD, Windows 10 Pro 64-bit | **State 1: Idle Baseline** | N/A (0 media loaded) | N/A | Measures idle GUI and OpenGL FBO surface overhead. |
 | **Machine A (Reference Bench)** | *Same as above* | **State 2: 1080p H.264 Baseline** | Hardware Accelerated (H.264 High@L4.1, 1080p @ 30fps, 8-bit YUV 4:2:0) | `"d3d11va"` or `"dxva2"` | Verifies hardware decoding on supported Haswell silicon. |
 | **Machine A (Reference Bench)** | *Same as above* | **State 3: HEVC Software Stress Test** | **Explicitly CPU Software Decoding** (HEVC Main/Main10, 1080p & 4K, 8/10-bit) | **`"no"` (Software)** | **Software stress test:** Measures CPU thread saturation, thermal stability, and frame-drop behavior under high-load software decoding. **Never claimed as hardware accelerated.** |
-| **Machine B (HEVC-Capable Bench)** | Intel 7th-Gen+ / AMD Ryzen / NVIDIA GTX 960+ / Modern CI Runner with HEVC fixed-function hardware block | **State 4: 4K HEVC Hardware Baseline** | Hardware Accelerated (HEVC Main10@L5.1, 3840×2160 @ 60fps, 10-bit YUV 4:2:0) | `"d3d11va"`, `"nvdec"`, or `"vaapi"` | Verifies 4K HEVC hardware acceleration on silicon with genuine fixed-function HEVC decoders. |
+| **Machine B (HEVC-Capable Bench)** | Dedicated physical machine / self-hosted GPU runner with fixed-function HEVC hardware decoding (e.g. Intel 7th-Gen+ Kaby Lake / AMD Zen2+ / NVIDIA Ampere/Turing GPU). *(Standard cloud CI runners have virtualized llvmpipe GPUs and cannot be used for this benchmark).* | **State 4: 4K HEVC Hardware Baseline** | Hardware Accelerated (HEVC Main10@L5.1, 3840×2160 @ 60fps, 10-bit YUV 4:2:0) | `"d3d11va"`, `"nvdec"`, or `"vaapi"` | Verifies 4K HEVC hardware acceleration on silicon with genuine fixed-function HEVC decoders. |
 
 ### 2.3 Asset Metadata Logging Mandate
 For every benchmark run, the test harness must record and log:
@@ -87,23 +91,43 @@ For every benchmark run, the test harness must record and log:
 
 ---
 
-## 4. Libmpv Property Inventory & Runtime Verification
+## 4. Libmpv Property Inventory & Telemetry Specification
 
-To ensure runtime reliability, properties are audited against the bundled `libmpv 2.6.0` installation:
+To ensure runtime reliability, properties and events are audited against the bundled `libmpv 2.6.0` installation:
 
+### 4.1 Documented Property Inventory
 | Property Name | Data Type | Units | Expected Behavior | Dynamics during Seeks & Transitions | Behavior When Stream Absent |
 |---|---|---|---|---|---|
 | **`avsync`** | `double` (`MPV_FORMAT_DOUBLE`) | Seconds | Signed A/V presentation timestamp desync ($\text{PTS}_{\text{audio}} - \text{PTS}_{\text{video}}$). Fluctuates near $0.0\text{ s}$ on synchronized media. | Fluctuate/Invalid during seek and for initial 3.0s transient window post-seek. | Returns `MPV_ERROR_PROPERTY_UNAVAILABLE` or `NaN` on single-stream files (audio-only or silent video). |
 | **`total-avsync-change`** | `double` (`MPV_FORMAT_DOUBLE`) | Seconds | Cumulative sync adjustments applied by audio resampler or video dropper. Should remain near $0.0\text{ s}$ without frame drops. | Resets or increments upon clock discontinuities. | Available when audio track is active; 0.0 or unavailable on video-only. |
 | **`audio-pts`** | `double` (`MPV_FORMAT_DOUBLE`) | Seconds | Current presentation timestamp of active audio stream. Monotonically increases during playback. | Resets to seek target position; invalid while audio buffer refills. | Returns `MPV_ERROR_PROPERTY_UNAVAILABLE` when no audio stream exists. |
 | **`time-pos`** | `double` (`MPV_FORMAT_DOUBLE`) | Seconds | Primary playback position (represents video presentation time when video is present). | Immediately updates to seek destination. | Available for all playable media with a timeline. |
-| **`decoder-frame-drop-count`** | `int64` (`MPV_FORMAT_INT64`) | Frame count | Cumulative frames dropped by decoder due to CPU/GPU processing bottlenecks. | Retains count across seeks; increases if system cannot decode in real time. | Returns 0 or unavailable if no video stream exists. |
-| **`vo-delayed-frame-count`** | `int64` (`MPV_FORMAT_INT64`) | Frame count | Cumulative video frames presented late by the video output display loop. | Retains count across seeks; increments if display refresh misses VSync. | Available when video output context is active. |
-| **`hwdec-current`** | `string` (`MPV_FORMAT_STRING`) | String identifier | Returns active hardware decoder (e.g. `"d3d11va"`, `"vaapi"`, `"nvdec"`) or `"no"` for software decoding. | May briefly return `"no"` or unavailable during initial demuxer probe before first video frame is decoded. | Returns `"no"` on video-free files or software decoding. |
-| **`playback-abort`** | `flag` (`MPV_FORMAT_FLAG`) | Boolean | Indicates whether playback was abnormally terminated due to demuxer/decoder error. | False during normal playback; transitions to true on fatal stream drop. | Available during media playback session. |
+| **`hwdec-current`** | `string` (`MPV_FORMAT_STRING`) | String identifier | Returns active hardware decoder (e.g. `"d3d11va"`, `"vaapi"`, `"nvdec"`) or `"no"` for software decoding. | May be **unavailable** before a decoder loads or on video-free media. `"no"` explicitly represents active software decoding. | Returns `MPV_ERROR_PROPERTY_UNAVAILABLE` when no video decoder is instantiated. |
 
 > [!WARNING]
 > The property `video-pts` is **not present** in the upstream libmpv property reference and must not be used. Presentation time is determined via `time-pos` for video and `audio-pts` for audio. All properties must be verified at runtime using `mpv_get_property()`.
+
+### 4.2 Frame-Drop Telemetry Specification
+Frame-drop analysis requires inspecting three distinct, documented telemetry properties alongside decoder configuration:
+1. **`frame-drop-count` (`int64`):** Total cumulative frames dropped across all stages (decoder and VO). Available during active video playback.
+2. **`decoder-frame-drop-count` (`int64`):** Cumulative frames dropped specifically inside `libavcodec` because decoding throughput cannot keep up with real-time video presentation.
+3. **`vo-delayed-frame-count` (`int64`):** Cumulative frames that arrived late at the video output presentation loop (e.g. GPU swap-interval miss or compositor contention).
+
+**Telemetry Governance Rules:**
+- The meaning of drop counters depends on the configured `framedrop` option (`vo`, `dec`, or `no`) and the `display-sync-active` state.
+- **Counter Invariant Rule:** A zero counter value **does not independently prove that no frames were missed or stuttered**. For example, if `framedrop=no` is configured, late frames are rendered late rather than dropped, resulting in visual stutter and increasing `avsync` desync without incrementing `decoder-frame-drop-count`. Both drop counters and `avsync` must be evaluated concurrently.
+
+### 4.3 Playback Error Classification via `MPV_EVENT_END_FILE`
+Rather than relying on boolean properties like `playback-abort`, playback termination is classified using `MPV_EVENT_END_FILE` and its `mpv_event_end_file` structure (`reason` and `error`):
+
+| End-File Reason (`mpv_end_file_reason`) | Associated Error Code (`mpv_error`) | Classification | Expected Application Handling |
+|---|---|---|---|
+| **`MPV_END_FILE_REASON_EOF` (0)** | `0` (Success) | **Normal End-of-File** | Advance playlist if auto-play is enabled; otherwise transition to Stopped state. |
+| **`MPV_END_FILE_REASON_STOP` (2)** | `0` (Success) | **User-Requested Stop** | Explicit stop commanded via UI, hotkey, or playlist track change. |
+| **`MPV_END_FILE_REASON_QUIT` (3)** | `0` (Success) | **Application Shutdown** | Teardown sequence active; ignore error handling. |
+| **`MPV_END_FILE_REASON_ERROR` (4)** | `MPV_ERROR_LOADING_FAILED` (-13) | **Media Load Failure** | File corrupted, zero-byte, unreadable, or missing container header. Emit user-friendly error banner; reset UI. |
+| **`MPV_END_FILE_REASON_ERROR` (4)** | `MPV_ERROR_UNSUPPORTED` (-10) / `UNKNOWN_FORMAT` (-14) | **Decoder / Demuxer Failure** | Codec or stream format unsupported. Log diagnostic; reset UI. |
+| **`MPV_END_FILE_REASON_ERROR` (4)** | Network / IO error codes | **Network Stream Interruption** | HTTP 404/500, TLS handshake failure, or socket dropped mid-stream. Update status indicator to disconnected. |
 
 ---
 
@@ -111,7 +135,7 @@ To ensure runtime reliability, properties are audited against the bundled `libmp
 
 ```mermaid
 flowchart TD
-    W91["Wave 9.1:\nThread Safety, Teardown Protocol\n& Crash Dump Architecture"] --> W92["Wave 9.2:\nCorrupted Media Resilience &\nHardware Decoder Fallback"]
+    W91["Wave 9.1:\nAsynchronous libmpv Teardown,\nCallbacks & Crash Dump Architecture"] --> W92["Wave 9.2:\nMalformed Media Resilience &\nHardware Decoder Fallback"]
     W91 --> W93["Wave 9.3:\nEmpirical Performance Baselines,\nA/V Sync & Multi-Tier Statistics"]
     W92 --> W94["Wave 9.4:\nTwo-Level Linux Validation:\nCI & Native Desktop Runtime"]
     W93 --> W94
@@ -120,41 +144,52 @@ flowchart TD
 
 ---
 
-### Wave 9.1: Thread Safety, Teardown Protocol & Crash Dump Architecture
+### Wave 9.1: Thread Safety, Asynchronous Teardown & Callback Synchronization
 
-**Goal:** Guarantee 100% deadlock-free shutdown and provably safe object lifetimes across all threads, without resorting to detached worker threads or unsafe resource destruction upon timeout.
+**Goal:** Guarantee 100% deadlock-free shutdown and provably safe object lifetimes across all threads, replacing synchronous blocking stop calls with non-blocking asynchronous commands (`mpv_command_async`), non-destructive timeout semantics, and diagnostic crash dumping.
 
-#### 1. Detailed Shutdown Invariants across All Subsystems
+#### 1. Detailed Asynchronous Teardown Protocol based on libmpv 2.6.0
+The libmpv client documentation warns that synchronous calls like `mpv_command` and `mpv_command_string` may block for an unbounded time if the demuxer or network IO is stalled. The shutdown protocol replaces all synchronous stop commands with the following cooperative sequence:
+
 ```
 [Window Close / Exit Triggered]
   │
   ▼ (Phase 1: Ingestion & Capture Freeze)
 Cancel Async Capture Tasks ──► Bounded Telemetry Wait (CV ≤ 500ms) ──► Join Capture Worker Threads
-  │ (Workers guaranteed stopped; capture buffers safely reclaimed)
-  ▼ (Phase 2: Playback Decoupling)
-Unbind mpv Wakeup & Render Callbacks (set nullptr) ──► Issue mpv_command_string("stop")
-  │ (Decoders halted; no new frame or event callbacks scheduled)
-  ▼ (Phase 3: Render Context Teardown)
+  │ (Capture operations guaranteed stopped; capture buffers safely reclaimed)
+  ▼ (Phase 2: Asynchronous Stop Request & Event Drain)
+Submit mpv_command_async("stop", REPLY_SHUTDOWN_STOP)
+  │ (Event loop remains alive; GUI pumps non-blocking QEventLoop while monitoring timeout)
+  │ (Receive MPV_EVENT_COMMAND_REPLY and/or MPV_EVENT_END_FILE with REASON_STOP)
+  ▼ (Phase 3: Callback Detachment & Synchronization)
+mpv_render_context_set_update_callback(nullptr) ──► mpv_set_wakeup_callback(nullptr)
+  │ (Drain pending queued Qt events: processEvents(ExcludeUserInputEvents))
+  │ (No callbacks can execute or access engine pointers from this point)
+  ▼ (Phase 4: Render Context Teardown)
 Acquire OpenGL Context (makeCurrent()) ──► mpv_render_context_free() ──► Release Context (doneCurrent())
-  │ (FBO and GPU textures freed while OpenGL context is valid and active)
-  ▼ (Phase 4: Engine Event Loop Join)
+  │ (Render context freed while OpenGL context is valid, BEFORE mpv core destruction)
+  ▼ (Phase 5: Event Loop Termination & Core Destruction)
 Signal m_running=false ──► mpv_wakeup(m_mpv) ──► m_eventThread.join()
-  │ (mpv event thread guaranteed terminated; no further state events emitted)
-  ▼ (Phase 5: Native Handle Termination)
-Reset ab-loop properties ──► mpv_terminate_destroy(m_mpv) ──► m_mpv = nullptr
-  │ (Core mpv instance destroyed safely with zero references remaining)
-  ▼ (Phase 6: UI Subsystems & State Storage)
-Flush MediaInfo.sdb ──► Serialize jonaki_settings.ini ──► Destroy Child Qt Widgets (Reverse Tree Order)
+  │ (Event worker thread guaranteed joined)
+  ▼ (Phase 6: Core Handle Destruction & Storage Flush)
+mpv_terminate_destroy(m_mpv) ──► m_mpv = nullptr ──► Flush MediaInfo.sdb ──► Serialize settings
 ```
 
-#### 2. Non-Destructive Timeout Semantics & Fail-Fast Panic
+#### 2. Callback Lifetime & Synchronization Audit
+- **mpv Wakeup Callback (`mpv_set_wakeup_callback`):** Must be unregistered (`set nullptr`) before core destruction. Any in-flight wakeup signal must be ignored via atomic boolean flag or weak pointer check to prevent invoking deleted Qt objects.
+- **mpv Render-Update Callback (`mpv_render_context_set_update_callback`):** Must be unregistered before calling `mpv_render_context_free()`.
+- **Frame Capture Callbacks:** Tracked via `FrameCaptureManager` active task registry. Must be cancelled and completed prior to Phase 4.
+- **Qt Queued Signals:** A call to `qApp->processEvents(QEventLoop::ExcludeUserInputEvents)` ensures all cross-thread queued slot activations referencing the engine are processed or discarded before member destruction.
+- **OpenGL Context Requirements:** `makeCurrent()` must be called before `mpv_render_context_free()`, and the render context must be freed **strictly before** `mpv_terminate_destroy(m_mpv)` is invoked, satisfying libmpv render API invariants.
+
+#### 3. Non-Destructive Timeout Semantics & Fail-Fast Panic
 - **No Detached Owning Threads:** No thread accessing shared engine, buffer, or UI pointers may be detached (`thread.detach()`). Every worker thread must be joinable and explicitly joined.
 - **Diagnostic Telemetry vs Resource Lifetime:**
   - The 500 ms condition-variable timeout is strictly a **diagnostic telemetry threshold**. If a worker fails to acknowledge cancellation within 500 ms, the system emits a diagnostic log:
     `[SHUTDOWN-TIMEOUT] Worker thread [TID] failed to acknowledge cancellation within 500ms. Active Op: FrameCapture. Awaiting thread join...`
   - The shutdown sequence **MUST NOT** destroy or invalidate buffers, handles, or contexts while the worker thread is running. It must continue waiting for the join.
 - **Fail-Fast Path as Abnormal Termination (Not Clean Shutdown):**
-  - If a worker thread remains unjoined after an extended timeout threshold (e.g. 3000 ms), indicating an unrecoverable deadlock in a third-party driver or decoder:
+  - If a worker thread remains unjoined after an extended timeout threshold (3000 ms), indicating an unrecoverable deadlock in a third-party driver or decoder:
     1. The fail-fast path is triggered and explicitly classified as **Abnormal Process Termination** (never as a clean exit).
     2. Write diagnostic error log: `[FATAL-SHUTDOWN-DEADLOCK] Worker thread [TID] deadlocked after 3000ms. Initiating abnormal termination to prevent memory corruption.`
     3. Capture thread backtrace / mini-dump via platform crash diagnostic handler.
@@ -162,23 +197,22 @@ Flush MediaInfo.sdb ──► Serialize jonaki_settings.ini ──► Destroy Ch
 
 ---
 
-### Wave 9.2: Corrupted Media Resilience & Hardware Decoder Fallback
+### Wave 9.2: Malformed Media Resilience & Hardware Decoder Fallback
 
-**Goal:** Ensure the player handles completely broken, fuzzed, truncated, or invalid inputs with clean error dialogs/logs and immediate recovery to idle state, with zero crashes; and thoroughly verify hardware-decoder fallback behavior.
+**Goal:** Ensure the player handles completely broken, fuzzed, truncated, or invalid inputs with clean error dialogs/logs and immediate recovery to idle state, with zero crashes; and separately verify hardware-decoder fallback behavior.
 
 #### 1. Hardware Decoder Fallback Testing & `hwdec-current` State Verification
 Review of `libmpv 2.6.0` documentation confirms:
 1. `hwdec=auto-safe` is an alias for `auto`.
-2. `hwdec-current` may be unavailable or return `"no"` until a video stream has been parsed and the decoder initialized on keyframe 1.
-3. `hwdec-current == "no"` indicates software decoding.
-4. `hwdec-software-fallback` (and `vd-lavc-software-fallback`) defaults to three consecutive failed frames (`3`).
+2. `hwdec-current` may report `MPV_ERROR_PROPERTY_UNAVAILABLE` before media decodes; `"no"` represents active software decoding.
+3. `hwdec-software-fallback` (and `vd-lavc-software-fallback`) defaults to three consecutive failed frames (`3`).
 
 **Six Distinct Decoder Test Cases:**
 - *Test Case 1 (Explicit Software Decoding):* Configure `hwdec=no`. Load standard video. Assert `hwdec-current == "no"` once media starts.
 - *Test Case 2 (Successful Hardware Decoder Initialization):* Configure `hwdec=auto` on supported codec/GPU (e.g. H.264 on HD 4400 or HEVC on Machine B). Assert `hwdec-current != "no"` during playback.
 - *Test Case 3 (Unsupported / Unavailable Hardware Backend):* Request backend not present on the OS (e.g. `hwdec=vaapi` on Windows or `hwdec=d3d11va` on Linux). Assert `hwdec-current` cleanly falls back to `"no"`, and software playback succeeds.
 - *Test Case 4 (Hardware Decoder Initialization Failure):* Feed media with unsupported profile/codec for that GPU (e.g. 10-bit HEVC on HD 4400 with `hwdec=auto`). Assert hardware initialization fails gracefully, `hwdec-current` remains `"no"`, and software decoding takes over seamlessly.
-- *Test Case 5 (Genuine Hardware Decoder Runtime Failure):* Test `hwdec-software-fallback` threshold (3 failed frames) where reproducibly testable under controlled driver simulation or mock decoder.
+- *Test Case 5 (Genuine Hardware Decoder Runtime Failure):* Test `hwdec-software-fallback` threshold (3 failed frames) where reproducibly testable under controlled driver simulation or mock decoder. *(Marked as simulated evidence).*
 - *Test Case 6 (Corrupted Bitstream Handling vs. Decoder Fallback):* Feed synthetic bitstream containing corrupt NAL units mid-stream. Differentiate bitstream error resilience from hardware decoder failure: bitstream errors may be concealed by the decoder without triggering a hardware context fallback.
 - **Rule:** Do not implement custom application-level fallback logic if libmpv already handles the behavior natively.
 
@@ -334,12 +368,12 @@ The acceptance framework strictly separates **Mandatory Invariant Criteria** (wh
 
 | ID | Criterion | Verification Method | Acceptance Standard |
 |---|---|---|---|
-| **M9-INV-01** | **Deterministic Safe Teardown** | 50 rapid open/close cycles during active media playback & frame capture | 100% clean exits, 0 hangs, 0 use-after-free, all worker threads safely joined prior to resource destruction. Any fail-fast timeout triggers abnormal termination with diagnostic stack dump. |
+| **M9-INV-01** | **Deterministic Safe Teardown** | 50 rapid open/close cycles during active media playback & frame capture | 100% clean exits, 0 hangs, 0 use-after-free; all worker threads safely joined prior to resource destruction. Any fail-fast timeout triggers abnormal termination with diagnostic stack dump. |
 | **M9-INV-02** | **Undefined Behavior Free** | Full CTest suite compiled under `Preset-UBSan` (`-fsanitize=undefined`) | 0 UBSan diagnostics across all targets on Windows and Linux using compiler-specific suppression configs. |
-| **M9-INV-03** | **Memory Safety & Leak-Free (Linux CI)** | Full CTest suite compiled under `Preset-ASan` (`-fsanitize=address`) | 0 memory safety violations (buffer overflow, use-after-free) and 0 unsuppressed memory leaks. |
+| **M9-INV-03** | **Memory Safety & Leak-Free (Linux CI)** | Full CTest suite compiled under `Preset-ASan` (`-fsanitize=address`) | 0 memory safety violations (buffer overflow, use-after-free) and 0 unsuppressed memory leaks under ASan/LSan. |
 | **M9-INV-04** | **Thread Safety (Linux CI)** | Full CTest suite compiled under `Preset-TSan` (`-fsanitize=thread`) | 0 unsuppressed data race reports between GUI, mpv event thread, and audio callbacks. |
-| **M9-INV-05** | **Corrupted Media Resilience** | `CorruptedMediaTest` suite (truncated, bit-flipped, zero-byte assets) | 100% graceful handling; 0 crashes, 0 unhandled exceptions, player resets to idle/stopped. |
-| **M9-INV-06** | **Hardware Decoder Fallback** | Automated decoder state test with corrupted bitstreams & invalid profiles | `hwdec-current` transitions to `"no"` without crashing; software playback resumes. |
+| **M9-INV-05** | **Malformed Media Resilience** | `CorruptedMediaTest` suite (truncated, bit-flipped, zero-byte assets) | 100% graceful handling; 0 crashes, 0 unhandled exceptions; player reports appropriate playback error (`MPV_EVENT_END_FILE` with `MPV_END_FILE_REASON_ERROR`) and resets to idle/stopped. |
+| **M9-INV-06** | **Hardware Decoder Fallback** | Automated decoder state test with unsupported profiles & simulated driver failure | `hwdec-current` transitions to `"no"` without crashing; software playback resumes where supported. Mocks cataloged as simulated evidence. |
 | **M9-INV-07** | **Linux CI Verification** | Level 1 GitHub Actions automated CI workflow | 100% of headless CTest targets pass on Ubuntu 22.04 / 24.04 under GCC and Clang. |
 | **M9-INV-08** | **Native Linux Runtime Validation** | Level 2 interactive desktop session checklist | Successful execution on Debian KDE Wayland/X11 with PipeWire and VAAPI where hardware exposes capabilities. |
 
@@ -372,8 +406,8 @@ The acceptance framework strictly separates **Mandatory Invariant Criteria** (wh
 ## 8. Decisions Requiring User Approval Prior to Implementation
 
 1. **Authorization for Milestone M9:** Formal approval of this refined implementation plan to unlock Milestone M9 and authorize Wave 9.1 execution.
-2. **HEVC Benchmark Machine B Assignment:** Identification/allocation of a 4K HEVC hardware-capable test machine or CI runner with appropriate GPU hardware decoders for State 4 benchmarks.
-3. **Debian KDE Wayland Verification:** Confirmation of the local Debian KDE Plasma environment as the primary target for Level 2 Native Desktop testing.
+2. **HEVC Benchmark Machine B Assignment:** Identification/allocation of a physical or self-hosted GPU runner with confirmed fixed-function HEVC hardware decoding for State 4 benchmarks.
+3. **Debian KDE Wayland Verification:** Confirmation of the local Debian KDE Plasma desktop environment as the primary target for Level 2 Native Desktop testing.
 4. **Soak Test Duration Standard:** Agreement on 2 hours continuous playback for automated standard soak testing, with an optional 12-hour overnight extended test.
 
 ---
