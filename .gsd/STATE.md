@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-18T10:35:00+06:00
+updated: 2026-11-19T08:35:00+06:00
 ---
 
 # Project State
@@ -22,7 +22,16 @@ updated: 2026-11-18T10:35:00+06:00
   - Verified synthetic DSF-to-live-MainWindow pipeline test with exact pixel color assertions across Normal, Hover, Pressed, Released, and Disabled states.
   - Verified standalone Windows release package under sanitized PATH without MSYS2/MinGW on PATH.
   - Aligned documentation across `README.md`, `ROADMAP.md`, `.gsd/ROADMAP.md`, `feature-matrix.md`, and project memory.
-  - Authored and audited comprehensive Milestone M9 Implementation Plan (`milestone_M9_implementation_plan.md`) covering asynchronous teardown (`mpv_command_async`), `MPV_EVENT_END_FILE` error classification, separated hardware fallback vs malformed media criteria, frame-drop telemetry properties, three-tier OS support matrix, and Machine B physical GPU requirements. Implementation remains strictly locked awaiting authorization.
+  - Authored and audited comprehensive Milestone M9 Implementation Plan (`milestone_M9_implementation_plan.md`). Applied final technical specification corrections:
+    1. Verified exact `mpv_error` constants directly against bundled `mpv/client.h` (`PROPERTY_UNAVAILABLE = -10`, `LOADING_FAILED = -13`, `AO_INIT_FAILED = -14`, `VO_INIT_FAILED = -15`, `NOTHING_TO_PLAY = -16`, `UNKNOWN_FORMAT = -17`, `UNSUPPORTED = -18`).
+    2. Implemented multi-factor Context-Aware Playback Termination Evaluator recognizing that `MPV_END_FILE_REASON_EOF` occurs on truncated files and interrupted streams.
+    3. Documented exact `framedrop` telemetry properties (`frame-drop-count`, `decoder-frame-drop-count`, `vo-delayed-frame-count`, `mistimed-frame-count`) and their configuration coupling.
+    4. Established execution-gated callback lifetime protocol eliminating nested `qApp->processEvents()`.
+    5. Specified exact C API signature and submission error handling for `mpv_command_async()`.
+    6. Specified cooperative condition-variable timed worker-join protocol, classifying fail-fast aborts as abnormal test failures.
+    7. Updated OS matrix with current servicing information (Windows 11 25H2/26H2, Win 10 Home/Pro EOL, Fedora 43/44+, Debian 12, Ubuntu 22.04/24.04 LTS).
+    8. Refined acceptance criteria making explicit distinctions between physical GPU validation, simulation, corpus boundaries, provisional metrics, and TSan race detection vs. deadlock freedom.
+  - Milestone M9 implementation remains strictly locked awaiting user authorization.
 
 ## Next Steps
 

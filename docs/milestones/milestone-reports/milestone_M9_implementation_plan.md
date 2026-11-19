@@ -2,7 +2,7 @@
 
 > **Milestone:** M9 — Stability, Performance & Hardening  
 > **Status:** PLANNING LOCKED — AUDITED & REFINED SPECIFICATION (Awaiting Implementation Authorization)  
-> **Date:** November 18, 2026  
+> **Date:** November 19, 2026  
 > **Architecture Reference:** [`PROJECT_CONTEXT.md`](file:///f:/Projects/JonakiPlayer/PROJECT_CONTEXT.md), [`ROADMAP.md`](file:///f:/Projects/JonakiPlayer/ROADMAP.md)  
 > **Planning Rule:** Implementation for Wave 9.1 will NOT begin until this plan is formally authorized by the user.  
 
@@ -24,13 +24,13 @@ Milestone M9 is structured into five focused waves:
 ## 2. Operating System & Reference Hardware Benchmark Matrix
 
 ### 2.1 Operating System Classification Matrix
-To ensure accuracy, the operating system support policy is divided into three distinct classifications:
+To ensure technical accuracy as of the late-2026 planning date, the operating system support policy is divided into three distinct classifications:
 
 | Operating System | Intended Compatibility Target | Currently Serviced OS Release Status | Actually Verified Project Environment |
 |---|---|---|---|
-| **Windows 10 (64-bit)** | Yes (Desktop multimedia target) | **Legacy / End of Servicing:** Home/Pro 22H2 reached Microsoft end of servicing (October 2025); Enterprise/IoT LTSC maintains support. Retained as an intentional compatibility target. | **Verified:** Windows 10 Pro 64-bit (Version 22H2 / Build 19045) on reference test bench Machine A. |
-| **Windows 11 (64-bit)** | Yes (Primary modern target) | **Active Servicing:** Version 23H2 (serviced through November 2025) and Version 24H2 (serviced through November 2026). Validated for modern D3D11/12 presentation and HDR. | **Scheduled for M9/M10:** Validation on physical Windows 11 23H2/24H2 desktop machines. |
-| **Linux (Wayland)** | Yes (First-class desktop target) | **Active Servicing:** Debian 12 (Bookworm), Ubuntu 22.04 LTS, Ubuntu 24.04 LTS, Fedora 40+ (Note: Fedora 39 reached EOL November 2024 and is excluded). | **Targeted for Wave 9.4:** Debian KDE Plasma (Wayland) as primary Level 2 native validation target. *(Not claimed as verified until tests pass).* |
+| **Windows 10 (64-bit)** | Yes (Desktop multimedia target) | **End of Servicing for Home/Pro:** Version 22H2 reached Microsoft end of servicing in October 2025. Enterprise/IoT LTSC releases (21H2/22H2) maintain servicing through 2027/2032. Retained as an intentional legacy desktop target. | **Verified:** Windows 10 Pro 64-bit (Version 22H2 / Build 19045) on reference test bench Machine A. |
+| **Windows 11 (64-bit)** | Yes (Primary modern target) | **Currently Serviced Releases:** Version 23H2 reached end of servicing for Home/Pro in November 2025; Version 24H2 is nearing end of servicing in late 2026. **Currently serviced active releases:** Version 25H2 and Version 26H2. Validated for modern D3D11/12 presentation and HDR. | **Scheduled for M9/M10:** Validation on physical Windows 11 desktop machines. |
+| **Linux (Wayland)** | Yes (First-class desktop target) | **Currently Serviced Releases:** Debian 12 (Bookworm, active stable/LTS); Ubuntu LTS (Ubuntu 22.04 LTS serviced to April 2027, Ubuntu 24.04 LTS serviced to April 2029, Ubuntu 26.04 LTS active); Fedora supported releases: Fedora 43, 44+ (Note: Fedora 39 [EOL Nov 2024], Fedora 40 [EOL May 2025], and Fedora 41 [EOL Nov 2025] are end-of-life and excluded). | **Targeted for Wave 9.4:** Debian KDE Plasma (Wayland) as primary Level 2 native validation target. *(Not claimed as verified until tests pass).* |
 | **Linux (X11)** | Yes (Fallback desktop session) | Active on major distributions alongside Wayland. | **Targeted for Wave 9.4:** Secondary Level 2 desktop session where available. *(Not claimed as verified until tests pass).* |
 
 ### 2.2 Reference Hardware Configurations & Benchmark Matrix
@@ -108,26 +108,97 @@ To ensure runtime reliability, properties and events are audited against the bun
 > The property `video-pts` is **not present** in the upstream libmpv property reference and must not be used. Presentation time is determined via `time-pos` for video and `audio-pts` for audio. All properties must be verified at runtime using `mpv_get_property()`.
 
 ### 4.2 Frame-Drop Telemetry Specification
-Frame-drop analysis requires inspecting three distinct, documented telemetry properties alongside decoder configuration:
-1. **`frame-drop-count` (`int64`):** Total cumulative frames dropped across all stages (decoder and VO). Available during active video playback.
-2. **`decoder-frame-drop-count` (`int64`):** Cumulative frames dropped specifically inside `libavcodec` because decoding throughput cannot keep up with real-time video presentation.
-3. **`vo-delayed-frame-count` (`int64`):** Cumulative frames that arrived late at the video output presentation loop (e.g. GPU swap-interval miss or compositor contention).
+Frame-drop and presentation timing analysis requires inspecting documented telemetry properties alongside the configured `--framedrop` and `--video-sync` options:
 
-**Telemetry Governance Rules:**
-- The meaning of drop counters depends on the configured `framedrop` option (`vo`, `dec`, or `no`) and the `display-sync-active` state.
-- **Counter Invariant Rule:** A zero counter value **does not independently prove that no frames were missed or stuttered**. For example, if `framedrop=no` is configured, late frames are rendered late rather than dropped, resulting in visual stutter and increasing `avsync` desync without incrementing `decoder-frame-drop-count`. Both drop counters and `avsync` must be evaluated concurrently.
+#### Documented Telemetry Properties
+1. **`frame-drop-count` (`int64`):** Cumulative count of video output (VO) frames dropped before presentation. Active when `--framedrop=vo` is configured.
+2. **`decoder-frame-drop-count` (`int64`):** Cumulative count of frames dropped directly by the video decoder (`libavcodec`). Active when `--framedrop=decoder` is configured (decoder drops non-reference / B-frames to catch up to real-time presentation).
+3. **`vo-delayed-frame-count` (`int64`):** Estimated count of frames delayed due to external circumstances (such as GPU driver stalls, desktop compositor contention, or OS thread scheduling jitter) in display-sync mode (`--video-sync=display-...`). **Note:** This metric is a heuristic estimate derived by mpv's display-sync logic, not an exact hardware counter.
+4. **`mistimed-frame-count` (`int64`):** Cumulative count of frames that could not be displayed at the intended display refresh cycle in display-sync mode. Useful for diagnosing presentation timing jitter.
 
-### 4.3 Playback Error Classification via `MPV_EVENT_END_FILE`
-Rather than relying on boolean properties like `playback-abort`, playback termination is classified using `MPV_EVENT_END_FILE` and its `mpv_event_end_file` structure (`reason` and `error`):
+#### Telemetry Governance & Configuration Coupling
+- **Documented `framedrop` Modes:** libmpv documents three exact mode values: `"no"`, `"vo"`, and `"decoder"`.
+  - With `--framedrop=no`: Frame dropping is disabled. Both `frame-drop-count` and `decoder-frame-drop-count` will remain strictly `0` even if decoding throughput is insufficient or presentation stalls.
+  - With `--framedrop=vo`: The video output pipeline drops late frames. `frame-drop-count` increments.
+  - With `--framedrop=decoder`: The decoder drops frames before VO delivery. `decoder-frame-drop-count` increments.
+- **Availability Matrix:**
+  - `frame-drop-count` and `decoder-frame-drop-count` are available during active video playback.
+  - `vo-delayed-frame-count` and `mistimed-frame-count` are available only when a display-sync mode is active (`--video-sync=display-resample`, `--video-sync=display-vdrop`, etc.); under default audio-clock synchronization (`--video-sync=audio`), they are inactive or return `0`.
+- **Counter Invariant Rule:** A zero drop counter **does not independently prove uninterrupted visual playback**. When `--framedrop=no` is configured, stalled frames are presented late, causing severe visual stutter and escalating `avsync` presentation timestamp desynchronization while counters remain zero. Playback smoothness must always be evaluated by inspecting drop counters, `avsync`, `total-avsync-change`, and decoder thread diagnostics concurrently.
 
-| End-File Reason (`mpv_end_file_reason`) | Associated Error Code (`mpv_error`) | Classification | Expected Application Handling |
-|---|---|---|---|
-| **`MPV_END_FILE_REASON_EOF` (0)** | `0` (Success) | **Normal End-of-File** | Advance playlist if auto-play is enabled; otherwise transition to Stopped state. |
-| **`MPV_END_FILE_REASON_STOP` (2)** | `0` (Success) | **User-Requested Stop** | Explicit stop commanded via UI, hotkey, or playlist track change. |
-| **`MPV_END_FILE_REASON_QUIT` (3)** | `0` (Success) | **Application Shutdown** | Teardown sequence active; ignore error handling. |
-| **`MPV_END_FILE_REASON_ERROR` (4)** | `MPV_ERROR_LOADING_FAILED` (-13) | **Media Load Failure** | File corrupted, zero-byte, unreadable, or missing container header. Emit user-friendly error banner; reset UI. |
-| **`MPV_END_FILE_REASON_ERROR` (4)** | `MPV_ERROR_UNSUPPORTED` (-10) / `UNKNOWN_FORMAT` (-14) | **Decoder / Demuxer Failure** | Codec or stream format unsupported. Log diagnostic; reset UI. |
-| **`MPV_END_FILE_REASON_ERROR` (4)** | Network / IO error codes | **Network Stream Interruption** | HTTP 404/500, TLS handshake failure, or socket dropped mid-stream. Update status indicator to disconnected. |
+### 4.3 Context-Aware Playback Error & Termination Classification
+Rather than relying on vague or deprecated properties like `playback-abort`, playback termination is evaluated using `MPV_EVENT_END_FILE`, its payload structure `mpv_event_end_file` (`reason` and `error`), and playback context diagnostics.
+
+#### Bundled Header Error Constants (`mpv/client.h`)
+The bundled `libmpv 2.6.0` installation defines the following exact error constants:
+
+| Error Constant | Value | Definition & Expected Handling |
+|---|---|---|
+| `MPV_ERROR_PROPERTY_UNAVAILABLE` | `-10` | The property exists, but the associated subsystem is inactive (e.g. querying `avsync` on single-stream audio or before playback starts). |
+| `MPV_ERROR_PROPERTY_ERROR` | `-11` | Error setting or getting property value. |
+| `MPV_ERROR_COMMAND` | `-12` | General error running an mpv command. |
+| `MPV_ERROR_LOADING_FAILED` | `-13` | Generic loading failure: file corrupted, truncated, unreadable, zero-byte, or missing container header. |
+| `MPV_ERROR_AO_INIT_FAILED` | `-14` | Audio output initialization failed (e.g. audio device busy, invalid WASAPI / PipeWire format). |
+| `MPV_ERROR_VO_INIT_FAILED` | `-15` | Video output initialization failed (e.g. OpenGL context loss, incompatible FBO format). |
+| `MPV_ERROR_NOTHING_TO_PLAY` | `-16` | Container recognized, but contains no audio or video data, or no streams were selected. |
+| `MPV_ERROR_UNKNOWN_FORMAT` | `-17` | File format could not be determined, or container is too broken to open. |
+| `MPV_ERROR_UNSUPPORTED` | `-18` | System requirements not fulfilled (e.g. hardware decoder capability missing, unsupported codec profile). |
+| `MPV_ERROR_NOT_IMPLEMENTED` | `-19` | API function called is a stub only. |
+| `MPV_ERROR_GENERIC` | `-20` | Unspecified error. |
+
+#### Context-Aware Playback Termination Evaluator
+As explicitly documented in `mpv/client.h`:
+> *"Some kind of error happened that lead to playback abort. Does not necessarily happen on incomplete or broken files (in these cases, both MPV_END_FILE_REASON_ERROR or MPV_END_FILE_REASON_EOF are possible)."*
+
+Because demuxers (such as FFmpeg MPEG-TS or raw stream parsers) return `AVERROR_EOF` when an input stream ends unexpectedly, **an end-file event with `reason == MPV_END_FILE_REASON_EOF` cannot alone distinguish normal completion from truncated or malformed files**.
+
+JonakiPlayer implements a multi-factor **Context-Aware Playback Termination Evaluator**:
+
+```
+                                  [MPV_EVENT_END_FILE Received]
+                                                │
+       ┌────────────────────────┬───────────────┴──────────────┬────────────────────────┐
+       ▼                        ▼                              ▼                        ▼
+[reason == REDIRECT (5)] [reason == STOP (2)]        [reason == QUIT (3)]    [reason == ERROR (4)]
+       │                        │                              │                        │
+  Playlist/URL             User/Command                   Application              Unambiguous Error:
+  Redirection;             Stop; Reset                    Teardown; Clean          Inspect error code
+  Continue core            playback state                 exit                     (-13, -14, -15, -16, -17, -18);
+                                                                                   Emit user error & reset UI
+                                                │
+                                                ▼
+                                      [reason == EOF (0)]
+                                                │
+                       ┌────────────────────────┴────────────────────────┐
+                       ▼                                                 ▼
+          [Expected Boundary Check]                          [Unexpected Truncation]
+      time-pos within ε of duration?                   (duration - time-pos) > 1.0s?
+                       │                                                 │
+            YES ───────┴─────── NO                            YES ───────┴─────── NO
+             │                  │                              │                  │
+             ▼                  ▼                              ▼                  ▼
+     [Normal Completion] [Stream / Log Check]           [Truncated Media]  [Diagnostic Review]
+     Advance playlist    Remote stream dropped?         Premature cutoff;  Demuxer packet error
+     or stop cleanly     or demuxer read error?         Log warning;       in log? -> Flag Error
+                         -> Flag Malformed File         Do not auto-next   else -> Normal EOF
+```
+
+#### Detailed Evaluator Rules
+1. **`MPV_END_FILE_REASON_REDIRECT` (5):** The current entry was a playlist or stream redirect. Libmpv automatically inserts playlist entries and continues playback. Application does not treat this as playback termination.
+2. **`MPV_END_FILE_REASON_ERROR` (4):** Unambiguous playback failure. The application reads `mpv_event_end_file.error` to classify the issue:
+   - `-13` (`LOADING_FAILED`): Unreadable file or missing header. Emit error banner; reset to stopped.
+   - `-14` (`AO_INIT_FAILED`): Audio sink failure. Fall back to alternative audio device or mute.
+   - `-15` (`VO_INIT_FAILED`): Video rendering failure. Fall back to software VO or notify user.
+   - `-16` (`NOTHING_TO_PLAY`): Empty container or disabled streams. Log diagnostic; stop.
+   - `-17` (`UNKNOWN_FORMAT`): Unrecognized format or corrupted container. Emit error banner; stop.
+   - `-18` (`UNSUPPORTED`): Codec or profile unsupported. Attempt software decode fallback or log diagnostic.
+3. **`MPV_END_FILE_REASON_STOP` (2):** Explicit stop requested by user or playlist navigation. Reset playback state.
+4. **`MPV_END_FILE_REASON_QUIT` (3):** Core shutdown active. Teardown handles cleanup.
+5. **`MPV_END_FILE_REASON_EOF` (0) Contextual Evaluation:**
+   - *Duration Boundary Check:* Compare last observed `time-pos` with container `duration`. If `duration > 0.0` and $( \text{duration} - \text{time-pos} ) > 1.0\text{ s}$ (and no user seek occurred immediately prior), classify as **Premature / Truncated EOF**. Do not advance playlist.
+   - *Network Stream Context:* For remote media (`http://`, `https://`, `hls`), check whether EOF arrived without standard stream completion markers (e.g. `#EXT-X-ENDLIST` in HLS) or after I/O stall. Classify as **Network Disconnection / Premature Cutoff**.
+   - *Demuxer / Decoder Diagnostic Log Check:* Inspect recent log messages (`MPV_EVENT_LOG_MESSAGE`) emitted immediately prior to EOF for demuxer read faults or packet corruption errors. If errors preceded EOF, classify as **Corrupted File Abort**.
+   - *Normal Completion:* Only when `time-pos` is within acceptable delta ($\le 1.0\text{ s}$) of `duration` (or end of file is reached with zero demuxer errors) is playback classified as a **Normal End-of-File**, enabling automatic playlist advancement.
 
 ---
 
@@ -146,54 +217,154 @@ flowchart TD
 
 ### Wave 9.1: Thread Safety, Asynchronous Teardown & Callback Synchronization
 
-**Goal:** Guarantee 100% deadlock-free shutdown and provably safe object lifetimes across all threads, replacing synchronous blocking stop calls with non-blocking asynchronous commands (`mpv_command_async`), non-destructive timeout semantics, and diagnostic crash dumping.
+**Goal:** Implement provably safe, deterministic multi-threaded teardown and object lifetime management across all threads, replacing synchronous blocking stop calls with asynchronous commands (`mpv_command_async`), implementing cooperative condition-variable timed worker joins, establishing an execution-gated callback lifetime protocol, and configuring separated sanitizer toolchains.
 
-#### 1. Detailed Asynchronous Teardown Protocol based on libmpv 2.6.0
-The libmpv client documentation warns that synchronous calls like `mpv_command` and `mpv_command_string` may block for an unbounded time if the demuxer or network IO is stalled. The shutdown protocol replaces all synchronous stop commands with the following cooperative sequence:
+#### 1. Asynchronous libmpv Teardown API Specification
+The libmpv client documentation establishes that synchronous calls (`mpv_command`, `mpv_command_string`) can block indefinitely if demuxer, codec, or network I/O threads stall. Teardown utilizes asynchronous command submission via the exact C API:
 
-```
-[Window Close / Exit Triggered]
-  │
-  ▼ (Phase 1: Ingestion & Capture Freeze)
-Cancel Async Capture Tasks ──► Bounded Telemetry Wait (CV ≤ 500ms) ──► Join Capture Worker Threads
-  │ (Capture operations guaranteed stopped; capture buffers safely reclaimed)
-  ▼ (Phase 2: Asynchronous Stop Request & Event Drain)
-Submit mpv_command_async("stop", REPLY_SHUTDOWN_STOP)
-  │ (Event loop remains alive; GUI pumps non-blocking QEventLoop while monitoring timeout)
-  │ (Receive MPV_EVENT_COMMAND_REPLY and/or MPV_EVENT_END_FILE with REASON_STOP)
-  ▼ (Phase 3: Callback Detachment & Synchronization)
-mpv_render_context_set_update_callback(nullptr) ──► mpv_set_wakeup_callback(nullptr)
-  │ (Drain pending queued Qt events: processEvents(ExcludeUserInputEvents))
-  │ (No callbacks can execute or access engine pointers from this point)
-  ▼ (Phase 4: Render Context Teardown)
-Acquire OpenGL Context (makeCurrent()) ──► mpv_render_context_free() ──► Release Context (doneCurrent())
-  │ (Render context freed while OpenGL context is valid, BEFORE mpv core destruction)
-  ▼ (Phase 5: Event Loop Termination & Core Destruction)
-Signal m_running=false ──► mpv_wakeup(m_mpv) ──► m_eventThread.join()
-  │ (Event worker thread guaranteed joined)
-  ▼ (Phase 6: Core Handle Destruction & Storage Flush)
-mpv_terminate_destroy(m_mpv) ──► m_mpv = nullptr ──► Flush MediaInfo.sdb ──► Serialize settings
+```c
+int mpv_command_async(mpv_handle *ctx, uint64_t reply_userdata, const char **args);
 ```
 
-#### 2. Callback Lifetime & Synchronization Audit
-- **mpv Wakeup Callback (`mpv_set_wakeup_callback`):** Must be unregistered (`set nullptr`) before core destruction. Any in-flight wakeup signal must be ignored via atomic boolean flag or weak pointer check to prevent invoking deleted Qt objects.
-- **mpv Render-Update Callback (`mpv_render_context_set_update_callback`):** Must be unregistered before calling `mpv_render_context_free()`.
-- **Frame Capture Callbacks:** Tracked via `FrameCaptureManager` active task registry. Must be cancelled and completed prior to Phase 4.
-- **Qt Queued Signals:** A call to `qApp->processEvents(QEventLoop::ExcludeUserInputEvents)` ensures all cross-thread queued slot activations referencing the engine are processed or discarded before member destruction.
-- **OpenGL Context Requirements:** `makeCurrent()` must be called before `mpv_render_context_free()`, and the render context must be freed **strictly before** `mpv_terminate_destroy(m_mpv)` is invoked, satisfying libmpv render API invariants.
+##### Invocation & Submission Error Handling
+```cpp
+// NULL-terminated command argument array
+const char *cmdArgs[] = {"stop", nullptr};
+const uint64_t replyUserData = CMD_REPLY_SHUTDOWN_STOP;
 
-#### 3. Non-Destructive Timeout Semantics & Fail-Fast Panic
-- **No Detached Owning Threads:** No thread accessing shared engine, buffer, or UI pointers may be detached (`thread.detach()`). Every worker thread must be joinable and explicitly joined.
-- **Diagnostic Telemetry vs Resource Lifetime:**
-  - The 500 ms condition-variable timeout is strictly a **diagnostic telemetry threshold**. If a worker fails to acknowledge cancellation within 500 ms, the system emits a diagnostic log:
-    `[SHUTDOWN-TIMEOUT] Worker thread [TID] failed to acknowledge cancellation within 500ms. Active Op: FrameCapture. Awaiting thread join...`
-  - The shutdown sequence **MUST NOT** destroy or invalidate buffers, handles, or contexts while the worker thread is running. It must continue waiting for the join.
-- **Fail-Fast Path as Abnormal Termination (Not Clean Shutdown):**
-  - If a worker thread remains unjoined after an extended timeout threshold (3000 ms), indicating an unrecoverable deadlock in a third-party driver or decoder:
-    1. The fail-fast path is triggered and explicitly classified as **Abnormal Process Termination** (never as a clean exit).
-    2. Write diagnostic error log: `[FATAL-SHUTDOWN-DEADLOCK] Worker thread [TID] deadlocked after 3000ms. Initiating abnormal termination to prevent memory corruption.`
-    3. Capture thread backtrace / mini-dump via platform crash diagnostic handler.
-    4. Terminate process immediately via `std::terminate()` or `abort()`, preventing undefined memory corruption from premature resource freeing.
+int ret = mpv_command_async(m_mpv, replyUserData, cmdArgs);
+if (ret < 0) {
+    // IMMEDIATE SUBMISSION FAILURE:
+    // When ret < 0, validation or queuing failed immediately (e.g. MPV_ERROR_INVALID_PARAMETER,
+    // MPV_ERROR_NOMEM, MPV_ERROR_EVENT_QUEUE_FULL). libmpv WILL NOT enqueue an MPV_EVENT_COMMAND_REPLY.
+    qWarning() << "[SHUTDOWN] mpv_command_async('stop') submission failed:" << mpv_error_string(ret);
+    // Fall back immediately to direct callback detachment and unblock event loop teardown
+    m_shutdownStopAcknowledged.store(true, std::memory_order_release);
+    m_shutdownCv.notify_all();
+} else {
+    // Submission succeeded (ret >= 0). An MPV_EVENT_COMMAND_REPLY will be dispatched
+    // to the event loop with matching event->reply_userdata == replyUserData.
+}
+```
+
+##### Event Loop Processing of Command Reply & End-File
+The event loop thread (`m_eventThread`) remains active and continues calling `mpv_wait_event()` during teardown to process:
+1. **`MPV_EVENT_COMMAND_REPLY`:**
+   - Match `event->reply_userdata == CMD_REPLY_SHUTDOWN_STOP`.
+   - Inspect `event->error`: if `>= 0`, the command executed cleanly; if `< 0`, log `mpv_error_string(event->error)`.
+   - Mark stop command acknowledged (`m_shutdownStopAcknowledged.store(true)`).
+2. **`MPV_EVENT_END_FILE`:**
+   - Confirm playback unloaded (`reason == MPV_END_FILE_REASON_STOP` or `MPV_END_FILE_REASON_EOF`).
+3. **Shutdown Progression:**
+   - GUI thread waits cooperatively for `m_shutdownStopAcknowledged` or timeout before detaching callbacks and signaling event loop exit.
+
+#### 2. Cooperative Timed Worker-Join Protocol
+Because C++20 `std::thread::join()` does not provide a timed wait and blocks indefinitely, worker thread joining is managed through a cooperative completion-signal protocol:
+
+```
+[Shutdown Initiated]
+        │
+        ▼ (Step 1: Request Cooperative Cancellation)
+Set workerStopRequested = true ──► Wake worker (e.g. mpv_wakeup() or cv.notify_one())
+        │
+        ▼ (Step 2: Timed Wait for Completion Signal)
+Wait on workerCv.wait_for(timeout) for workerFinished == true
+        │
+        ├───────────────────────────────────────────────────────┐
+        ▼ (Worker signaled completion within timeout)           ▼ (Timeout Expired: Worker Hung)
+[Step 3: Safe Join]                                    [Step 4: Diagnostic Collection]
+workerThread.join() returns immediately                Capture thread ID, last event, elapsed time
+        │                                                       │
+        ▼ (Step 5: Resource Deallocation)              [Step 5: Lifetime Preservation Invariant]
+Safe to destroy worker resources & contexts            NEVER destroy worker memory while thread runs!
+                                                                │
+                                                       [Step 6: Fail-Fast Abnormal Termination]
+                                                       If extended fail-fast threshold (3000ms) expires:
+                                                       Classify as ABNORMAL SHUTDOWN FAILURE
+                                                       Capture crash dump / backtrace
+                                                       Abort via std::terminate()
+```
+
+##### Formal Thread Termination Invariants
+1. **No Detached Owning Threads:** Calling `std::thread::detach()` on any worker accessing engine or buffer resources is strictly forbidden.
+2. **Worker Completion Construct:** Each worker thread maintains:
+   ```cpp
+   std::atomic<bool> m_stopRequested{false};
+   std::atomic<bool> m_workerFinished{false};
+   std::mutex m_workerMutex;
+   std::condition_variable m_workerCv;
+   ```
+   Upon exiting its run loop, the worker executes:
+   ```cpp
+   m_workerFinished.store(true, std::memory_order_release);
+   m_workerCv.notify_all();
+   ```
+3. **Timed Join Execution:** The caller waits on `m_workerCv` with a defined timeout (500 ms diagnostic, 3000 ms fail-fast limit). Only when `m_workerFinished.load() == true` is `workerThread.join()` called, guaranteeing zero blocking.
+4. **Preservation Invariant on Timeout:** If the worker fails to signal completion within the timeout, **worker-owned buffers, contexts, and handles MUST NOT be freed**. Freeing memory while a thread is executing causes heap corruption and use-after-free.
+5. **Fail-Fast Classification:** If the fail-fast limit is reached, process termination is classified as an **Abnormal Failure** (a test failure, never a clean exit).
+6. **Empirical Stability vs. Mathematical Proof:** Passing 50 rapid open/close test cycles validates empirical stability and absence of observed race conditions under tested workloads, but does **not** constitute a formal mathematical proof of deadlock freedom.
+
+#### 3. Provable Callback-Lifetime & Qt Event Synchronization Protocol
+Nested event processing (`qApp->processEvents()`) does not provide a valid thread synchronization guarantee and can introduce re-entrancy hazards. A provable callback-lifetime protocol is enforced:
+
+##### Bundled Header Callback Restrictions
+- **Wakeup Callback (`mpv_set_wakeup_callback`):** May be called from arbitrary internal mpv threads. As documented in `mpv/client.h`, it must not call blocking mpv functions and must only notify the event processing loop.
+- **Render-Update Callback (`mpv_render_context_set_update_callback`):** May be called from internal VO/render threads. As documented in `mpv/render.h`, `mpv_render_*` functions cannot be called from within the callback, and the OpenGL context must be current on the rendering thread.
+
+##### Four-Stage Callback Lifetime Protocol
+1. **Stable Context Ownership:** Callback user-data is encapsulated in an immutable, heap-allocated `EngineCallbackContext` managed via `std::shared_ptr<EngineCallbackContext>`:
+   ```cpp
+   struct EngineCallbackContext {
+       std::atomic<bool> active{true};
+       std::atomic<int> inFlightCallbacks{0};
+       std::mutex drainMutex;
+       std::condition_variable drainCv;
+       QPointer<MpvPlaybackEngine> engineQPtr;
+   };
+   ```
+2. **Execution Gate Pattern:** Every C-style callback must check the execution gate:
+   ```cpp
+   void on_mpv_wakeup(void *ctx) {
+       auto gate = static_cast<EngineCallbackContext*>(ctx);
+       if (!gate->active.load(std::memory_order_acquire)) return;
+       gate->inFlightCallbacks.fetch_add(1, std::memory_order_acq_rel);
+       if (!gate->active.load(std::memory_order_acquire)) {
+           gate->inFlightCallbacks.fetch_sub(1, std::memory_order_acq_rel);
+           gate->drainCv.notify_all();
+           return;
+       }
+       // Dispatch safe wake token to Qt event queue
+       ...
+       gate->inFlightCallbacks.fetch_sub(1, std::memory_order_acq_rel);
+       gate->drainCv.notify_all();
+   }
+   ```
+3. **Shutdown Barrier & Deregistration:**
+   - *Deactivation Barrier:* Set `gate->active.store(false, std::memory_order_release)`. Any callback firing after this barrier returns immediately without scheduling or accessing engine objects.
+   - *libmpv Deregistration:*
+     ```cpp
+     mpv_set_wakeup_callback(m_mpv, nullptr, nullptr);
+     mpv_render_context_set_update_callback(m_mpvRenderContext, nullptr, nullptr);
+     ```
+     Setting NULL guarantees libmpv will dispatch no further callbacks.
+   - *In-Flight Drain Wait:* Wait on `gate->drainCv` until `gate->inFlightCallbacks.load() == 0`. Once zero, it is mathematically proven that no callback is running on any thread.
+4. **Qt Event Queue Hygiene (No Nested Event Loops):**
+   - Slots dispatched to Qt check `gate->active` and verify `gate->engineQPtr.isNull()` before dereferencing members.
+   - Pending posted events for the engine and video widget are directly purged from Qt's thread-safe event queue using:
+     ```cpp
+     QCoreApplication::removePostedEvents(m_glWidget);
+     QCoreApplication::removePostedEvents(this);
+     ```
+   - Nested event loop calls (`processEvents`) are strictly prohibited during shutdown.
+
+#### 4. OpenGL Context & Render Teardown Sequence
+In accordance with `mpv/render.h`:
+1. Acquire OpenGL context on the GUI thread: `m_glWidget->makeCurrent()`.
+2. Free the mpv render context: `mpv_render_context_free(m_mpvRenderContext)`.
+3. Release OpenGL context: `m_glWidget->doneCurrent()`.
+4. `mpv_render_context` is freed **strictly before** `mpv_terminate_destroy(m_mpv)` is called, satisfying libmpv render API lifecycle invariants.
+5. Join `m_eventThread` using the cooperative timed-join protocol.
+6. Destroy mpv core: `mpv_terminate_destroy(m_mpv)`.
 
 ---
 
@@ -368,26 +539,26 @@ The acceptance framework strictly separates **Mandatory Invariant Criteria** (wh
 
 | ID | Criterion | Verification Method | Acceptance Standard |
 |---|---|---|---|
-| **M9-INV-01** | **Deterministic Safe Teardown** | 50 rapid open/close cycles during active media playback & frame capture | 100% clean exits, 0 hangs, 0 use-after-free; all worker threads safely joined prior to resource destruction. Any fail-fast timeout triggers abnormal termination with diagnostic stack dump. |
+| **M9-INV-01** | **Deterministic Safe Teardown** | 50 rapid open/close cycles during active media playback & frame capture | 100% clean exits, 0 hangs, 0 use-after-free; all worker threads safely joined prior to resource destruction. **Any fail-fast timeout or abnormal abort is classified as an ABNORMAL SHUTDOWN FAILURE**, resulting in test failure (never accepted as a passing clean shutdown). 50 clean cycles validate high empirical stability under tested workloads, but do not constitute mathematical formal proof of deadlock freedom. |
 | **M9-INV-02** | **Undefined Behavior Free** | Full CTest suite compiled under `Preset-UBSan` (`-fsanitize=undefined`) | 0 UBSan diagnostics across all targets on Windows and Linux using compiler-specific suppression configs. |
 | **M9-INV-03** | **Memory Safety & Leak-Free (Linux CI)** | Full CTest suite compiled under `Preset-ASan` (`-fsanitize=address`) | 0 memory safety violations (buffer overflow, use-after-free) and 0 unsuppressed memory leaks under ASan/LSan. |
-| **M9-INV-04** | **Thread Safety (Linux CI)** | Full CTest suite compiled under `Preset-TSan` (`-fsanitize=thread`) | 0 unsuppressed data race reports between GUI, mpv event thread, and audio callbacks. |
-| **M9-INV-05** | **Malformed Media Resilience** | `CorruptedMediaTest` suite (truncated, bit-flipped, zero-byte assets) | 100% graceful handling; 0 crashes, 0 unhandled exceptions; player reports appropriate playback error (`MPV_EVENT_END_FILE` with `MPV_END_FILE_REASON_ERROR`) and resets to idle/stopped. |
-| **M9-INV-06** | **Hardware Decoder Fallback** | Automated decoder state test with unsupported profiles & simulated driver failure | `hwdec-current` transitions to `"no"` without crashing; software playback resumes where supported. Mocks cataloged as simulated evidence. |
+| **M9-INV-04** | **Thread Safety (Linux CI)** | Full CTest suite compiled under `Preset-TSan` (`-fsanitize=thread`) | 0 unsuppressed data race reports between GUI, mpv event thread, and audio callbacks under TSan. *(Note: TSan verifies absence of data races along executed code paths; it does not evaluate or prove deadlock freedom).* |
+| **M9-INV-05** | **Malformed Media Resilience** | `CorruptedMediaTest` suite (truncated, bit-flipped, zero-byte assets) | 100% graceful handling across the defined clean-room fixture corpus (`tools/generate_fuzzed_media.py`); 0 crashes, 0 unhandled exceptions; player reports appropriate playback error or premature EOF and resets to idle/stopped. *(Evaluated strictly against the defined test corpus, not claimed as immunity against every conceivable corrupted file in existence).* |
+| **M9-INV-06** | **Hardware Decoder Fallback** | Automated decoder state test with unsupported profiles & simulated driver failure | `hwdec-current` transitions to `"no"` without crashing; software playback resumes where supported. Mock/simulated driver failures are cataloged explicitly as simulated evidence, distinct from physical GPU-driver verification. |
 | **M9-INV-07** | **Linux CI Verification** | Level 1 GitHub Actions automated CI workflow | 100% of headless CTest targets pass on Ubuntu 22.04 / 24.04 under GCC and Clang. |
-| **M9-INV-08** | **Native Linux Runtime Validation** | Level 2 interactive desktop session checklist | Successful execution on Debian KDE Wayland/X11 with PipeWire and VAAPI where hardware exposes capabilities. |
+| **M9-INV-08** | **Native Linux Runtime Validation** | Level 2 interactive desktop session checklist | Successful execution on Debian KDE Wayland/X11 with PipeWire and VAAPI where hardware exposes capabilities. If hardware or drivers lack VAAPI or PipeWire, capabilities are marked Not Tested or N/A (never marked Passed). |
 
 ### 6.2 Provisional Performance Targets (Subject to Baseline Calibration)
 
 > [!NOTE]
-> These numerical values represent initial engineering targets. In Task 9.3.1, baseline values ($B_0$) will be measured on reference hardware. Final criteria will be formally locked as $\text{Metric} \le B_0 \times (1 + \epsilon)$.
+> All numerical values below represent initial provisional engineering targets. In Task 9.3.1, baseline values ($B_0$) will be measured on reference hardware. Final acceptance criteria will be formally locked as $\text{Metric} \le B_0 \times (1 + \epsilon)$.
 
 | ID | Metric | Provisional Target | Statistical Metric & Calibration Protocol |
 |---|---|---|---|
-| **M9-PRF-01** | **Process Termination Time** | $p_{95} \le 1.0\text{ s}$ | Sampled across $N \ge 20$ runs: report Median, Min, Max, and $p_{95}$ end-to-end from `closeEvent` to process exit code 0. |
-| **M9-PRF-02** | **Memory Growth Plateau (Soak)** | $d(\text{RAM})/dt \approx 0$ ($< 5\%$ variance post-warmup) | Time-series sampling: private commit charge sampled every 30s over 2-hour soak test ($N \approx 240$ samples) post 5-min warm-up. |
-| **M9-PRF-03** | **A/V Sync Offset** | $p_{95} \lvert \text{avsync} \rvert \le 15\text{ ms}$ | Time-series sampling: sampled every 250ms during 1080p playback ($N \approx 2400$ samples over 10 mins), excluding 5s warm-up and 3s post-seek transients. |
-| **M9-PRF-04** | **Playlist Scaling (10k items)** | $\text{Median} \le 1.5\text{ s}$ | Run-level trials across $N = 5$ repeated cold/warm loads of a 10,000-item playlist: report Median, Min, Max, and Range. |
+| **M9-PRF-01** | **Process Termination Time** | $p_{95} \le 1.0\text{ s}$ | Sampled across $N \ge 20$ runs: report Median, Min, Max, and $p_{95}$ end-to-end from `closeEvent` to process exit code 0. Provisional target subject to baseline measurement. |
+| **M9-PRF-02** | **Memory Growth Plateau (Soak)** | $d(\text{RAM})/dt \approx 0$ ($< 5\%$ variance post-warmup) | Time-series sampling: private commit charge sampled every 30s over 2-hour soak test ($N \approx 240$ samples) post 5-min warm-up. Provisional target subject to baseline measurement. |
+| **M9-PRF-03** | **A/V Sync Offset** | $p_{95} \lvert \text{avsync} \rvert \le 15\text{ ms}$ | Time-series sampling: sampled every 250ms during 1080p playback ($N \approx 2400$ samples over 10 mins), excluding 5s warm-up and 3s post-seek transients. Provisional target subject to baseline measurement. |
+| **M9-PRF-04** | **Playlist Scaling (10k items)** | $\text{Median} \le 1.5\text{ s}$ | Run-level trials across $N = 5$ repeated cold/warm loads of a 10,000-item playlist: report Median, Min, Max, and Range. Provisional target subject to baseline measurement. |
 
 ---
 
@@ -405,8 +576,8 @@ The acceptance framework strictly separates **Mandatory Invariant Criteria** (wh
 
 ## 8. Decisions Requiring User Approval Prior to Implementation
 
-1. **Authorization for Milestone M9:** Formal approval of this refined implementation plan to unlock Milestone M9 and authorize Wave 9.1 execution.
-2. **HEVC Benchmark Machine B Assignment:** Identification/allocation of a physical or self-hosted GPU runner with confirmed fixed-function HEVC hardware decoding for State 4 benchmarks.
+1. **Authorization for Milestone M9:** Formal approval of this audited implementation plan to unlock Milestone M9 and authorize Wave 9.1 execution.
+2. **HEVC Benchmark Machine B Assignment:** Identification/allocation of a physical or self-hosted GPU runner with confirmed fixed-function HEVC hardware decoding for State 4 benchmarks. *(Note: Machine B allocation is an external dependency for the Wave 9.3 4K HEVC benchmark; Wave 9.1 implementation is completely independent and is not blocked by or dependent on Machine B).*
 3. **Debian KDE Wayland Verification:** Confirmation of the local Debian KDE Plasma desktop environment as the primary target for Level 2 Native Desktop testing.
 4. **Soak Test Duration Standard:** Agreement on 2 hours continuous playback for automated standard soak testing, with an optional 12-hour overnight extended test.
 
