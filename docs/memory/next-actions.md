@@ -4,7 +4,39 @@ This file maintains the immediate, ordered implementation tasks for active sessi
 
 ---
 
-## Active Milestone: M8 — Skin Engine Fidelity & Complete Theming
+## Active Milestone: M9 — Stability, Performance & Hardening
+
+### Completed Waves:
+1. [x] **Wave 9.1 — Thread Safety, Asynchronous Teardown & Callback Synchronization (Completed & Verified):**
+   - Asynchronous libmpv teardown via `mpv_command_async("stop", CMD_REPLY_SHUTDOWN_STOP)` with reply tracking.
+   - Callback lifetime execution gate (`RenderUpdateGate`) with atomic in-flight tracking, explicit deregistration, and drainage barrier.
+   - Purged pending posted Qt update events using `QCoreApplication::removePostedEvents()`.
+   - Cooperative timed worker-join protocol with condition variable wait, diagnostic collection on 500ms, and fail-fast termination on 3000ms.
+   - Enforced `m_renderAllowed` guard in `VideoOpenGLWidget`.
+   - Guaranteed `mpv_render_context` freed strictly before `mpv_terminate_destroy(m_mpv)`.
+   - Frame capture abortion via `mpv_abort_async_command`.
+   - Sanitizer configurations in `CMakeLists.txt` (`ENABLE_UBSAN`, `ENABLE_ASAN`, `ENABLE_TSAN`, `ENABLE_WIN32_HEAP_CHECK`).
+   - Authored `TeardownLifecycleTest` (`tests/unit/test_teardown_lifecycle.cpp`) covering all 10 mandated scenarios (10/10 passed 100%).
+   - Verified 19/19 CTest targets passing cleanly (100%). Commit `275a8d9`.
+
+2. [x] **Wave 9.2 — Malformed Media Resilience & Hardware Decoder Fallback (Completed & Verified):**
+   - Developed `tools/generate_fuzzed_media.py` producing clean-room synthetic test assets (zero-byte, one-byte, all-zeros, truncated MP4/MKV/AVI, damaged `ftyp`/`moov`/`EBML`/`RIFF` headers, corrupted H.264/HEVC bitstreams, unsupported FourCC, and malformed subtitles).
+   - Extended `enum class PlaybackError` with `UnsupportedFormat`, `CorruptedMedia`, and `PrematureEof`.
+   - Enhanced `MpvPlaybackEngine.cpp` with context-aware termination evaluator handling `MPV_END_FILE_REASON_REDIRECT (5)`, exact error code mapping (`-10`, `-13`, `-14`, `-15`, `-16`, `-17`, `-18`), local vs network URI classification, and premature EOF detection (`(duration - time-pos) > 1.0s`).
+   - Verified hardware decoder fallback cases: explicit software decode (`hwdec=no`), hardware init (`hwdec=auto`), unsupported backend (`hwdec=vaapi` on Windows falls back cleanly to software `hwdec-current == "no"`), unsupported profile takeover (HEVC on Haswell HD 4400 falls back cleanly to software), and corrupted bitstream handling.
+   - Authored `CorruptedMediaTest` (`tests/unit/test_corrupted_media.cpp`) with 23 test functions; verified immediate recovery to playing valid media after every failure scenario.
+   - Verified all 20/20 CTest targets passing cleanly (100%).
+
+---
+
+### Immediate Next Wave:
+3. [ ] **Wave 9.3 — Long-Duration Playback, Empirical Performance Baselines & A/V Synchronization:**
+   - Establish baseline-driven performance methodology on reference hardware (Intel Core i5-4200U / Intel HD Graphics 4400).
+   - Author multi-tier benchmark harness (`tools/run_performance_benchmark.py`).
+   - Execute Tier 1 discrete run benchmarks ($N=5$ trials, reporting median, min, max, spread for process startup and playlist loading).
+   - Execute Tier 2 continuous time-series benchmarks ($N \gg 1000$ samples, reporting mean, stddev, p50, p95, p99, max for memory stability and A/V synchronization).
+   - Author decoupled soak test script (`tools/run_soak_test.py`) for multi-hour stability profiling.
+   - Implement A/V synchronization test fixture sampling `avsync`, `total-avsync-change`, `audio-pts`, and `time-pos` with warm-up and transient suppression windows.
 
 ### Planning & Reconnaissance (Completed)
 1. [x] **M7 Independent Audit Correction & Defect Remediation:**

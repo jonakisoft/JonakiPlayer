@@ -37,6 +37,9 @@ enum class PlaybackError {
     InvalidMedia,
     DecoderInitializationFailed,
     NetworkError,
+    UnsupportedFormat,
+    CorruptedMedia,
+    PrematureEof,
     Unknown
 };
 

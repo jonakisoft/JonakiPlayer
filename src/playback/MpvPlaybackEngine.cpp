@@ -4,6 +4,7 @@
 #include <sstream>
 #include <cstring>
 #include <algorithm>
+#include <filesystem>
 
 namespace Jonaki {
 
@@ -228,18 +229,103 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
                 m_shutdownStopAcknowledged.store(true, std::memory_order_release);
                 m_shutdownStopCv.notify_all();
             }
-            std::lock_guard<std::mutex> lock(m_stateMutex);
-            m_state = PlaybackState::Stopped;
-            m_currentTime = 0.0;
+
+            if (endEvent && endEvent->reason == 5 /* MPV_END_FILE_REASON_REDIRECT */) {
+                Logger::info("Playback redirected to new playlist entry or stream.");
+                break;
+            }
+
             if (endEvent && endEvent->reason == MPV_END_FILE_REASON_ERROR) {
-                std::string errStr = mpv_error_string(endEvent->error);
-                Logger::error("Playback end with error: " + errStr);
-                if (!m_shuttingDown.load(std::memory_order_acquire) && m_onError) {
-                    m_onError(PlaybackError::InvalidMedia, errStr);
+                int errorCode = endEvent->error;
+                std::string errStr = mpv_error_string(errorCode);
+                PlaybackError errorType = PlaybackError::InvalidMedia;
+
+                std::string uriCopy;
+                {
+                    std::lock_guard<std::mutex> lock(m_stateMutex);
+                    uriCopy = m_currentMediaUri;
                 }
+
+                bool isNetwork = (uriCopy.rfind("http://", 0) == 0 ||
+                                  uriCopy.rfind("https://", 0) == 0 ||
+                                  uriCopy.rfind("rtsp://", 0) == 0 ||
+                                  uriCopy.rfind("rtmp://", 0) == 0 ||
+                                  uriCopy.rfind("mms://", 0) == 0);
+
+                if (isNetwork) {
+                    if (errorCode == MPV_ERROR_UNSUPPORTED) {
+                        errorType = PlaybackError::UnsupportedFormat;
+                    } else {
+                        errorType = PlaybackError::NetworkError;
+                    }
+                } else {
+                    std::error_code ec;
+                    bool fileExists = !uriCopy.empty() && std::filesystem::exists(uriCopy, ec);
+                    if (!fileExists && !uriCopy.empty() && uriCopy.find("://") == std::string::npos) {
+                        errorType = PlaybackError::FileNotFound;
+                    } else if (errorCode == MPV_ERROR_UNKNOWN_FORMAT || errorCode == MPV_ERROR_UNSUPPORTED) {
+                        errorType = PlaybackError::UnsupportedFormat;
+                    } else if (errorCode == MPV_ERROR_AO_INIT_FAILED || errorCode == MPV_ERROR_VO_INIT_FAILED) {
+                        errorType = PlaybackError::DecoderInitializationFailed;
+                    } else if (errorCode == MPV_ERROR_NOTHING_TO_PLAY) {
+                        errorType = PlaybackError::InvalidMedia;
+                    } else if (errorCode == MPV_ERROR_LOADING_FAILED) {
+                        errorType = fileExists ? PlaybackError::CorruptedMedia : PlaybackError::FileNotFound;
+                    } else {
+                        errorType = PlaybackError::CorruptedMedia;
+                    }
+                }
+
+                {
+                    std::lock_guard<std::mutex> lock(m_stateMutex);
+                    m_state = PlaybackState::Stopped;
+                    m_currentTime = 0.0;
+                }
+                Logger::error("Playback end with error (" + std::to_string(errorCode) + "): " + errStr +
+                              " [classification=" + std::to_string(static_cast<int>(errorType)) + "]");
+                if (!m_shuttingDown.load(std::memory_order_acquire) && m_onError) {
+                    m_onError(errorType, errStr);
+                }
+                if (!m_shuttingDown.load(std::memory_order_acquire) && m_onStateChanged) {
+                    m_onStateChanged(PlaybackState::Stopped);
+                }
+                break;
+            }
+
+            if (endEvent && endEvent->reason == MPV_END_FILE_REASON_EOF) {
+                double dur = 0.0;
+                double cur = 0.0;
+                {
+                    std::lock_guard<std::mutex> lock(m_stateMutex);
+                    dur = m_duration;
+                    cur = m_currentTime;
+                    m_state = PlaybackState::Stopped;
+                    m_currentTime = 0.0;
+                }
+
+                bool isPremature = (dur > 0.0 && (dur - cur) > 1.0);
+                if (isPremature) {
+                    std::string msg = "Premature EOF: media ended unexpectedly at " +
+                                      std::to_string(cur) + "s of " + std::to_string(dur) + "s";
+                    Logger::warning(msg);
+                    if (!m_shuttingDown.load(std::memory_order_acquire) && m_onError) {
+                        m_onError(PlaybackError::PrematureEof, msg);
+                    }
+                }
+                if (!m_shuttingDown.load(std::memory_order_acquire) && m_onStateChanged) {
+                    m_onStateChanged(PlaybackState::Stopped);
+                }
+                break;
+            }
+
+            // MPV_END_FILE_REASON_STOP (2), MPV_END_FILE_REASON_QUIT (3), or other
+            {
+                std::lock_guard<std::mutex> lock(m_stateMutex);
+                m_state = PlaybackState::Stopped;
+                m_currentTime = 0.0;
             }
             if (!m_shuttingDown.load(std::memory_order_acquire) && m_onStateChanged) {
-                m_onStateChanged(m_state);
+                m_onStateChanged(PlaybackState::Stopped);
             }
             break;
         }
@@ -463,6 +549,7 @@ bool MpvPlaybackEngine::loadMedia(const std::string& pathOrUrl) {
         std::lock_guard<std::mutex> lock(m_stateMutex);
         m_state = PlaybackState::Playing;
         m_currentTime = 0.0;
+        m_duration = 0.0;
     }
 
     if (m_onStateChanged) m_onStateChanged(PlaybackState::Playing);

@@ -507,6 +507,31 @@ endif()
 
 add_test(NAME TeardownLifecycleTest COMMAND TeardownLifecycleTest)
 
+# 20. Corrupted & Malformed Media Resilience & Hardware Decoder Fallback Unit/Integration Tests (Wave 9.2)
+add_executable(CorruptedMediaTest
+    unit/test_corrupted_media.cpp
+    ../src/playback/MpvPlaybackEngine.cpp
+    ../src/network/UrlValidator.cpp
+    ../src/settings/SettingsManager.cpp
+    ../src/core/Logger.cpp
+)
+
+target_link_libraries(CorruptedMediaTest PRIVATE
+    Qt6::Core
+    Qt6::Test
+    Qt6::Network
+    ${MPV_LIBRARIES}
+)
+
+target_compile_definitions(CorruptedMediaTest PRIVATE HAVE_MPV=1)
+
+if(WIN32)
+    target_compile_definitions(CorruptedMediaTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(CorruptedMediaTest PRIVATE dwmapi shell32 user32 opengl32)
+endif()
+
+add_test(NAME CorruptedMediaTest COMMAND CorruptedMediaTest)
+
 # Ensure all CTest targets run in headless offscreen mode and with ucrt64 bin first on Windows
 if(WIN32)
     set_tests_properties(
@@ -529,6 +554,7 @@ if(WIN32)
         AppVisualRegressionTest
         SkinButtonTest
         TeardownLifecycleTest
+        CorruptedMediaTest
         PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PATH=C:/msys64/ucrt64/bin;$ENV{PATH}"
     )
 else()
@@ -552,6 +578,7 @@ else()
         AppVisualRegressionTest
         SkinButtonTest
         TeardownLifecycleTest
+        CorruptedMediaTest
         PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
 endif()

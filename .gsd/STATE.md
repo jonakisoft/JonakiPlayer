@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-19T09:45:00+06:00
+updated: 2026-11-19T10:35:00+06:00
 ---
 
 # Project State
@@ -8,31 +8,43 @@ updated: 2026-11-19T09:45:00+06:00
 
 **Milestone:** Milestone M9 — Stability, Performance & Hardening (ACTIVE)
 **Phase:** Phase 9 - Stability, Performance & Hardening
-**Wave:** Wave 9.1 — Thread Safety, Asynchronous Teardown & Callback Synchronization (COMPLETED & VERIFIED)
-**Status:** wave-completed (Wave 9.1 completed and verified; 19/19 CTest targets passing 100%; ready for Wave 9.2 authorization)
+**Wave:** Wave 9.2 — Malformed Media Resilience & Hardware Decoder Fallback (COMPLETED & VERIFIED)
+**Status:** wave-completed (Wave 9.2 completed and verified; 20/20 CTest targets passing 100%; ready for Wave 9.3 authorization)
 **Plan:** Milestone M9 Implementation Plan (`docs/milestones/milestone-reports/milestone_M9_implementation_plan.md`)
 
 ## Last Action
 
-- Completed and empirically verified **Wave 9.1: Thread Safety, Asynchronous Teardown & Callback Synchronization**:
-  1. **Asynchronous libmpv Teardown:** Replaced synchronous blocking stop with `mpv_command_async("stop", CMD_REPLY_SHUTDOWN_STOP)`. Coordinated reply reception, end-file events, and safe event loop drain.
-  2. **Callback Lifetime Execution Gate:** Implemented `RenderUpdateGate` with atomic in-flight tracking, explicit deregistration, and drainage barrier. Purged pending posted Qt update events using `QCoreApplication::removePostedEvents()`, eliminating use-after-free and dangling lambda executions.
-  3. **Timed Worker-Join Protocol:** Implemented cooperative cancellation (`m_stopRequested`) and condition-variable completion signaling (`m_workerCv.wait_for()`), ensuring threads are joined without unbounded blocking. Added diagnostic logging on 500ms timeout and fail-fast abort path on 3000ms.
-  4. **OpenGL Context Invariant Enforcement:** Enforced `m_renderAllowed` guard preventing post-shutdown render calls. Verified `cleanupRenderContext()` frees `mpv_render_context` strictly before `mpv_terminate_destroy(m_mpv)`.
-  5. **Frame Capture Abort Integration:** Updated `cancelPendingCaptures()` to abort in-flight commands using `mpv_abort_async_command()`.
-  6. **Sanitizer Build Configurations:** Configured `ENABLE_UBSAN`, `ENABLE_ASAN`, `ENABLE_TSAN`, and `ENABLE_WIN32_HEAP_CHECK` in `CMakeLists.txt` with mutual-exclusivity validation and documented toolchain boundary guards.
-  7. **Comprehensive Teardown Test Suite:** Authored `TeardownLifecycleTest` (`tests/unit/test_teardown_lifecycle.cpp`) covering all 10 mandated scenarios (normal shutdown, playback shutdown, async stop shutdown, pending capture, 50 open/close cycles, callback suppression, render context ordering, timed worker join, timeout diagnostics, abnormal classification). 10/10 test functions passed 100%.
-  8. **Full Regression Verification:** Verified entire test suite via CTest: all 19/19 targets passed 100% in 82.15 seconds.
+- Completed and empirically verified **Wave 9.2: Malformed Media Resilience & Hardware Decoder Fallback**:
+  1. **Clean-Room Synthetic Fuzzed Corpus (`tools/generate_fuzzed_media.py`):** Authored deterministic fuzzer generating:
+     - Zero-byte (`zero_byte.mp4`), one-byte (`one_byte.mp4`), and 1MB all-zeros (`all_zeros_1mb.mp4`) assets.
+     - Truncated MP4 containers (5%, 25%, 50%, 90%), truncated MKV (50%), and truncated AVI (50%).
+     - Damaged container headers: bit-flipped/scrambled `ftyp`, `moov`, `EBML` signature, and `RIFF`.
+     - Corrupted bitstreams: mid-stream NAL corruptions in H.264 and corrupted HEVC payloads.
+     - Unsupported codecs: video-only container with unknown FourCC (`XXXX`).
+     - Malformed subtitle files: corrupted UTF-8 sequences, truncated ASS style blocks, and inverted/negative timestamps.
+  2. **Context-Aware Error Classification & Playback Termination (`MpvPlaybackEngine.cpp`):**
+     - Extended `enum class PlaybackError` with `UnsupportedFormat`, `CorruptedMedia`, and `PrematureEof`.
+     - Implemented context-aware EOF evaluation: media with known duration terminating with > 1.0s remaining triggers `PlaybackError::PrematureEof`.
+     - Handled `MPV_END_FILE_REASON_REDIRECT (5)` safely without interrupting playback or corrupting state.
+     - Mapped `MPV_END_FILE_REASON_ERROR (4)` and exact negative libmpv constants (`-10`, `-13`, `-14`, `-15`, `-16`, `-17`, `-18`) combined with local/remote URI checks to accurately classify `FileNotFound`, `NetworkError`, `CorruptedMedia`, `UnsupportedFormat`, and `DecoderInitializationFailed`.
+     - Guaranteed clean transition to `PlaybackState::Stopped` with zero process crashes or hangs.
+  3. **Hardware Decoder Fallback & Property Introspection Verification:**
+     - Verified explicit software decoding (`hwdec=no` -> `hwdec-current == "no"`).
+     - Verified hardware initialization on supported codecs (`hwdec=auto` on H.264).
+     - Verified unavailable backend fallback (`hwdec=vaapi` on Windows falls back cleanly to software `hwdec-current == "no"`).
+     - Verified unsupported profile takeover (HEVC on Haswell HD 4400 falls back to software `hwdec-current == "no"` without claiming unsupported hardware acceleration).
+     - Verified corrupted bitstream error handling independent of decoder context failure.
+  4. **Comprehensive Test Suite (`tests/unit/test_corrupted_media.cpp`):**
+     - Authored 23 automated test cases covering all corrupted inputs, network fault injection (HTTP 404, HTTP 500, socket drops mid-chunk, invalid TLS), subtitle resilience, and hardware fallback.
+     - Implemented `verifyRecovery()` asserting immediate, flawless playback of valid media after every failure scenario.
+     - 23/23 tests passed 100%.
+  5. **Full Regression Verification:**
+     - Verified full CTest suite: all 20/20 targets passed 100% in 160.68 seconds.
 
 ## Next Steps
 
-1. Present Wave 9.1 verification and implementation completion report to the user.
-2. Await authorization before proceeding to **Wave 9.2: Corrupted, Fuzzed & Malformed Media Resilience**.
-
-## Next Steps
-
-1. Present Milestone M8 formal closure and Milestone M9 Planning Package to user.
-2. Await explicit user authorization before commencing **Milestone M9: Stability, Performance & Hardening** implementation.
+1. Present Wave 9.2 completion and empirical verification report to the user.
+2. Await authorization before proceeding to **Wave 9.3: Long-Duration Playback, Empirical Performance Baselines & A/V Synchronization**.
 
 ## Active Decisions
 
