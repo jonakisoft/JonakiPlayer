@@ -13,17 +13,18 @@
 - [x] **Phase 6: Audio & Video Systems** (Milestone M6) 🟢
 - [x] **Phase 7: Advanced Features (Streaming, Capture)** (Milestone M7) 🟢
 - [x] **Phase 8: Skin Engine Fidelity & Complete Theming** (Milestone M8) 🟢 *(Accepted with Documented Limitations)*
-- [ ] **Phase 9: Stability, Performance & Hardening** (Milestone M9) ⚪ *(Planning Locked; Awaiting Authorization)*
+- [ ] **Phase 9: Stability, Performance & Hardening** (Milestone M9) 🟡 *(Wave 9.1 Completed & Verified; Wave 9.2 Pending)*
 - [ ] **Phase 10: Packaging & Cross-Platform Release** (Milestone M10) ⚪
 
 ---
 
-## Phase 9 Breakdown: Stability, Performance & Hardening (Planning Locked)
+## Phase 9 Breakdown: Stability, Performance & Hardening (In Progress)
 
 - **Goal:** Harden thread safety and shutdown, eliminate memory leaks and resource growth, verify resilience on malformed media, profile performance against empirical baselines, validate Linux build/runtime, and expand edge-case coverage.
-- **Wave 9.1: Thread Safety, Deterministic Shutdown & Sanitizer Toolchain Setup**
-  - Task 9.1.1: Multi-threaded shutdown protocol audit (Qt GUI, libmpv event loops, async capture tasks, OpenGL render contexts).
-  - Task 9.1.2: Toolchain sanitizer matrix configuration (UBSan & Win32 heap analysis on Windows MSYS2 GCC; ASan, UBSan, TSan on Linux GCC/Clang).
+- [x] **Wave 9.1: Thread Safety, Deterministic Shutdown & Sanitizer Toolchain Setup** 🟢
+  - Task 9.1.1: Multi-threaded asynchronous shutdown protocol implementation (libmpv `mpv_command_async`, event loops, timed worker joins, OpenGL render context lifecycle).
+  - Task 9.1.2: Toolchain sanitizer configuration (`ENABLE_UBSAN`, `ENABLE_ASAN`, `ENABLE_TSAN`, `ENABLE_WIN32_HEAP_CHECK` in CMake).
+  - Task 9.1.3: Teardown and thread lifecycle verification suite (`TeardownLifecycleTest`, 10/10 passed).
 - **Wave 9.2: Corrupted, Fuzzed & Malformed Media Resilience**
   - Task 9.2.1: Clean-room synthetic corrupted container suite (truncated MP4/MKV/AVI, zero-byte files, damaged headers).
   - Task 9.2.2: Malformed streaming and subtitle error recovery (HTTP 4xx/5xx drops, broken ASS/SRT UTF encodings).

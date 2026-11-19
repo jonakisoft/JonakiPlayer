@@ -52,6 +52,12 @@ MainWindow::MainWindow(QWidget* parent)
 }
 
 MainWindow::~MainWindow() {
+    if (m_engine) {
+        m_engine->setOnStateChanged(nullptr);
+        m_engine->setOnTimeChanged(nullptr);
+        m_engine->setOnTrackListChanged(nullptr);
+        m_engine->setOnError(nullptr);
+    }
     FrameCaptureHelper::cancelPendingOperations();
     FrameCaptureHelper::waitForPendingOperations(300);
     if (m_engine) {
@@ -63,6 +69,7 @@ MainWindow::~MainWindow() {
     if (m_engine) {
         m_engine->shutdown();
     }
+    QCoreApplication::removePostedEvents(this);
 }
 
 IPlaybackEngine* MainWindow::engine() const {
@@ -560,6 +567,12 @@ void MainWindow::togglePlaylist() {
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
+    if (m_engine) {
+        m_engine->setOnStateChanged(nullptr);
+        m_engine->setOnTimeChanged(nullptr);
+        m_engine->setOnTrackListChanged(nullptr);
+        m_engine->setOnError(nullptr);
+    }
     FrameCaptureHelper::cancelPendingOperations();
     FrameCaptureHelper::waitForPendingOperations(300);
     if (m_engine) {
@@ -571,6 +584,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     if (m_engine) {
         m_engine->shutdown();
     }
+    QCoreApplication::removePostedEvents(this);
     QMainWindow::closeEvent(event);
 }
 

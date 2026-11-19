@@ -104,6 +104,20 @@ This file maintains the immediate, ordered implementation tasks for active sessi
 
 ---
 
-## Next Milestone: M9 — Stability, Performance & Hardening
+## Active Milestone: M9 — Stability, Performance & Hardening
 
-*Planning package locked. Implementation is strictly on hold awaiting explicit user authorization.*
+### Wave 9.1: Thread Safety, Asynchronous Teardown & Callback Synchronization (Completed & Verified)
+- [x] Asynchronous `mpv_command_async("stop", CMD_REPLY_SHUTDOWN_STOP)` with submission error handling and command-reply tracking.
+- [x] Execution-gated callback lifetime management (`RenderUpdateGate`) with in-flight drain and `removePostedEvents` queue hygiene.
+- [x] Cooperative condition-variable timed worker-join protocol with 500ms diagnostic timeout and 3000ms fail-fast abort path.
+- [x] Enforced OpenGL render-context teardown ordering (`mpv_render_context_free` strictly preceding `mpv_terminate_destroy`).
+- [x] Integrated async frame capture cancellation and abortion via `mpv_abort_async_command`.
+- [x] Configured separate sanitizer options (`ENABLE_UBSAN`, `ENABLE_ASAN`, `ENABLE_TSAN`, `ENABLE_WIN32_HEAP_CHECK`) in `CMakeLists.txt`.
+- [x] Implemented `TeardownLifecycleTest` (`tests/unit/test_teardown_lifecycle.cpp`) covering all 10 required teardown and thread safety scenarios (10/10 passed).
+- [x] Full regression test pass across all 19 CTest targets (100% passed in 82.15s).
+
+---
+
+## Next Wave: Wave 9.2 — Corrupted, Fuzzed & Malformed Media Resilience
+
+*Awaiting explicit user authorization before starting Wave 9.2.*

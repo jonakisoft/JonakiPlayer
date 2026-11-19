@@ -1,37 +1,33 @@
 ---
-updated: 2026-11-19T08:35:00+06:00
+updated: 2026-11-19T09:45:00+06:00
 ---
 
 # Project State
 
 ## Current Position
 
-**Milestone:** Milestone M8 — High-Fidelity Custom Skin Engine & Complete Theming (CLOSED & ACCEPTED)
-**Phase:** Phase 8 - Skin Engine Fidelity & Complete Theming
-**Wave:** Wave 8.5 & Acceptance Audit (Completed & Formally Accepted with Documented Limitations)
-**Status:** milestone-accepted (Milestone M8 formally accepted with documented limitations; M9 planning package locked; awaiting user authorization before beginning M9 implementation)
-**Plan:** Milestone M8 Implementation Plan (`docs/milestones/milestone-reports/milestone_M8_implementation_plan.md`) & M9 Implementation Plan (`docs/milestones/milestone-reports/milestone_M9_implementation_plan.md`)
+**Milestone:** Milestone M9 — Stability, Performance & Hardening (ACTIVE)
+**Phase:** Phase 9 - Stability, Performance & Hardening
+**Wave:** Wave 9.1 — Thread Safety, Asynchronous Teardown & Callback Synchronization (COMPLETED & VERIFIED)
+**Status:** wave-completed (Wave 9.1 completed and verified; 19/19 CTest targets passing 100%; ready for Wave 9.2 authorization)
+**Plan:** Milestone M9 Implementation Plan (`docs/milestones/milestone-reports/milestone_M9_implementation_plan.md`)
 
 ## Last Action
 
-- Completed M8 Final Acceptance Classification & M9 Planning Lock:
-  - Formally reassessed acceptance criteria against roadmap: distinguished documented limitations (`SK-04` partial directive parity with native fallback) and future milestone work (M9 Linux CI, soak tests, leak profiling; M10 NSIS installer and signing) from M8 deliverables.
-  - Finalized M8 status as **Accepted with Documented Limitations**.
-  - Restored Git object store integrity (commit `569c40b` fetched intact from origin; `git fsck --full` verified 100% clean, closing DEF-M8-02).
-  - Verified clean scratch build (274 targets, 0 errors, 0 warnings) and 100% passing automated test suite (18/18 CTest targets in 60.43s).
-  - Verified synthetic DSF-to-live-MainWindow pipeline test with exact pixel color assertions across Normal, Hover, Pressed, Released, and Disabled states.
-  - Verified standalone Windows release package under sanitized PATH without MSYS2/MinGW on PATH.
-  - Aligned documentation across `README.md`, `ROADMAP.md`, `.gsd/ROADMAP.md`, `feature-matrix.md`, and project memory.
-  - Authored and audited comprehensive Milestone M9 Implementation Plan (`milestone_M9_implementation_plan.md`). Applied final technical specification corrections:
-    1. Verified exact `mpv_error` constants directly against bundled `mpv/client.h` (`PROPERTY_UNAVAILABLE = -10`, `LOADING_FAILED = -13`, `AO_INIT_FAILED = -14`, `VO_INIT_FAILED = -15`, `NOTHING_TO_PLAY = -16`, `UNKNOWN_FORMAT = -17`, `UNSUPPORTED = -18`).
-    2. Implemented multi-factor Context-Aware Playback Termination Evaluator recognizing that `MPV_END_FILE_REASON_EOF` occurs on truncated files and interrupted streams.
-    3. Documented exact `framedrop` telemetry properties (`frame-drop-count`, `decoder-frame-drop-count`, `vo-delayed-frame-count`, `mistimed-frame-count`) and their configuration coupling.
-    4. Established execution-gated callback lifetime protocol eliminating nested `qApp->processEvents()`.
-    5. Specified exact C API signature and submission error handling for `mpv_command_async()`.
-    6. Specified cooperative condition-variable timed worker-join protocol, classifying fail-fast aborts as abnormal test failures.
-    7. Updated OS matrix with current servicing information (Windows 11 25H2/26H2, Win 10 Home/Pro EOL, Fedora 43/44+, Debian 12, Ubuntu 22.04/24.04 LTS).
-    8. Refined acceptance criteria making explicit distinctions between physical GPU validation, simulation, corpus boundaries, provisional metrics, and TSan race detection vs. deadlock freedom.
-  - Milestone M9 implementation remains strictly locked awaiting user authorization.
+- Completed and empirically verified **Wave 9.1: Thread Safety, Asynchronous Teardown & Callback Synchronization**:
+  1. **Asynchronous libmpv Teardown:** Replaced synchronous blocking stop with `mpv_command_async("stop", CMD_REPLY_SHUTDOWN_STOP)`. Coordinated reply reception, end-file events, and safe event loop drain.
+  2. **Callback Lifetime Execution Gate:** Implemented `RenderUpdateGate` with atomic in-flight tracking, explicit deregistration, and drainage barrier. Purged pending posted Qt update events using `QCoreApplication::removePostedEvents()`, eliminating use-after-free and dangling lambda executions.
+  3. **Timed Worker-Join Protocol:** Implemented cooperative cancellation (`m_stopRequested`) and condition-variable completion signaling (`m_workerCv.wait_for()`), ensuring threads are joined without unbounded blocking. Added diagnostic logging on 500ms timeout and fail-fast abort path on 3000ms.
+  4. **OpenGL Context Invariant Enforcement:** Enforced `m_renderAllowed` guard preventing post-shutdown render calls. Verified `cleanupRenderContext()` frees `mpv_render_context` strictly before `mpv_terminate_destroy(m_mpv)`.
+  5. **Frame Capture Abort Integration:** Updated `cancelPendingCaptures()` to abort in-flight commands using `mpv_abort_async_command()`.
+  6. **Sanitizer Build Configurations:** Configured `ENABLE_UBSAN`, `ENABLE_ASAN`, `ENABLE_TSAN`, and `ENABLE_WIN32_HEAP_CHECK` in `CMakeLists.txt` with mutual-exclusivity validation and documented toolchain boundary guards.
+  7. **Comprehensive Teardown Test Suite:** Authored `TeardownLifecycleTest` (`tests/unit/test_teardown_lifecycle.cpp`) covering all 10 mandated scenarios (normal shutdown, playback shutdown, async stop shutdown, pending capture, 50 open/close cycles, callback suppression, render context ordering, timed worker join, timeout diagnostics, abnormal classification). 10/10 test functions passed 100%.
+  8. **Full Regression Verification:** Verified entire test suite via CTest: all 19/19 targets passed 100% in 82.15 seconds.
+
+## Next Steps
+
+1. Present Wave 9.1 verification and implementation completion report to the user.
+2. Await authorization before proceeding to **Wave 9.2: Corrupted, Fuzzed & Malformed Media Resilience**.
 
 ## Next Steps
 

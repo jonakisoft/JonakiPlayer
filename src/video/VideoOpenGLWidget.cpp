@@ -2,6 +2,7 @@
 #include "../playback/MpvPlaybackEngine.h"
 #include "../core/Logger.h"
 #include <QOpenGLContext>
+#include <QCoreApplication>
 
 namespace Jonaki {
 
@@ -23,10 +24,31 @@ VideoOpenGLWidget::~VideoOpenGLWidget() {
 
 void VideoOpenGLWidget::cleanupRenderContext() {
 #if defined(HAVE_MPV)
+    // 1. Prevent any new render calls
+    m_renderAllowed.store(false, std::memory_order_release);
+
     if (m_mpvGL) {
-        makeCurrent();
-        // Remove update callback before destroying context to prevent dangling callbacks
+        // 2. Deactivate callback execution gate
+        if (m_callbackGate) {
+            m_callbackGate->active.store(false, std::memory_order_release);
+        }
+
+        // 3. Unregister callback from libmpv
         mpv_render_context_set_update_callback(m_mpvGL, nullptr, nullptr);
+
+        // 4. Drain all in-flight callback executions
+        if (m_callbackGate) {
+            std::unique_lock<std::mutex> lock(m_callbackGate->mutex);
+            m_callbackGate->cv.wait(lock, [&]() {
+                return m_callbackGate->inFlight.load(std::memory_order_acquire) == 0;
+            });
+        }
+
+        // 5. Purge any pending posted update events from Qt event queue
+        QCoreApplication::removePostedEvents(this);
+
+        // 6. Acquire OpenGL context and free mpv render context
+        makeCurrent();
         mpv_render_context_free(m_mpvGL);
         m_mpvGL = nullptr;
         doneCurrent();
@@ -44,6 +66,11 @@ void VideoOpenGLWidget::initializeGL() {
 
 #if defined(HAVE_MPV)
     if (m_engine && m_engine->rawHandle() && !m_mpvGL) {
+        m_renderAllowed.store(true, std::memory_order_release);
+        m_callbackGate = std::make_shared<RenderUpdateGate>();
+        m_callbackGate->active.store(true, std::memory_order_release);
+        m_callbackGate->widget = this;
+
         mpv_opengl_init_params gl_init_params{get_proc_address_mpv, nullptr};
         mpv_render_param params[]{
             {MPV_RENDER_PARAM_API_TYPE, const_cast<char*>(MPV_RENDER_API_TYPE_OPENGL)},
@@ -55,7 +82,7 @@ void VideoOpenGLWidget::initializeGL() {
         if (err < 0) {
             Logger::error("Failed to create mpv OpenGL render context: " + std::string(mpv_error_string(err)));
         } else {
-            mpv_render_context_set_update_callback(m_mpvGL, onMpvUpdate, this);
+            mpv_render_context_set_update_callback(m_mpvGL, onMpvUpdate, m_callbackGate.get());
             Logger::info("mpv OpenGL render context initialized successfully.");
         }
     }
@@ -69,7 +96,7 @@ void VideoOpenGLWidget::resizeGL(int w, int h) {
 
 void VideoOpenGLWidget::paintGL() {
 #if defined(HAVE_MPV)
-    if (m_mpvGL) {
+    if (m_mpvGL && m_renderAllowed.load(std::memory_order_acquire)) {
         int w = width() * devicePixelRatio();
         int h = height() * devicePixelRatio();
 
@@ -94,15 +121,30 @@ void VideoOpenGLWidget::paintGL() {
 }
 
 void VideoOpenGLWidget::onMpvUpdate(void* ctx) {
-    auto* self = static_cast<VideoOpenGLWidget*>(ctx);
-    if (self) {
-        // Trigger paint event on main GUI thread
-        QMetaObject::invokeMethod(self, &VideoOpenGLWidget::handleMpvUpdate, Qt::QueuedConnection);
+    auto gate = static_cast<RenderUpdateGate*>(ctx);
+    if (!gate || !gate->active.load(std::memory_order_acquire)) {
+        return;
     }
+
+    gate->inFlight.fetch_add(1, std::memory_order_acq_rel);
+    if (!gate->active.load(std::memory_order_acquire)) {
+        gate->inFlight.fetch_sub(1, std::memory_order_acq_rel);
+        gate->cv.notify_all();
+        return;
+    }
+
+    if (gate->widget) {
+        QMetaObject::invokeMethod(gate->widget.data(), &VideoOpenGLWidget::handleMpvUpdate, Qt::QueuedConnection);
+    }
+
+    gate->inFlight.fetch_sub(1, std::memory_order_acq_rel);
+    gate->cv.notify_all();
 }
 
 void VideoOpenGLWidget::handleMpvUpdate() {
-    update();
+    if (m_renderAllowed.load(std::memory_order_acquire)) {
+        update();
+    }
 }
 
 } // namespace Jonaki

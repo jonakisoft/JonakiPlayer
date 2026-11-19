@@ -70,6 +70,11 @@ bool MpvPlaybackEngine::initialize() {
         return false;
     }
 
+    m_shuttingDown.store(false);
+    m_stopRequested.store(false);
+    m_eventThreadFinished.store(false);
+    m_shutdownStopAcknowledged.store(false);
+
     m_initialized.store(true);
     m_running.store(true);
     m_eventThread = std::thread(&MpvPlaybackEngine::eventLoopWorker, this);
@@ -77,6 +82,11 @@ bool MpvPlaybackEngine::initialize() {
     Logger::info("libmpv engine initialized successfully with async event thread.");
     return true;
 #else
+    m_shuttingDown.store(false);
+    m_stopRequested.store(false);
+    m_eventThreadFinished.store(false);
+    m_shutdownStopAcknowledged.store(false);
+
     m_initialized.store(true);
     Logger::info("MpvPlaybackEngine initialized in stub mode (HAVE_MPV not defined).");
     return true;
@@ -88,18 +98,58 @@ void MpvPlaybackEngine::shutdown() {
         return;
     }
 
+    m_shuttingDown.store(true, std::memory_order_release);
     cancelPendingCaptures();
-    m_running.store(false);
 
 #if defined(HAVE_MPV)
     if (m_mpv) {
-        // Wake up event loop
+        // Asynchronous stop submission with CMD_REPLY_SHUTDOWN_STOP
+        const char* cmdArgs[] = {"stop", nullptr};
+        int ret = mpv_command_async(m_mpv, CMD_REPLY_SHUTDOWN_STOP, cmdArgs);
+        if (ret < 0) {
+            Logger::warning("mpv_command_async stop submission failed during shutdown: " + std::string(mpv_error_string(ret)));
+            m_shutdownStopAcknowledged.store(true, std::memory_order_release);
+        } else {
+            // Wait cooperatively for stop confirmation (up to 500 ms)
+            std::unique_lock<std::mutex> stopLock(m_shutdownStopMutex);
+            m_shutdownStopCv.wait_for(stopLock, std::chrono::milliseconds(500), [&]() {
+                return m_shutdownStopAcknowledged.load(std::memory_order_acquire);
+            });
+        }
+
+        // Cooperative cancellation request for event loop worker
+        m_stopRequested.store(true, std::memory_order_release);
+        m_running.store(false, std::memory_order_release);
         mpv_wakeup(m_mpv);
+    } else {
+        m_stopRequested.store(true, std::memory_order_release);
+        m_running.store(false, std::memory_order_release);
     }
+#else
+    m_stopRequested.store(true, std::memory_order_release);
+    m_running.store(false, std::memory_order_release);
 #endif
 
+    // Timed join for event worker thread (500ms diagnostic threshold, 3000ms fail-fast limit)
     if (m_eventThread.joinable()) {
-        m_eventThread.join();
+        std::unique_lock<std::mutex> workerLock(m_workerMutex);
+        bool finished = m_workerCv.wait_for(workerLock, std::chrono::milliseconds(500), [&]() {
+            return m_eventThreadFinished.load(std::memory_order_acquire);
+        });
+
+        if (finished) {
+            m_eventThread.join();
+        } else {
+            Logger::warning("[SHUTDOWN-TIMEOUT] MpvPlaybackEngine event worker thread unjoined after 500ms. Awaiting fail-fast deadline...");
+            bool panic = !m_workerCv.wait_for(workerLock, std::chrono::milliseconds(2500), [&]() {
+                return m_eventThreadFinished.load(std::memory_order_acquire);
+            });
+            if (panic) {
+                Logger::error("[FATAL-SHUTDOWN-DEADLOCK] Event worker thread deadlocked after 3000ms. Initiating abnormal termination.");
+                std::terminate();
+            }
+            m_eventThread.join();
+        }
     }
 
 #if defined(HAVE_MPV)
@@ -125,21 +175,29 @@ void MpvPlaybackEngine::shutdown() {
         m_tracks.clear();
     }
 
+    // Detach all user callbacks to guarantee no invocations on dead listener objects
+    m_onStateChanged = nullptr;
+    m_onTimeChanged = nullptr;
+    m_onTrackListChanged = nullptr;
+    m_onError = nullptr;
+
     Logger::info("libmpv engine shut down cleanly.");
 }
 
 void MpvPlaybackEngine::eventLoopWorker() {
 #if defined(HAVE_MPV)
-    while (m_running.load() && m_mpv) {
+    while (!m_stopRequested.load(std::memory_order_acquire) && m_running.load(std::memory_order_acquire) && m_mpv) {
         mpv_event* event = mpv_wait_event(m_mpv, 0.05);
         if (!event) continue;
 
-        if (event->event_id == MPV_EVENT_SHUTDOWN || !m_running.load()) {
+        if (event->event_id == MPV_EVENT_SHUTDOWN || m_stopRequested.load(std::memory_order_acquire)) {
             break;
         }
 
         handleMpvEvent(event);
     }
+    m_eventThreadFinished.store(true, std::memory_order_release);
+    m_workerCv.notify_all();
 #endif
 }
 
@@ -152,29 +210,46 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
         case MPV_EVENT_START_FILE: {
             std::lock_guard<std::mutex> lock(m_stateMutex);
             m_state = PlaybackState::Playing;
-            if (m_onStateChanged) m_onStateChanged(m_state);
+            if (!m_shuttingDown.load(std::memory_order_acquire) && m_onStateChanged) {
+                m_onStateChanged(m_state);
+            }
             break;
         }
         case MPV_EVENT_FILE_LOADED: {
             Logger::info("Media file loaded and demuxed successfully.");
-            updateTracks();
+            if (!m_shuttingDown.load(std::memory_order_acquire)) {
+                updateTracks();
+            }
             break;
         }
         case MPV_EVENT_END_FILE: {
             mpv_event_end_file* endEvent = static_cast<mpv_event_end_file*>(event->data);
+            if (m_shuttingDown.load(std::memory_order_acquire)) {
+                m_shutdownStopAcknowledged.store(true, std::memory_order_release);
+                m_shutdownStopCv.notify_all();
+            }
             std::lock_guard<std::mutex> lock(m_stateMutex);
             m_state = PlaybackState::Stopped;
             m_currentTime = 0.0;
             if (endEvent && endEvent->reason == MPV_END_FILE_REASON_ERROR) {
                 std::string errStr = mpv_error_string(endEvent->error);
                 Logger::error("Playback end with error: " + errStr);
-                if (m_onError) m_onError(PlaybackError::InvalidMedia, errStr);
+                if (!m_shuttingDown.load(std::memory_order_acquire) && m_onError) {
+                    m_onError(PlaybackError::InvalidMedia, errStr);
+                }
             }
-            if (m_onStateChanged) m_onStateChanged(m_state);
+            if (!m_shuttingDown.load(std::memory_order_acquire) && m_onStateChanged) {
+                m_onStateChanged(m_state);
+            }
             break;
         }
         case MPV_EVENT_COMMAND_REPLY: {
             uint64_t replyId = event->reply_userdata;
+            if (replyId == CMD_REPLY_SHUTDOWN_STOP) {
+                m_shutdownStopAcknowledged.store(true, std::memory_order_release);
+                m_shutdownStopCv.notify_all();
+                return;
+            }
             PendingCapture cap;
             bool found = false;
             {
@@ -194,6 +269,9 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
             break;
         }
         case MPV_EVENT_PROPERTY_CHANGE: {
+            if (m_shuttingDown.load(std::memory_order_acquire)) {
+                break;
+            }
             mpv_event_property* prop = static_cast<mpv_event_property*>(event->data);
             if (!prop) break;
 
@@ -1139,6 +1217,13 @@ void MpvPlaybackEngine::cancelPendingCaptures() {
             cancelled.push_back(std::move(pair.second));
         }
         m_pendingCaptures.clear();
+#if defined(HAVE_MPV)
+        if (m_mpv) {
+            for (const auto& cap : cancelled) {
+                mpv_abort_async_command(m_mpv, cap.id);
+            }
+        }
+#endif
     }
     for (auto& cap : cancelled) {
         if (cap.callback) {

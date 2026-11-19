@@ -5,6 +5,7 @@
 #include <atomic>
 #include <thread>
 #include <mutex>
+#include <condition_variable>
 
 #if defined(HAVE_MPV)
 #include <mpv/client.h>
@@ -135,7 +136,17 @@ private:
 
     std::atomic<bool> m_initialized{false};
     std::atomic<bool> m_running{false};
+    std::atomic<bool> m_shuttingDown{false};
+    std::atomic<bool> m_stopRequested{false};
+    std::atomic<bool> m_eventThreadFinished{false};
     std::thread m_eventThread;
+    mutable std::mutex m_workerMutex;
+    std::condition_variable m_workerCv;
+
+    static constexpr uint64_t CMD_REPLY_SHUTDOWN_STOP = 0x53544F50; // "STOP"
+    std::atomic<bool> m_shutdownStopAcknowledged{false};
+    mutable std::mutex m_shutdownStopMutex;
+    std::condition_variable m_shutdownStopCv;
 
     mutable std::mutex m_stateMutex;
     PlaybackState m_state{PlaybackState::Stopped};

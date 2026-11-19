@@ -2,7 +2,11 @@
 
 #include <QOpenGLWidget>
 #include <QOpenGLFunctions>
+#include <QPointer>
 #include <memory>
+#include <atomic>
+#include <mutex>
+#include <condition_variable>
 
 #if defined(HAVE_MPV)
 #include <mpv/client.h>
@@ -12,6 +16,19 @@
 namespace Jonaki {
 
 class MpvPlaybackEngine;
+class VideoOpenGLWidget;
+
+/**
+ * @brief Thread-safe execution gate for mpv render update callbacks.
+ * Encapsulates atomic in-flight tracking, cancellation barrier, and Qt QPointer safety.
+ */
+struct RenderUpdateGate {
+    std::atomic<bool> active{true};
+    std::atomic<int> inFlight{0};
+    std::mutex mutex;
+    std::condition_variable cv;
+    QPointer<VideoOpenGLWidget> widget;
+};
 
 /**
  * @brief Hardware-accelerated OpenGL rendering widget hosting mpv_render_context.
@@ -39,6 +56,9 @@ private:
     void handleMpvUpdate();
 
     MpvPlaybackEngine* m_engine = nullptr;
+
+    std::atomic<bool> m_renderAllowed{true};
+    std::shared_ptr<RenderUpdateGate> m_callbackGate;
 
 #if defined(HAVE_MPV)
     mpv_render_context* m_mpvGL = nullptr;

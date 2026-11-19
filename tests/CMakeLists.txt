@@ -477,28 +477,84 @@ endif()
 
 add_test(NAME SkinButtonTest COMMAND SkinButtonTest)
 
-# Ensure all CTest targets run in headless offscreen mode by default to prevent desktop clipboard contention
-set_tests_properties(
-    SettingsTest
-    PlaybackEngineMockTest
-    MpvPlaybackIntegrationTest
-    SkinParserTest
-    PlaylistTest
-    SubtitleTest
-    AudioVideoFilterTest
-    PreferencesDialogTest
-    FrameCaptureTest
-    OpenUrlDialogTest
-    NetworkStreamingTest
-    HwdecProfileTest
-    ABRepeatTest
-    SkinDirectiveTest
-    SkinRenderingTest
-    ThemeManagerTest
-    AppVisualRegressionTest
-    SkinButtonTest
-    PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+# 19. Teardown Lifecycle & Thread Safety Tests (Wave 9.1)
+add_executable(TeardownLifecycleTest
+    unit/test_teardown_lifecycle.cpp
+    ../src/playback/MpvPlaybackEngine.cpp
+    ../src/video/VideoOpenGLWidget.cpp
+    ../src/ui/FrameCaptureHelper.cpp
+    ../src/network/UrlValidator.cpp
+    ../src/settings/SettingsManager.cpp
+    ../src/core/Logger.cpp
 )
+
+target_link_libraries(TeardownLifecycleTest PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::OpenGL
+    Qt6::OpenGLWidgets
+    Qt6::Test
+    ${MPV_LIBRARIES}
+)
+
+target_compile_definitions(TeardownLifecycleTest PRIVATE HAVE_MPV=1)
+
+if(WIN32)
+    target_compile_definitions(TeardownLifecycleTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(TeardownLifecycleTest PRIVATE dwmapi shell32 user32 opengl32)
+endif()
+
+add_test(NAME TeardownLifecycleTest COMMAND TeardownLifecycleTest)
+
+# Ensure all CTest targets run in headless offscreen mode and with ucrt64 bin first on Windows
+if(WIN32)
+    set_tests_properties(
+        SettingsTest
+        PlaybackEngineMockTest
+        MpvPlaybackIntegrationTest
+        SkinParserTest
+        PlaylistTest
+        SubtitleTest
+        AudioVideoFilterTest
+        PreferencesDialogTest
+        FrameCaptureTest
+        OpenUrlDialogTest
+        NetworkStreamingTest
+        HwdecProfileTest
+        ABRepeatTest
+        SkinDirectiveTest
+        SkinRenderingTest
+        ThemeManagerTest
+        AppVisualRegressionTest
+        SkinButtonTest
+        TeardownLifecycleTest
+        PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PATH=C:/msys64/ucrt64/bin;$ENV{PATH}"
+    )
+else()
+    set_tests_properties(
+        SettingsTest
+        PlaybackEngineMockTest
+        MpvPlaybackIntegrationTest
+        SkinParserTest
+        PlaylistTest
+        SubtitleTest
+        AudioVideoFilterTest
+        PreferencesDialogTest
+        FrameCaptureTest
+        OpenUrlDialogTest
+        NetworkStreamingTest
+        HwdecProfileTest
+        ABRepeatTest
+        SkinDirectiveTest
+        SkinRenderingTest
+        ThemeManagerTest
+        AppVisualRegressionTest
+        SkinButtonTest
+        TeardownLifecycleTest
+        PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+endif()
 
 
 
