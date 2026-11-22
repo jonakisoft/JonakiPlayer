@@ -588,6 +588,53 @@ endif()
 
 add_test(NAME TelemetryBenchmarkTest COMMAND TelemetryBenchmarkTest)
 
+# 22. Subsystem Edge-Case Hardening & Final Stability Tests (Wave 9.5)
+add_executable(SubsystemHardeningTest
+    unit/test_subsystem_hardening.cpp
+    ../src/playlist/PlaylistModel.cpp
+    ../src/playlist/PlaylistController.cpp
+    ../src/playlist/DplPlaylistParser.cpp
+    ../src/playlist/ResumeStore.cpp
+    ../src/playback/MpvPlaybackEngine.cpp
+    ../src/subtitles/SubtitleManager.cpp
+    ../src/network/UrlValidator.cpp
+    ../src/theme/ThemeManager.cpp
+    ../src/theme/ThemeManifest.cpp
+    ../src/theme/NativeThemeLoader.cpp
+    ../src/ui/SkinRenderer.cpp
+    ../src/ui/NinePatchRenderer.cpp
+    ../src/ui/PotPlayerSkinCompiler.cpp
+    ../src/ui/SkinParser.cpp
+    ../src/ui/PaletteSampler.cpp
+    ../src/ui/DsfArchiveExtractor.cpp
+    ../src/settings/SettingsManager.cpp
+    ../src/settings/SettingsTransaction.cpp
+    ../src/core/Logger.cpp
+    ../resources/resources.qrc
+)
+
+target_link_libraries(SubsystemHardeningTest PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Network
+    Qt6::Test
+    ZLIB::ZLIB
+    ${SQLITE3_LIBRARIES}
+    ${MPV_LIBRARIES}
+)
+
+target_compile_definitions(SubsystemHardeningTest PRIVATE HAVE_MPV=1)
+
+if(WIN32)
+    target_compile_definitions(SubsystemHardeningTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(SubsystemHardeningTest PRIVATE dwmapi shell32 user32 opengl32 psapi)
+elseif(UNIX AND NOT APPLE)
+    target_link_libraries(SubsystemHardeningTest PRIVATE Threads::Threads GL)
+endif()
+
+add_test(NAME SubsystemHardeningTest COMMAND SubsystemHardeningTest)
+
 # Ensure all CTest targets run in headless offscreen mode and with ucrt64 bin first on Windows
 if(WIN32)
     set_tests_properties(
@@ -612,6 +659,7 @@ if(WIN32)
         TeardownLifecycleTest
         CorruptedMediaTest
         TelemetryBenchmarkTest
+        SubsystemHardeningTest
         PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PATH=C:/msys64/ucrt64/bin;$ENV{PATH}"
     )
 else()
@@ -637,6 +685,7 @@ else()
         TeardownLifecycleTest
         CorruptedMediaTest
         TelemetryBenchmarkTest
+        SubsystemHardeningTest
         PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
 endif()

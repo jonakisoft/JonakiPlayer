@@ -62,6 +62,15 @@ void PlaylistModel::addItem(const PlaylistItem& item) {
     endInsertRows();
 }
 
+void PlaylistModel::addItems(const std::vector<PlaylistItem>& items) {
+    if (items.empty()) return;
+    int firstRow = static_cast<int>(m_items.size());
+    int lastRow = firstRow + static_cast<int>(items.size()) - 1;
+    beginInsertRows(QModelIndex(), firstRow, lastRow);
+    m_items.insert(m_items.end(), items.begin(), items.end());
+    endInsertRows();
+}
+
 void PlaylistModel::insertItem(int row, const PlaylistItem& item) {
     if (row < 0 || row > static_cast<int>(m_items.size())) row = static_cast<int>(m_items.size());
     beginInsertRows(QModelIndex(), row, row);
@@ -69,11 +78,18 @@ void PlaylistModel::insertItem(int row, const PlaylistItem& item) {
     endInsertRows();
 }
 
-void PlaylistModel::removeItem(int row) {
-    if (row < 0 || row >= static_cast<int>(m_items.size())) return;
-    beginRemoveRows(QModelIndex(), row, row);
-    m_items.erase(m_items.begin() + row);
+bool PlaylistModel::removeRows(int row, int count, const QModelIndex& parent) {
+    if (parent.isValid() || row < 0 || count <= 0 || (row + count) > static_cast<int>(m_items.size())) {
+        return false;
+    }
+    beginRemoveRows(QModelIndex(), row, row + count - 1);
+    m_items.erase(m_items.begin() + row, m_items.begin() + row + count);
     endRemoveRows();
+    return true;
+}
+
+void PlaylistModel::removeItem(int row) {
+    removeRows(row, 1);
 }
 
 void PlaylistModel::moveItem(int fromRow, int toRow) {

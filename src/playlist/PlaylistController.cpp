@@ -65,22 +65,42 @@ void PlaylistController::addPath(const QString& path) {
 }
 
 void PlaylistController::addPaths(const QStringList& paths) {
+    std::vector<PlaylistItem> batch;
+    batch.reserve(paths.size());
+    int currentTotal = m_model.rowCount();
     for (const auto& p : paths) {
-        addPath(p);
+        QFileInfo fi(p);
+        if (fi.isDir()) {
+            addDirectoryRecursive(p);
+        } else if (isSupportedMediaFile(p)) {
+            PlaylistItem item;
+            item.id = ++currentTotal;
+            item.filePath = p.toStdString();
+            item.title = fi.completeBaseName().toStdString();
+            batch.push_back(std::move(item));
+        }
+    }
+    if (!batch.empty()) {
+        m_model.addItems(batch);
     }
 }
 
 void PlaylistController::addDirectoryRecursive(const QString& dirPath) {
     QDirIterator it(dirPath, QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories);
+    std::vector<PlaylistItem> batch;
+    int currentTotal = m_model.rowCount();
     while (it.hasNext()) {
         QString file = it.next();
         if (isSupportedMediaFile(file)) {
             PlaylistItem item;
-            item.id = m_model.rowCount() + 1;
+            item.id = ++currentTotal;
             item.filePath = file.toStdString();
             item.title = QFileInfo(file).completeBaseName().toStdString();
-            m_model.addItem(item);
+            batch.push_back(std::move(item));
         }
+    }
+    if (!batch.empty()) {
+        m_model.addItems(batch);
     }
 }
 

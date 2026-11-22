@@ -31,8 +31,10 @@ public:
     const std::vector<PlaylistItem>& items() const { return m_items; }
 
     void addItem(const PlaylistItem& item);
+    void addItems(const std::vector<PlaylistItem>& items);
     void insertItem(int row, const PlaylistItem& item);
     void removeItem(int row);
+    bool removeRows(int row, int count, const QModelIndex& parent = QModelIndex()) override;
     void moveItem(int fromRow, int toRow);
     void clear();
 
