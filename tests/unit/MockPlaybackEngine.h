@@ -191,6 +191,10 @@ public:
 
     void cancelPendingCaptures() override {}
 
+    // --- Performance Telemetry & Diagnostics ---
+    void setMockTelemetry(const PlaybackTelemetry& t) { m_telemetry = t; }
+    PlaybackTelemetry getTelemetry() const override { return m_telemetry; }
+
     const std::string& lastCapturedPath() const { return m_lastCapturedPath; }
     CaptureMode lastCaptureMode() const { return m_lastCaptureMode; }
 
@@ -226,6 +230,7 @@ private:
     double m_loopA = -1.0;
     double m_loopB = -1.0;
     bool m_loopActive = false;
+    PlaybackTelemetry m_telemetry;
 
     StateChangedCallback m_onStateChanged;
     TimeChangedCallback m_onTimeChanged;

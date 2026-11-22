@@ -25,18 +25,28 @@ This file maintains the immediate, ordered implementation tasks for active sessi
    - Enhanced `MpvPlaybackEngine.cpp` with context-aware termination evaluator handling `MPV_END_FILE_REASON_REDIRECT (5)`, exact error code mapping (`-10`, `-13`, `-14`, `-15`, `-16`, `-17`, `-18`), local vs network URI classification, and premature EOF detection (`(duration - time-pos) > 1.0s`).
    - Verified hardware decoder fallback cases: explicit software decode (`hwdec=no`), hardware init (`hwdec=auto`), unsupported backend (`hwdec=vaapi` on Windows falls back cleanly to software `hwdec-current == "no"`), unsupported profile takeover (HEVC on Haswell HD 4400 falls back cleanly to software), and corrupted bitstream handling.
    - Authored `CorruptedMediaTest` (`tests/unit/test_corrupted_media.cpp`) with 23 test functions; verified immediate recovery to playing valid media after every failure scenario.
-   - Verified all 20/20 CTest targets passing cleanly (100%).
+   - Verified all 20/20 CTest targets passing cleanly (100%). Commit `f0b8a7e`.
+
+3. [x] **Wave 9.3 — Long-Duration Playback, Empirical Performance Baselines & A/V Synchronization (Completed & Verified):**
+   - Implemented `struct PlaybackTelemetry` and `getTelemetry()` in `IPlaybackEngine`, `MpvPlaybackEngine`, and `MockPlaybackEngine`.
+   - Implemented CLI telemetry flags in `JonakiApplication` (`--telemetry-file`, `--telemetry-interval-ms`, `--exit-after`, `--loop`, `--hwdec`, `--start-muted`) with Win32 `GetProcessMemoryInfo` (Working Set & Commit) and `GetProcessTimes` (CPU percentage).
+   - Generated clean-room synthetic benchmark media assets in `tests/test_data/benchmarks/` via `tools/generate_benchmark_media.py`.
+   - Developed statistical engine `tools/benchmark_stats.py` implementing Tier 1 discrete trial statistics ($N=5$; Median, Min, Max, Range; $p_{95}/p_{99}$ omitted for small $N$), Tier 2 continuous distributions ($N \gg 1000$; Mean, StdDev, Median, $p_{95}$, $p_{99}$, Peak), warm-up masking (5s), transient suppression (3s after seek/loop), and linear regression slope ($d(\text{RAM})/dt$ in MB/hr).
+   - Created focused CTest target `TelemetryBenchmarkTest` (`tests/unit/test_telemetry_benchmark.cpp`, Target #21) passing 100% in 1.74s without inflating ordinary test runtimes.
+   - Executed benchmark harness `tools/run_performance_benchmark.py` on Machine A (Intel Core i5-4200U / HD 4400) measuring Idle, 1080p H.264 (hardware `d3d11va`), 1080p HEVC (software `no`), and 4K HEVC software stress test (`no`). Gated Machine B as "Not Tested — Pending qualifying machine". Generated `docs/benchmarks/benchmark_report_machine_a.md` and calibrated engineering acceptance targets.
+   - Authored decoupled soak test tool `tools/run_soak_test.py` with incremental logging, freeze detection, and graceful signal handling; verified via short test run.
+   - Verified full 21/21 CTest targets passing 100% in 119.57s.
 
 ---
 
 ### Immediate Next Wave:
-3. [ ] **Wave 9.3 — Long-Duration Playback, Empirical Performance Baselines & A/V Synchronization:**
-   - Establish baseline-driven performance methodology on reference hardware (Intel Core i5-4200U / Intel HD Graphics 4400).
-   - Author multi-tier benchmark harness (`tools/run_performance_benchmark.py`).
-   - Execute Tier 1 discrete run benchmarks ($N=5$ trials, reporting median, min, max, spread for process startup and playlist loading).
-   - Execute Tier 2 continuous time-series benchmarks ($N \gg 1000$ samples, reporting mean, stddev, p50, p95, p99, max for memory stability and A/V synchronization).
-   - Author decoupled soak test script (`tools/run_soak_test.py`) for multi-hour stability profiling.
-   - Implement A/V synchronization test fixture sampling `avsync`, `total-avsync-change`, `audio-pts`, and `time-pos` with warm-up and transient suppression windows.
+4. [ ] **Wave 9.4 — Linux Build Validation & Cross-Platform CI:**
+   - Level 1: Headless / stubbed Linux compilation test in Linux container environment.
+   - Validate conditional compilation guards (`#ifdef Q_OS_WIN`, `#ifdef Q_OS_LINUX`).
+   - Validate platform abstractions for windowing and audio/video output.
+   - Level 2: Full native desktop runtime validation (Wayland/X11, PipeWire/PulseAudio, VA-API/VDPAU) on physical or virtualized Linux installation.
+   - Document distro matrix: Ubuntu 24.04 LTS, Fedora 40/41, Arch Linux.
+   - Verify zero Windows-only header leaks into common codebase.
 
 ### Planning & Reconnaissance (Completed)
 1. [x] **M7 Independent Audit Correction & Defect Remediation:**

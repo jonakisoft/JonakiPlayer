@@ -113,6 +113,9 @@ public:
     bool captureFrameAsync(const std::string& outputPath, CaptureMode mode = CaptureMode::Subtitles, CaptureCallback callback = nullptr) override;
     void cancelPendingCaptures() override;
 
+    // --- Performance Telemetry & Diagnostics ---
+    PlaybackTelemetry getTelemetry() const override;
+
     // --- Callbacks ---
     void setOnStateChanged(StateChangedCallback cb) override { m_onStateChanged = std::move(cb); }
     void setOnTimeChanged(TimeChangedCallback cb) override { m_onTimeChanged = std::move(cb); }

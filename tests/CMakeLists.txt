@@ -532,6 +532,30 @@ endif()
 
 add_test(NAME CorruptedMediaTest COMMAND CorruptedMediaTest)
 
+# 21. Telemetry Benchmark & Empirical Statistics Unit Tests (Wave 9.3)
+add_executable(TelemetryBenchmarkTest
+    unit/test_telemetry_benchmark.cpp
+    ../src/playback/MpvPlaybackEngine.cpp
+    ../src/network/UrlValidator.cpp
+    ../src/core/Logger.cpp
+)
+
+target_link_libraries(TelemetryBenchmarkTest PRIVATE
+    Qt6::Core
+    Qt6::Test
+    Qt6::Network
+    ${MPV_LIBRARIES}
+)
+
+target_compile_definitions(TelemetryBenchmarkTest PRIVATE HAVE_MPV=1)
+
+if(WIN32)
+    target_compile_definitions(TelemetryBenchmarkTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(TelemetryBenchmarkTest PRIVATE dwmapi shell32 user32 opengl32 psapi)
+endif()
+
+add_test(NAME TelemetryBenchmarkTest COMMAND TelemetryBenchmarkTest)
+
 # Ensure all CTest targets run in headless offscreen mode and with ucrt64 bin first on Windows
 if(WIN32)
     set_tests_properties(
@@ -555,6 +579,7 @@ if(WIN32)
         SkinButtonTest
         TeardownLifecycleTest
         CorruptedMediaTest
+        TelemetryBenchmarkTest
         PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PATH=C:/msys64/ucrt64/bin;$ENV{PATH}"
     )
 else()
@@ -579,6 +604,7 @@ else()
         SkinButtonTest
         TeardownLifecycleTest
         CorruptedMediaTest
+        TelemetryBenchmarkTest
         PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
 endif()

@@ -53,6 +53,35 @@ enum class CaptureMode {
 };
 
 /**
+ * @brief Real-time runtime telemetry snapshot for performance benchmarking and A/V sync analysis.
+ */
+struct PlaybackTelemetry {
+    // A/V Sync (libmpv properties)
+    bool avsyncValid{false};
+    double avsync{0.0};                 // seconds (positive: audio leads video)
+    bool totalAvsyncChangeValid{false};
+    double totalAvsyncChange{0.0};      // cumulative A/V sync correction (seconds)
+    bool audioPtsValid{false};
+    double audioPts{0.0};               // presentation timestamp of audio (seconds)
+    bool timePosValid{false};
+    double timePos{0.0};                // presentation timestamp of video / playback position (seconds)
+    double duration{0.0};               // container duration (seconds)
+
+    // Frame Drops & Presentation Timing
+    int64_t decoderDropFrameCount{0};   // "drop-frame-count"
+    int64_t voDropFrameCount{0};        // "vo-drop-frame-count"
+    int64_t mistimedFrameCount{0};      // "mistimed-frame-count"
+    int64_t delayedFrameCount{0};       // "delayed-frame-count"
+
+    // Stream & Hardware Decoder State
+    std::string hwdecCurrent{"no"};     // "hwdec-current" ("no", "dxva2", etc.)
+    std::string videoCodec;             // "video-codec"
+    std::string audioCodec;             // "audio-codec"
+    double estimatedVfFps{0.0};         // "estimated-vf-fps"
+    double audioDelay{0.0};             // "audio-delay" (seconds)
+};
+
+/**
  * @brief Pure abstract playback engine interface.
  * 
  * This interface isolates all multimedia operations from specific engine
@@ -159,6 +188,9 @@ public:
     virtual bool captureFrame(const std::string& outputPath, CaptureMode mode = CaptureMode::Subtitles) = 0;
     virtual bool captureFrameAsync(const std::string& outputPath, CaptureMode mode = CaptureMode::Subtitles, CaptureCallback callback = nullptr) = 0;
     virtual void cancelPendingCaptures() = 0;
+
+    // --- Performance Telemetry & Diagnostics ---
+    virtual PlaybackTelemetry getTelemetry() const = 0;
 
     // --- Callbacks & Observers ---
     using StateChangedCallback = std::function<void(PlaybackState)>;

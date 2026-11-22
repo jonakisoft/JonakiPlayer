@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-19T10:35:00+06:00
+updated: 2026-11-22T09:40:00+06:00
 ---
 
 # Project State
@@ -8,43 +8,53 @@ updated: 2026-11-19T10:35:00+06:00
 
 **Milestone:** Milestone M9 — Stability, Performance & Hardening (ACTIVE)
 **Phase:** Phase 9 - Stability, Performance & Hardening
-**Wave:** Wave 9.2 — Malformed Media Resilience & Hardware Decoder Fallback (COMPLETED & VERIFIED)
-**Status:** wave-completed (Wave 9.2 completed and verified; 20/20 CTest targets passing 100%; ready for Wave 9.3 authorization)
+**Wave:** Wave 9.3 — Long-Duration Playback, Empirical Performance Baselines & A/V Synchronization (COMPLETED & VERIFIED)
+**Status:** wave-completed (Wave 9.3 completed and verified; 21/21 CTest targets passing 100%; empirical baselines and soak harness established; ready for Wave 9.4 authorization)
 **Plan:** Milestone M9 Implementation Plan (`docs/milestones/milestone-reports/milestone_M9_implementation_plan.md`)
 
 ## Last Action
 
-- Completed and empirically verified **Wave 9.2: Malformed Media Resilience & Hardware Decoder Fallback**:
-  1. **Clean-Room Synthetic Fuzzed Corpus (`tools/generate_fuzzed_media.py`):** Authored deterministic fuzzer generating:
-     - Zero-byte (`zero_byte.mp4`), one-byte (`one_byte.mp4`), and 1MB all-zeros (`all_zeros_1mb.mp4`) assets.
-     - Truncated MP4 containers (5%, 25%, 50%, 90%), truncated MKV (50%), and truncated AVI (50%).
-     - Damaged container headers: bit-flipped/scrambled `ftyp`, `moov`, `EBML` signature, and `RIFF`.
-     - Corrupted bitstreams: mid-stream NAL corruptions in H.264 and corrupted HEVC payloads.
-     - Unsupported codecs: video-only container with unknown FourCC (`XXXX`).
-     - Malformed subtitle files: corrupted UTF-8 sequences, truncated ASS style blocks, and inverted/negative timestamps.
-  2. **Context-Aware Error Classification & Playback Termination (`MpvPlaybackEngine.cpp`):**
-     - Extended `enum class PlaybackError` with `UnsupportedFormat`, `CorruptedMedia`, and `PrematureEof`.
-     - Implemented context-aware EOF evaluation: media with known duration terminating with > 1.0s remaining triggers `PlaybackError::PrematureEof`.
-     - Handled `MPV_END_FILE_REASON_REDIRECT (5)` safely without interrupting playback or corrupting state.
-     - Mapped `MPV_END_FILE_REASON_ERROR (4)` and exact negative libmpv constants (`-10`, `-13`, `-14`, `-15`, `-16`, `-17`, `-18`) combined with local/remote URI checks to accurately classify `FileNotFound`, `NetworkError`, `CorruptedMedia`, `UnsupportedFormat`, and `DecoderInitializationFailed`.
-     - Guaranteed clean transition to `PlaybackState::Stopped` with zero process crashes or hangs.
-  3. **Hardware Decoder Fallback & Property Introspection Verification:**
-     - Verified explicit software decoding (`hwdec=no` -> `hwdec-current == "no"`).
-     - Verified hardware initialization on supported codecs (`hwdec=auto` on H.264).
-     - Verified unavailable backend fallback (`hwdec=vaapi` on Windows falls back cleanly to software `hwdec-current == "no"`).
-     - Verified unsupported profile takeover (HEVC on Haswell HD 4400 falls back to software `hwdec-current == "no"` without claiming unsupported hardware acceleration).
-     - Verified corrupted bitstream error handling independent of decoder context failure.
-  4. **Comprehensive Test Suite (`tests/unit/test_corrupted_media.cpp`):**
-     - Authored 23 automated test cases covering all corrupted inputs, network fault injection (HTTP 404, HTTP 500, socket drops mid-chunk, invalid TLS), subtitle resilience, and hardware fallback.
-     - Implemented `verifyRecovery()` asserting immediate, flawless playback of valid media after every failure scenario.
-     - 23/23 tests passed 100%.
-  5. **Full Regression Verification:**
-     - Verified full CTest suite: all 20/20 targets passed 100% in 160.68 seconds.
+- Completed and empirically verified **Wave 9.3: Long-Duration Playback, Empirical Performance Baselines & A/V Synchronization**:
+  1. **Playback Engine Telemetry API (`IPlaybackEngine.h`, `MpvPlaybackEngine.cpp`):**
+     - Defined `struct PlaybackTelemetry` collecting `avsyncSec`, `totalAvsyncChangeSec`, `audioPtsSec`, `timePosSec`, `durationSec`, `dropFrameCount`, `voDropFrameCount`, `mistimedFrameCount`, `voDelayedFrameCount`, `hwdecCurrent`, `videoCodec`, `audioCodec`, `estimatedVfFps`, `audioDelaySec`, and validity booleans.
+     - Implemented `getTelemetry()` in `MpvPlaybackEngine` querying native mpv properties (`avsync`, `total-avsync-change`, `audio-pts`, `time-pos`, `duration`, `frame-drop-count`, `decoder-frame-drop-count`, `mistimed-frame-count`, `vo-delayed-frame-count`, `hwdec-current`, `video-codec`, `audio-codec`, `estimated-vf-fps`, `audio-delay`).
+     - Handled NaN and unavailable property codes cleanly without throwing or crashing.
+     - Implemented mock telemetry in `MockPlaybackEngine`.
+  2. **Application CLI Telemetry & Resource Sampling (`JonakiApplication.cpp`):**
+     - Implemented CLI flags: `--telemetry-file <path>`, `--telemetry-interval-ms <ms>`, `--exit-after <sec>`, `--loop`, `--hwdec <mode>`, `--start-muted`.
+     - Integrated Win32 `GetProcessMemoryInfo` for Working Set and Pagefile (Private Commit) tracking and `GetProcessTimes` for CPU percentage calculation.
+     - Added periodic sampling via `QTimer` with immediate CSV flush on each sample.
+  3. **Clean-Room Synthetic Benchmark Assets (`tools/generate_benchmark_media.py`):**
+     - Generated 1080p H.264 (AAC, sine wave), 1080p HEVC (AAC), 4K HEVC (AAC), audio-only MP3, and video-only H.264 in `tests/test_data/benchmarks/`.
+  4. **Multi-Tier Statistical Engine (`tools/benchmark_stats.py`):**
+     - Tier 1 discrete trial statistics ($N=5$): Median ($p_{50}$), Min, Max, Range. Strict protocol exclusion of $p_{95}/p_{99}$ on $N < 20$.
+     - Tier 2 continuous time-series statistics ($N \gg 1000$): Mean ($\mu$), StdDev ($\sigma$), Median ($p_{50}$), $p_{95}$, $p_{99}$, Peak (Max).
+     - Warm-up masking: first 5.0 seconds discarded.
+     - Transient suppression: samples within 3.0 seconds after seek/loop boundaries masked.
+     - Ordinary least-squares linear regression slope calculation for memory growth rate $d(\text{RAM})/dt$ in MB/hr.
+  5. **Automated Unit Test Target (`tests/unit/test_telemetry_benchmark.cpp`):**
+     - Registered `TelemetryBenchmarkTest` (#21 in CTest).
+     - Tests mock telemetry, single-stream telemetry, intentional audio delay offset, Tier 1 statistics math, Tier 2 statistics math, A/V sync transient masking, and linear regression slope.
+     - Verified 100% pass in 1.74 seconds (zero bloat to regular test budget).
+  6. **Empirical Performance Benchmarking on Machine A (`tools/run_performance_benchmark.py`):**
+     - Machine A Hardware: Intel Core i5-4200U (2C/4T Haswell), Intel HD Graphics 4400 (Driver 20.19.15.4531), 8 GB RAM, Windows 10 Pro.
+     - State 1 (Idle): Working Set = 67.57 MB, Commit = 70.30 MB, Slope = 0.000 MB/hr.
+     - State 2 (1080p H.264 `d3d11va` HW): Startup Latency = 1115.0 ms ($N=5$), CPU = 10.94% Mean / 32.95% $p_{95}$, Working Set = 273.78 MB, Commit = 266.23 MB, Slope = 0.000 MB/hr, A/V Sync = 0.03 ms $p_{95}$ / 0.02 ms Median, Frame Drops = 0.
+     - State 3a (1080p HEVC Software `no`): Startup Latency = 1190.0 ms ($N=5$), CPU = 40.36% Mean / 102.04% $p_{95}$, Working Set = 232.96 MB, Commit = 217.95 MB, Slope = 0.000 MB/hr, A/V Sync = 0.04 ms $p_{95}$ / 0.02 ms Median, Frame Drops = 0.
+     - State 3b (4K HEVC Software Stress Test `no`): CPU = 188.09% Mean / 288.15% $p_{95}$, Working Set = 538.79 MB, Commit = 526.72 MB, Slope = 0.002 MB/hr, Frame Drops = 0.
+     - Machine B (4K HEVC Hardware): Documented strictly as "Not Tested — Pending qualifying machine" (never marked as passed).
+     - Produced `docs/benchmarks/benchmark_report_machine_a.md` and `tests/test_data/benchmarks/benchmark_results_machine_a.json`.
+  7. **Continuous Playback Soak Harness (`tools/run_soak_test.py`):**
+     - Completely decoupled from CTest.
+     - Supports 2h standard / 12h extended continuous looped runs with 30s sampling, 5-minute warm-up masking, stall/freeze detection, linear memory slope, incremental CSV writing, and graceful SIGINT/Ctrl+C handling.
+     - Validated short test run with exit code 0 and generated summary JSON and markdown report.
+  8. **Full Regression Verification:**
+     - 21/21 CTest targets passed 100% in 119.57 seconds.
 
 ## Next Steps
 
-1. Present Wave 9.2 completion and empirical verification report to the user.
-2. Await authorization before proceeding to **Wave 9.3: Long-Duration Playback, Empirical Performance Baselines & A/V Synchronization**.
+1. Present Wave 9.3 completion and empirical verification report to the user.
+2. Await authorization before proceeding to **Wave 9.4: Linux Build Validation & Cross-Platform CI**.
 
 ## Active Decisions
 

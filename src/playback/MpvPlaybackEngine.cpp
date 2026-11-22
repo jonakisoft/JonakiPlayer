@@ -5,6 +5,7 @@
 #include <cstring>
 #include <algorithm>
 #include <filesystem>
+#include <cmath>
 
 namespace Jonaki {
 
@@ -827,7 +828,7 @@ void MpvPlaybackEngine::setAudioDelay(double seconds) {
     double clamped = std::clamp(seconds, -10.0, 10.0);
 #if defined(HAVE_MPV)
     if (m_mpv) {
-        mpv_set_property_async(m_mpv, 0, "audio-delay", MPV_FORMAT_DOUBLE, &clamped);
+        mpv_set_property(m_mpv, "audio-delay", MPV_FORMAT_DOUBLE, &clamped);
     }
 #endif
     std::lock_guard<std::mutex> lock(m_stateMutex);
@@ -1317,6 +1318,114 @@ void MpvPlaybackEngine::cancelPendingCaptures() {
             cap.callback(false, "Capture cancelled");
         }
     }
+}
+
+PlaybackTelemetry MpvPlaybackEngine::getTelemetry() const {
+    PlaybackTelemetry t;
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        t.timePos = m_currentTime;
+        t.duration = m_duration;
+        t.audioDelay = m_audioDelay;
+        t.videoCodec = m_videoCodec;
+        t.hwdecCurrent = m_hwdecActive.empty() ? "no" : m_hwdecActive;
+    }
+
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        // 1. avsync
+        double avsyncVal = 0.0;
+        int err = mpv_get_property(m_mpv, "avsync", MPV_FORMAT_DOUBLE, &avsyncVal);
+        if (err >= 0 && !std::isnan(avsyncVal)) {
+            t.avsync = avsyncVal;
+            t.avsyncValid = true;
+        }
+
+        // 2. total-avsync-change
+        double totalChange = 0.0;
+        err = mpv_get_property(m_mpv, "total-avsync-change", MPV_FORMAT_DOUBLE, &totalChange);
+        if (err >= 0 && !std::isnan(totalChange)) {
+            t.totalAvsyncChange = totalChange;
+            t.totalAvsyncChangeValid = true;
+        }
+
+        // 3. audio-pts
+        double ptsVal = 0.0;
+        err = mpv_get_property(m_mpv, "audio-pts", MPV_FORMAT_DOUBLE, &ptsVal);
+        if (err >= 0 && !std::isnan(ptsVal)) {
+            t.audioPts = ptsVal;
+            t.audioPtsValid = true;
+        }
+
+        // 4. time-pos
+        double tpVal = 0.0;
+        err = mpv_get_property(m_mpv, "time-pos", MPV_FORMAT_DOUBLE, &tpVal);
+        if (err >= 0 && !std::isnan(tpVal)) {
+            t.timePos = tpVal;
+            t.timePosValid = true;
+        }
+
+        // 5. duration
+        double durVal = 0.0;
+        err = mpv_get_property(m_mpv, "duration", MPV_FORMAT_DOUBLE, &durVal);
+        if (err >= 0 && !std::isnan(durVal) && durVal > 0.0) {
+            t.duration = durVal;
+        }
+
+        // 6. Frame drop metrics
+        int64_t dropCount = 0;
+        if (mpv_get_property(m_mpv, "drop-frame-count", MPV_FORMAT_INT64, &dropCount) >= 0) {
+            t.decoderDropFrameCount = dropCount;
+        }
+        int64_t voDropCount = 0;
+        if (mpv_get_property(m_mpv, "vo-drop-frame-count", MPV_FORMAT_INT64, &voDropCount) >= 0) {
+            t.voDropFrameCount = voDropCount;
+        }
+        int64_t mistimedCount = 0;
+        if (mpv_get_property(m_mpv, "mistimed-frame-count", MPV_FORMAT_INT64, &mistimedCount) >= 0) {
+            t.mistimedFrameCount = mistimedCount;
+        }
+        int64_t delayedCount = 0;
+        if (mpv_get_property(m_mpv, "delayed-frame-count", MPV_FORMAT_INT64, &delayedCount) >= 0) {
+            t.delayedFrameCount = delayedCount;
+        }
+
+        // 7. hwdec-current
+        char* hw = mpv_get_property_string(m_mpv, "hwdec-current");
+        if (hw) {
+            t.hwdecCurrent = hw;
+            mpv_free(hw);
+        }
+
+        // 8. video-codec
+        char* vc = mpv_get_property_string(m_mpv, "video-codec");
+        if (vc) {
+            t.videoCodec = vc;
+            mpv_free(vc);
+        }
+
+        // 9. audio-codec
+        char* ac = mpv_get_property_string(m_mpv, "audio-codec");
+        if (ac) {
+            t.audioCodec = ac;
+            mpv_free(ac);
+        }
+
+        // 10. estimated-vf-fps
+        double fps = 0.0;
+        if (mpv_get_property(m_mpv, "estimated-vf-fps", MPV_FORMAT_DOUBLE, &fps) >= 0 && !std::isnan(fps)) {
+            t.estimatedVfFps = fps;
+        }
+
+        // 11. audio-delay
+        double delay = 0.0;
+        if (mpv_get_property(m_mpv, "audio-delay", MPV_FORMAT_DOUBLE, &delay) >= 0 && !std::isnan(delay)) {
+            t.audioDelay = delay;
+        }
+    }
+#endif
+
+    return t;
 }
 
 } // namespace Jonaki

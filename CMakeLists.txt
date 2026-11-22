@@ -269,7 +269,7 @@ target_compile_definitions(JonakiPlayer PRIVATE HAVE_MPV=1)
 # Platform specific configurations
 if(WIN32)
     target_compile_definitions(JonakiPlayer PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
-    target_link_libraries(JonakiPlayer PRIVATE dwmapi shell32 user32 opengl32)
+    target_link_libraries(JonakiPlayer PRIVATE dwmapi shell32 user32 opengl32 psapi)
 elseif(UNIX AND NOT APPLE)
     target_link_libraries(JonakiPlayer PRIVATE pthread GL)
 endif()

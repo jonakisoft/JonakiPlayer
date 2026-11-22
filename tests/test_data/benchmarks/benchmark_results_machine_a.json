@@ -1,0 +1,342 @@
+{
+  "benchmark_suite": "M9 Wave 9.3 Empirical Performance Baselines",
+  "timestamp_iso": "2026-11-22T03:24:30Z",
+  "machine_a_specs": {
+    "machine_id": "Machine A (Primary Reference)",
+    "cpu": "Intel(R) Core(TM) i5-4200U CPU @ 1.60GHz (2 Cores, 4 Threads, Haswell)",
+    "gpu": "Intel(R) HD Graphics 4400 (PCI\\VEN_8086&DEV_0A16, Driver 20.19.15.4531)",
+    "ram": "8.00 GB DDR3 (7.93 GB visible / usable)",
+    "os": "Microsoft Windows 10 Pro (64-bit)",
+    "capabilities": {
+      "h264_1080p_hwdec": "Supported (Direct3D 11 / DXVA2)",
+      "hevc_1080p_hwdec": "Unsupported on Haswell silicon (Executed strictly as Software Decoding)",
+      "hevc_4k_hwdec": "Unsupported on Haswell silicon (Executed strictly as Software Stress Test)"
+    }
+  },
+  "machine_b_specs": {
+    "machine_id": "Machine B (Secondary Reference - 4K HEVC Hardware Acceleration)",
+    "status": "Not Tested \u2014 Pending qualifying machine (requires Intel 6th Gen+ Core Skylake/KabyLake or discrete GPU exposing HEVC Main/Main10 hardware decoding silicon)",
+    "capabilities": {
+      "hevc_4k_hwdec": "Gated by hardware capability (Not Tested - Never marked as passed)"
+    }
+  },
+  "states": {
+    "idle": {
+      "description": "Application visible, idle event loop, no media loaded",
+      "sample_count": 119,
+      "tier2_distributions": {
+        "cpu": {
+          "label": "CPU Utilization (%)",
+          "count": 119,
+          "mean": 10.18218487394958,
+          "stddev": 61.17096953482051,
+          "median": 0.0,
+          "p95": 32.19999999999997,
+          "p99": 99.44959999999998,
+          "peak": 646.36,
+          "min": 0.0
+        },
+        "working_set_mb": {
+          "label": "Working Set (MB)",
+          "count": 119,
+          "mean": 67.1772255777311,
+          "stddev": 1.8327668586103325,
+          "median": 67.57421875,
+          "p95": 67.57421875,
+          "p99": 67.57421875,
+          "peak": 67.57421875,
+          "min": 56.8671875
+        },
+        "commit_mb": {
+          "label": "Private Commit Charge (MB)",
+          "count": 119,
+          "mean": 70.1648174894958,
+          "stddev": 0.5433509234214157,
+          "median": 70.296875,
+          "p95": 70.296875,
+          "p99": 70.296875,
+          "peak": 70.296875,
+          "min": 66.796875
+        },
+        "memory_slope": {
+          "slope_bytes_per_sec": 0.0004922667636212371,
+          "slope_mb_per_hour": 1.6900638094296012e-06,
+          "intercept": 67.56307710428567,
+          "r_squared": 0.48341256152771644
+        },
+        "avsync_ms": {
+          "status": "N/A - Single Stream",
+          "count": 0,
+          "mean": null,
+          "median": null,
+          "p95": null,
+          "p99": null,
+          "peak": null
+        },
+        "avsync_meta": {
+          "total_records": 119,
+          "valid_sync_samples": 0,
+          "single_stream_or_nan_count": 119,
+          "masked_warmup_count": 0,
+          "masked_transient_count": 0,
+          "status": "N/A - Single Stream"
+        },
+        "frame_drops": {
+          "decoder_drop_frames": 0,
+          "vo_drop_frames": 0,
+          "mistimed_frames": 0,
+          "delayed_frames": 0
+        },
+        "decoder": {
+          "hwdec_current": "no",
+          "video_codec": "",
+          "audio_codec": ""
+        }
+      }
+    },
+    "1080p_h264_hardware": {
+      "description": "1080p H.264 hardware decoding (dxva2 / d3d11va)",
+      "tier1_startup_ms": {
+        "label": "1080p H.264 Startup Time (ms)",
+        "count": 5,
+        "median": 1115.0,
+        "min": 1055.0,
+        "max": 1307.0,
+        "range": 252.0,
+        "p95": null,
+        "p99": null,
+        "note": "Tier 1 discrete trial (N < 20; p95/p99 omitted by protocol)"
+      },
+      "tier2_distributions": {
+        "cpu": {
+          "label": "CPU Utilization (%)",
+          "count": 235,
+          "mean": 10.939787234042553,
+          "stddev": 23.473785987501376,
+          "median": 6.18,
+          "p95": 32.94599999999989,
+          "p99": 100.84679999999997,
+          "peak": 230.6,
+          "min": 0.0
+        },
+        "working_set_mb": {
+          "label": "Working Set (MB)",
+          "count": 235,
+          "mean": 273.5089261968085,
+          "stddev": 1.4875310397523902,
+          "median": 273.77734375,
+          "p95": 273.8046875,
+          "p99": 273.8046875,
+          "peak": 273.8046875,
+          "min": 258.76953125
+        },
+        "commit_mb": {
+          "label": "Private Commit Charge (MB)",
+          "count": 235,
+          "mean": 266.07652925531914,
+          "stddev": 0.8360847157095543,
+          "median": 266.2265625,
+          "p95": 266.23046875,
+          "p99": 266.23046875,
+          "peak": 266.23046875,
+          "min": 255.9453125
+        },
+        "memory_slope": {
+          "slope_bytes_per_sec": 0.001927204695116375,
+          "slope_mb_per_hour": 6.616532232684088e-06,
+          "intercept": 273.70078415739937,
+          "r_squared": 0.1216548456252552
+        },
+        "avsync_ms": {
+          "label": "A/V Sync Offset (ms)",
+          "count": 214,
+          "mean": 0.029901869158878505,
+          "stddev": 0.15547701759805105,
+          "median": 0.015000000000000001,
+          "p95": 0.033,
+          "p99": 0.2448400000000006,
+          "peak": 2.262,
+          "min": 0.008
+        },
+        "avsync_meta": {
+          "total_records": 235,
+          "valid_sync_samples": 214,
+          "single_stream_or_nan_count": 0,
+          "masked_warmup_count": 21,
+          "masked_transient_count": 0,
+          "status": "VALID"
+        },
+        "frame_drops": {
+          "decoder_drop_frames": 0,
+          "vo_drop_frames": 0,
+          "mistimed_frames": 0,
+          "delayed_frames": 0
+        },
+        "decoder": {
+          "hwdec_current": "d3d11va",
+          "video_codec": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+          "audio_codec": "AAC (Advanced Audio Coding)"
+        }
+      }
+    },
+    "1080p_hevc_software": {
+      "description": "1080p HEVC Software Decoding (Explicit Software Test on Haswell HD 4400)",
+      "tier1_startup_ms": {
+        "label": "1080p HEVC Software Startup Time (ms)",
+        "count": 5,
+        "median": 1190.0,
+        "min": 1187.0,
+        "max": 1368.0,
+        "range": 181.0,
+        "p95": null,
+        "p99": null,
+        "note": "Tier 1 discrete trial (N < 20; p95/p99 omitted by protocol)"
+      },
+      "tier2_distributions": {
+        "cpu": {
+          "label": "CPU Utilization (%)",
+          "count": 150,
+          "mean": 40.35686666666666,
+          "stddev": 26.42132891547954,
+          "median": 36.035,
+          "p95": 102.04,
+          "p99": 125.79309999999995,
+          "peak": 222.18,
+          "min": 6.04
+        },
+        "working_set_mb": {
+          "label": "Working Set (MB)",
+          "count": 150,
+          "mean": 232.28161458333332,
+          "stddev": 3.28948160468399,
+          "median": 232.96484375,
+          "p95": 232.99609375,
+          "p99": 232.99609375,
+          "peak": 232.99609375,
+          "min": 199.4765625
+        },
+        "commit_mb": {
+          "label": "Private Commit Charge (MB)",
+          "count": 150,
+          "mean": 217.56294270833334,
+          "stddev": 2.421958195043288,
+          "median": 217.9453125,
+          "p95": 217.9453125,
+          "p99": 217.9453125,
+          "peak": 217.9453125,
+          "min": 189.91796875
+        },
+        "memory_slope": {
+          "slope_bytes_per_sec": 0.0018266824121604011,
+          "slope_mb_per_hour": 6.271416362550205e-06,
+          "intercept": 232.89327301532938,
+          "r_squared": 0.1468076483295673
+        },
+        "avsync_ms": {
+          "label": "A/V Sync Offset (ms)",
+          "count": 79,
+          "mean": 0.023607594936708862,
+          "stddev": 0.039142546109526194,
+          "median": 0.017,
+          "p95": 0.04159999999999996,
+          "p99": 0.12789999999999968,
+          "peak": 0.358,
+          "min": 0.01
+        },
+        "avsync_meta": {
+          "total_records": 150,
+          "valid_sync_samples": 79,
+          "single_stream_or_nan_count": 0,
+          "masked_warmup_count": 20,
+          "masked_transient_count": 51,
+          "status": "VALID"
+        },
+        "frame_drops": {
+          "decoder_drop_frames": 0,
+          "vo_drop_frames": 0,
+          "mistimed_frames": 0,
+          "delayed_frames": 0
+        },
+        "decoder": {
+          "hwdec_current": "no",
+          "video_codec": "H.265 / HEVC (High Efficiency Video Coding)",
+          "audio_codec": "AAC (Advanced Audio Coding)"
+        }
+      }
+    },
+    "4k_hevc_software_stress": {
+      "description": "4K HEVC Software Decoding (Software Stress Test on Haswell HD 4400)",
+      "tier2_distributions": {
+        "cpu": {
+          "label": "CPU Utilization (%)",
+          "count": 113,
+          "mean": 188.08805309734515,
+          "stddev": 65.721208604692,
+          "median": 186.19,
+          "p95": 288.152,
+          "p99": 370.51079999999973,
+          "peak": 454.79,
+          "min": 34.94
+        },
+        "working_set_mb": {
+          "label": "Working Set (MB)",
+          "count": 113,
+          "mean": 518.0678926991151,
+          "stddev": 80.31595214806737,
+          "median": 538.79296875,
+          "p95": 540.5234375,
+          "p99": 540.53078125,
+          "peak": 540.53125,
+          "min": 55.19921875
+        },
+        "commit_mb": {
+          "label": "Private Commit Charge (MB)",
+          "count": 113,
+          "mean": 506.8378042035398,
+          "stddev": 76.80163702635224,
+          "median": 526.71875,
+          "p95": 526.80078125,
+          "p99": 526.80078125,
+          "peak": 526.80078125,
+          "min": 67.0625
+        },
+        "memory_slope": {
+          "slope_bytes_per_sec": 0.4491200479581273,
+          "slope_mb_per_hour": 0.0015419313169949135,
+          "intercept": 530.0881113957397,
+          "r_squared": 0.4244355355219364
+        },
+        "avsync_ms": {
+          "label": "A/V Sync Offset (ms)",
+          "count": 87,
+          "mean": 51.66034482758621,
+          "stddev": 76.38206238984532,
+          "median": 17.535,
+          "p95": 194.8068,
+          "p99": 313.86996000000005,
+          "peak": 381.564,
+          "min": 0.006
+        },
+        "avsync_meta": {
+          "total_records": 113,
+          "valid_sync_samples": 87,
+          "single_stream_or_nan_count": 1,
+          "masked_warmup_count": 25,
+          "masked_transient_count": 0,
+          "status": "VALID"
+        },
+        "frame_drops": {
+          "decoder_drop_frames": 0,
+          "vo_drop_frames": 0,
+          "mistimed_frames": 0,
+          "delayed_frames": 0
+        },
+        "decoder": {
+          "hwdec_current": "no",
+          "video_codec": "H.265 / HEVC (High Efficiency Video Coding)",
+          "audio_codec": "AAC (Advanced Audio Coding)"
+        }
+      }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 #include "JonakiApplication.h"
 #include "../ui/MainWindow.h"
 #include "../playback/IPlaybackEngine.h"
+#include "../playback/MpvPlaybackEngine.h"
 #include "../core/Logger.h"
 #include "../settings/SettingsManager.h"
 #include <QStandardPaths>
@@ -8,14 +9,165 @@
 #include <QTimer>
 #include <QFileInfo>
 #include <QPixmap>
+#include <QDateTime>
+#include <QFile>
+#include <QTextStream>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <psapi.h>
+#elif defined(Q_OS_LINUX)
+#include <unistd.h>
+#include <sys/resource.h>
+#include <fstream>
+#endif
 
 namespace Jonaki {
+
+static void getProcessMemory(qint64& workingSetBytes, qint64& pagefileBytes) {
+    workingSetBytes = 0;
+    pagefileBytes = 0;
+#ifdef Q_OS_WIN
+    PROCESS_MEMORY_COUNTERS_EX pmc;
+    if (GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&pmc, sizeof(pmc))) {
+        workingSetBytes = static_cast<qint64>(pmc.WorkingSetSize);
+        pagefileBytes = static_cast<qint64>(pmc.PagefileUsage);
+    }
+#elif defined(Q_OS_LINUX)
+    std::ifstream status("/proc/self/status");
+    std::string line;
+    while (std::getline(status, line)) {
+        if (line.rfind("VmRSS:", 0) == 0) {
+            long kb = 0;
+            if (sscanf(line.c_str(), "VmRSS: %ld kB", &kb) == 1) {
+                workingSetBytes = kb * 1024;
+            }
+        } else if (line.rfind("VmSize:", 0) == 0) {
+            long kb = 0;
+            if (sscanf(line.c_str(), "VmSize: %ld kB", &kb) == 1) {
+                pagefileBytes = kb * 1024;
+            }
+        }
+    }
+#endif
+}
+
+static double getProcessCpuPercent(qint64& lastCpuTimeMs, qint64& lastWallTimeMs) {
+    qint64 nowWall = QDateTime::currentMSecsSinceEpoch();
+    qint64 currentCpuMs = 0;
+#ifdef Q_OS_WIN
+    FILETIME createTime, exitTime, kernelTime, userTime;
+    if (GetProcessTimes(GetCurrentProcess(), &createTime, &exitTime, &kernelTime, &userTime)) {
+        ULARGE_INTEGER k, u;
+        k.LowPart = kernelTime.dwLowDateTime;
+        k.HighPart = kernelTime.dwHighDateTime;
+        u.LowPart = userTime.dwLowDateTime;
+        u.HighPart = userTime.dwHighDateTime;
+        currentCpuMs = static_cast<qint64>((k.QuadPart + u.QuadPart) / 10000ULL);
+    }
+#elif defined(Q_OS_LINUX)
+    struct rusage usage;
+    if (getrusage(RUSAGE_SELF, &usage) == 0) {
+        currentCpuMs = (usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) * 1000 +
+                       (usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1000;
+    }
+#endif
+    double cpuPercent = 0.0;
+    if (lastWallTimeMs > 0 && nowWall > lastWallTimeMs) {
+        qint64 wallDelta = nowWall - lastWallTimeMs;
+        qint64 cpuDelta = currentCpuMs - lastCpuTimeMs;
+        if (wallDelta > 0 && cpuDelta >= 0) {
+            cpuPercent = (static_cast<double>(cpuDelta) / static_cast<double>(wallDelta)) * 100.0;
+        }
+    }
+    lastCpuTimeMs = currentCpuMs;
+    lastWallTimeMs = nowWall;
+    return cpuPercent;
+}
 
 JonakiApplication::JonakiApplication(int& argc, char** argv)
     : QApplication(argc, argv) {
 }
 
 JonakiApplication::~JonakiApplication() = default;
+
+void JonakiApplication::initTelemetryLogging() {
+    if (m_telemetryFilePath.isEmpty()) return;
+
+    QFileInfo fi(m_telemetryFilePath);
+    QDir().mkpath(fi.absolutePath());
+
+    // Write CSV header if file does not exist or is empty
+    bool needHeader = !fi.exists() || fi.size() == 0;
+    if (needHeader) {
+        QFile file(m_telemetryFilePath);
+        if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            QTextStream out(&file);
+            out << "timestamp_ms,wall_time_iso,time_pos,duration,avsync_valid,avsync,"
+                << "total_avsync_change_valid,total_avsync_change,audio_pts_valid,audio_pts,"
+                << "decoder_drop_frames,vo_drop_frames,mistimed_frames,delayed_frames,"
+                << "hwdec_current,video_codec,audio_codec,estimated_vf_fps,audio_delay,"
+                << "cpu_percent,rss_bytes,working_set_bytes,pagefile_bytes\n";
+            file.flush();
+        }
+    }
+
+    m_benchmarkStartTimeMs = QDateTime::currentMSecsSinceEpoch();
+    m_lastWallTimeMs = m_benchmarkStartTimeMs;
+    m_lastCpuTimeMs = 0;
+
+    m_telemetryTimer = std::make_unique<QTimer>(this);
+    connect(m_telemetryTimer.get(), &QTimer::timeout, this, &JonakiApplication::recordTelemetrySample);
+    m_telemetryTimer->start(m_telemetryIntervalMs);
+    Logger::info("Started performance telemetry logging to: " + m_telemetryFilePath.toStdString() +
+                 " (interval: " + std::to_string(m_telemetryIntervalMs) + " ms)");
+}
+
+void JonakiApplication::recordTelemetrySample() {
+    if (m_telemetryFilePath.isEmpty() || !m_mainWindow || !m_mainWindow->engine()) {
+        return;
+    }
+
+    PlaybackTelemetry t = m_mainWindow->engine()->getTelemetry();
+
+    qint64 nowWall = QDateTime::currentMSecsSinceEpoch();
+    qint64 elapsedMs = nowWall - m_benchmarkStartTimeMs;
+    QString isoTime = QDateTime::fromMSecsSinceEpoch(nowWall).toUTC().toString(Qt::ISODateWithMs);
+
+    qint64 workingSet = 0;
+    qint64 pagefile = 0;
+    getProcessMemory(workingSet, pagefile);
+    double cpu = getProcessCpuPercent(m_lastCpuTimeMs, m_lastWallTimeMs);
+
+    QFile file(m_telemetryFilePath);
+    if (file.open(QIODevice::Append | QIODevice::Text)) {
+        QTextStream out(&file);
+        out << elapsedMs << ","
+            << isoTime << ","
+            << QString::number(t.timePos, 'f', 4) << ","
+            << QString::number(t.duration, 'f', 4) << ","
+            << (t.avsyncValid ? "1" : "0") << ","
+            << (t.avsyncValid ? QString::number(t.avsync, 'f', 6) : "NaN") << ","
+            << (t.totalAvsyncChangeValid ? "1" : "0") << ","
+            << (t.totalAvsyncChangeValid ? QString::number(t.totalAvsyncChange, 'f', 6) : "NaN") << ","
+            << (t.audioPtsValid ? "1" : "0") << ","
+            << (t.audioPtsValid ? QString::number(t.audioPts, 'f', 4) : "NaN") << ","
+            << t.decoderDropFrameCount << ","
+            << t.voDropFrameCount << ","
+            << t.mistimedFrameCount << ","
+            << t.delayedFrameCount << ","
+            << QString::fromStdString(t.hwdecCurrent) << ","
+            << QString::fromStdString(t.videoCodec) << ","
+            << QString::fromStdString(t.audioCodec) << ","
+            << QString::number(t.estimatedVfFps, 'f', 2) << ","
+            << QString::number(t.audioDelay, 'f', 4) << ","
+            << QString::number(cpu, 'f', 2) << ","
+            << workingSet << ","
+            << workingSet << ","
+            << pagefile << "\n";
+        file.flush();
+    }
+}
 
 bool JonakiApplication::init() {
     // Configure paths
@@ -34,13 +186,30 @@ bool JonakiApplication::init() {
     m_mainWindow = std::make_unique<MainWindow>();
     m_mainWindow->show();
 
-    // Check command line arguments for media file and screenshot capture
+    // Check command line arguments
     QString mediaToOpen;
     QString captureFile;
+    int exitAfterSeconds = -1;
+    QString hwdecProfile;
+    bool startMuted = false;
+
     const QStringList args = arguments();
     for (int i = 1; i < args.size(); ++i) {
         if (args[i] == "--capture" && i + 1 < args.size()) {
             captureFile = args[++i];
+        } else if (args[i] == "--telemetry-file" && i + 1 < args.size()) {
+            m_telemetryFilePath = args[++i];
+        } else if (args[i] == "--telemetry-interval-ms" && i + 1 < args.size()) {
+            m_telemetryIntervalMs = args[++i].toInt();
+            if (m_telemetryIntervalMs <= 0) m_telemetryIntervalMs = 250;
+        } else if (args[i] == "--exit-after" && i + 1 < args.size()) {
+            exitAfterSeconds = args[++i].toInt();
+        } else if (args[i] == "--loop") {
+            m_loopMedia = true;
+        } else if (args[i] == "--hwdec" && i + 1 < args.size()) {
+            hwdecProfile = args[++i];
+        } else if (args[i] == "--start-muted") {
+            startMuted = true;
         } else if (args[i] == "-platform" && i + 1 < args.size()) {
             ++i;
         } else if (!args[i].startsWith("-") && mediaToOpen.isEmpty()) {
@@ -48,8 +217,57 @@ bool JonakiApplication::init() {
         }
     }
 
-    if (!mediaToOpen.isEmpty() && m_mainWindow && m_mainWindow->engine()) {
-        m_mainWindow->engine()->loadMedia(mediaToOpen.toStdString());
+    if (m_mainWindow && m_mainWindow->engine()) {
+        if (!hwdecProfile.isEmpty()) {
+            m_mainWindow->engine()->setHwdecProfile(hwdecProfile.toStdString());
+        }
+        if (startMuted) {
+            m_mainWindow->engine()->setMute(true);
+        }
+
+        if (m_loopMedia) {
+            if (auto* mpvEngine = dynamic_cast<MpvPlaybackEngine*>(m_mainWindow->engine())) {
+#if defined(HAVE_MPV)
+                if (mpvEngine->rawHandle()) {
+                    mpv_set_property_string(mpvEngine->rawHandle(), "loop-file", "inf");
+                }
+#endif
+            }
+            // Also install a fallback loop observer
+            QString loopTarget = mediaToOpen;
+            m_mainWindow->engine()->setOnStateChanged([this, loopTarget](PlaybackState st) {
+                if (st == PlaybackState::Stopped && m_loopMedia && !loopTarget.isEmpty()) {
+                    QTimer::singleShot(50, [this, loopTarget]() {
+                        if (m_mainWindow && m_mainWindow->engine()) {
+                            m_mainWindow->engine()->loadMedia(loopTarget.toStdString());
+                        }
+                    });
+                }
+            });
+        }
+
+        if (!mediaToOpen.isEmpty()) {
+            m_mainWindow->engine()->loadMedia(mediaToOpen.toStdString());
+        }
+    }
+
+    // Start telemetry if requested
+    if (!m_telemetryFilePath.isEmpty()) {
+        initTelemetryLogging();
+    }
+
+    // Automated exit timer if specified
+    if (exitAfterSeconds > 0) {
+        QTimer::singleShot(exitAfterSeconds * 1000, [this]() {
+            Logger::info("Exiting JonakiPlayer due to --exit-after timeout");
+            if (m_telemetryTimer) {
+                m_telemetryTimer->stop();
+            }
+            if (m_mainWindow) {
+                m_mainWindow->close();
+            }
+            quit();
+        });
     }
 
     if (!captureFile.isEmpty()) {

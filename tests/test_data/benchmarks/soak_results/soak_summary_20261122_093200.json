@@ -1,0 +1,73 @@
+{
+  "suite": "M9 Wave 9.3 Long-Duration Playback Soak Test",
+  "timestamp_iso": "2026-11-22T03:32:16Z",
+  "target_duration_sec": 15,
+  "actual_duration_sec": 16.134872199967504,
+  "sample_interval_sec": 2,
+  "sample_count": 7,
+  "warmup_masked_sec": 5.0,
+  "exit_code": 0,
+  "interrupted": false,
+  "stalls_detected": false,
+  "memory_leak_free": true,
+  "memory_growth_slope_mb_per_hr": 0.00018012980063559773,
+  "r_squared": 0.7642125591161073,
+  "working_set_mb": {
+    "label": "Working Set (MB)",
+    "count": 7,
+    "mean": 272.63895089285717,
+    "stddev": 2.4753513661085944,
+    "median": 273.46484375,
+    "p95": 273.807421875,
+    "p99": 273.80835937499995,
+    "peak": 273.80859375,
+    "min": 267.05859375
+  },
+  "commit_mb": {
+    "label": "Private Commit (MB)",
+    "count": 7,
+    "mean": 265.64341517857144,
+    "stddev": 0.7229156146533274,
+    "median": 266.13671875,
+    "p95": 266.13671875,
+    "p99": 266.13671875,
+    "peak": 266.13671875,
+    "min": 264.2265625
+  },
+  "cpu": {
+    "label": "CPU Utilization (%)",
+    "count": 7,
+    "mean": 42.94714285714286,
+    "stddev": 62.526973036785144,
+    "median": 16.4,
+    "p95": 142.71699999999993,
+    "p99": 171.90339999999992,
+    "peak": 179.2,
+    "min": 7.0
+  },
+  "avsync_ms": {
+    "label": "A/V Sync Offset (ms)",
+    "count": 2,
+    "mean": 0.014,
+    "stddev": 0.007071067811865474,
+    "median": 0.014,
+    "p95": 0.0185,
+    "p99": 0.0189,
+    "peak": 0.019,
+    "min": 0.009000000000000001
+  },
+  "avsync_meta": {
+    "total_records": 7,
+    "valid_sync_samples": 2,
+    "single_stream_or_nan_count": 0,
+    "masked_warmup_count": 3,
+    "masked_transient_count": 2,
+    "status": "VALID"
+  },
+  "frame_drops": {
+    "decoder_drop_frames": 0,
+    "vo_drop_frames": 0,
+    "mistimed_frames": 0,
+    "delayed_frames": 0
+  }
+}
