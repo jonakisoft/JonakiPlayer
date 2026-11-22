@@ -12,6 +12,7 @@
 #include <QSplitter>
 #include <QFileDialog>
 #include <QMessageBox>
+#include <QIcon>
 #include <QHeaderView>
 
 namespace Jonaki {
@@ -35,6 +36,7 @@ PreferencesDialog::PreferencesDialog(QWidget* parent)
 
 void PreferencesDialog::setupUi() {
     setWindowTitle("Preferences");
+    setWindowIcon(QIcon(":/icons/app_icon.png"));
     setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
     // Set 751x564 baseline geometry at standard 96 DPI

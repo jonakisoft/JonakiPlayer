@@ -244,6 +244,14 @@ set(APP_SOURCES
     src/application/JonakiApplication.h
 )
 
+set(RESOURCE_SOURCES
+    resources/resources.qrc
+)
+
+if(WIN32)
+    list(APPEND RESOURCE_SOURCES resources/icons/jonaki.rc)
+endif()
+
 # Main Executable
 add_executable(JonakiPlayer
     ${APP_SOURCES}
@@ -257,6 +265,7 @@ add_executable(JonakiPlayer
     ${VIDEO_SOURCES}
     ${UI_SOURCES}
     ${THEME_SOURCES}
+    ${RESOURCE_SOURCES}
 )
 
 target_link_libraries(JonakiPlayer PRIVATE
@@ -295,3 +304,5 @@ install(DIRECTORY resources/skins/ DESTINATION share/jonaki/skins
         PATTERN "*.bmp" EXCLUDE
 )
 install(DIRECTORY resources/themes/ DESTINATION share/jonaki/themes)
+install(FILES resources/icons/icon.png DESTINATION share/icons/hicolor/scalable/apps RENAME jonaki.png)
+install(FILES resources/icons/icon.png DESTINATION share/pixmaps RENAME jonaki.png)

@@ -11,6 +11,7 @@
 #include <QLineEdit>
 #include <QCheckBox>
 #include <QPushButton>
+#include <QIcon>
 #include <QGuiApplication>
 #include <QClipboard>
 #include <QFont>
@@ -31,6 +32,7 @@ OpenUrlDialog::OpenUrlDialog(QWidget* parent)
 
 void OpenUrlDialog::setupUi() {
     setWindowTitle("Open URL");
+    setWindowIcon(QIcon(":/icons/app_icon.png"));
     setObjectName("OpenUrlDialog");
     setModal(true);
     resize(480, 220);

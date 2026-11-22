@@ -2,6 +2,7 @@
 #include <QPainter>
 #include <QMouseEvent>
 #include <QWindow>
+#include <QIcon>
 
 namespace Jonaki {
 
@@ -14,10 +15,12 @@ TitleBarWidget::TitleBarWidget(QWidget* parent)
     layout->setContentsMargins(5, 0, 8, 0);
     layout->setSpacing(4);
 
-    // Main Menu Button (89x30)
+    // Main Menu Button (94x28) with Application Icon
     m_btnMainMenu = new SkinButton("Jonaki ▼", this);
     m_btnMainMenu->setCommandMapping("CMD_MAIN_MENU");
-    m_btnMainMenu->setFixedSize(89, 28);
+    m_btnMainMenu->setIcon(QIcon(":/icons/app_icon.png"));
+    m_btnMainMenu->setIconSize(QSize(16, 16));
+    m_btnMainMenu->setFixedSize(94, 28);
     m_btnMainMenu->setStyleSheet(
         "QPushButton { background: #26262a; color: #d0d0d0; border: 1px solid #3c3c40; font-family: Tahoma; font-size: 11px; font-weight: bold; border-radius: 2px; } "
         "QPushButton:hover { background: #323236; color: #ffffff; } "

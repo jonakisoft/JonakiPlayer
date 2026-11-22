@@ -9,6 +9,7 @@
 #include <QTimer>
 #include <QFileInfo>
 #include <QPixmap>
+#include <QIcon>
 #include <QDateTime>
 #include <QFile>
 #include <QTextStream>
@@ -87,6 +88,9 @@ static double getProcessCpuPercent(qint64& lastCpuTimeMs, qint64& lastWallTimeMs
 
 JonakiApplication::JonakiApplication(int& argc, char** argv)
     : QApplication(argc, argv) {
+    setApplicationName("JonakiPlayer");
+    setApplicationDisplayName("JonakiPlayer");
+    setWindowIcon(QIcon(":/icons/app_icon.png"));
 }
 
 JonakiApplication::~JonakiApplication() = default;

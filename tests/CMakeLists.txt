@@ -166,6 +166,7 @@ add_executable(PreferencesDialogTest
     ../src/ui/PaletteSampler.cpp
     ../src/ui/DsfArchiveExtractor.cpp
     ../src/core/Logger.cpp
+    ../resources/resources.qrc
 )
 
 target_link_libraries(PreferencesDialogTest PRIVATE
@@ -224,6 +225,7 @@ add_executable(OpenUrlDialogTest
     ../src/ui/PaletteSampler.cpp
     ../src/ui/DsfArchiveExtractor.cpp
     ../src/core/Logger.cpp
+    ../resources/resources.qrc
 )
 
 target_link_libraries(OpenUrlDialogTest PRIVATE
@@ -302,6 +304,7 @@ add_executable(ABRepeatTest
     ../src/ui/PaletteSampler.cpp
     ../src/ui/DsfArchiveExtractor.cpp
     ../src/core/Logger.cpp
+    ../resources/resources.qrc
 )
 
 target_link_libraries(ABRepeatTest PRIVATE
@@ -354,6 +357,7 @@ add_executable(SkinRenderingTest
     ../src/ui/PaletteSampler.cpp
     ../src/ui/DsfArchiveExtractor.cpp
     ../src/core/Logger.cpp
+    ../resources/resources.qrc
 )
 
 target_link_libraries(SkinRenderingTest PRIVATE
@@ -381,6 +385,7 @@ add_executable(ThemeManagerTest
     ../src/ui/PaletteSampler.cpp
     ../src/ui/DsfArchiveExtractor.cpp
     ../src/core/Logger.cpp
+    ../resources/resources.qrc
 )
 
 target_link_libraries(ThemeManagerTest PRIVATE
@@ -434,6 +439,7 @@ add_executable(AppVisualRegressionTest
     ../src/settings/SettingsManager.cpp
     ../src/settings/SettingsTransaction.cpp
     ../src/core/Logger.cpp
+    ../resources/resources.qrc
 )
 
 target_link_libraries(AppVisualRegressionTest PRIVATE
@@ -477,6 +483,7 @@ add_executable(SkinButtonTest
     ../src/theme/ThemeManager.cpp
     ../src/settings/SettingsManager.cpp
     ../src/core/Logger.cpp
+    ../resources/resources.qrc
 )
 
 target_link_libraries(SkinButtonTest PRIVATE

@@ -27,6 +27,7 @@
 #include <QStandardPaths>
 #include <QDir>
 #include <QFileDialog>
+#include <QIcon>
 #include <QInputDialog>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -94,6 +95,7 @@ void MainWindow::setupEngine() {
 
 void MainWindow::setupUi() {
     setWindowTitle(QString::fromUtf8(APP_NAME.data()) + " v" + QString::fromUtf8(APP_VERSION.data()));
+    setWindowIcon(QIcon(":/icons/app_icon.png"));
 
     // Exactly match measured PotPlayer default dimensions: 723 x 399 px
     resize(723, 399);
