@@ -1,6 +1,7 @@
 # Tests CMakeLists.txt
 
 find_package(Qt6 REQUIRED COMPONENTS Test Core)
+find_package(Threads REQUIRED)
 
 # 1. Settings Unit Tests
 add_executable(SettingsTest
@@ -48,6 +49,8 @@ target_compile_definitions(MpvPlaybackIntegrationTest PRIVATE HAVE_MPV=1)
 if(WIN32)
     target_compile_definitions(MpvPlaybackIntegrationTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(MpvPlaybackIntegrationTest PRIVATE dwmapi shell32 user32)
+elseif(UNIX AND NOT APPLE)
+    target_link_libraries(MpvPlaybackIntegrationTest PRIVATE Threads::Threads GL)
 endif()
 
 add_test(NAME MpvPlaybackIntegrationTest COMMAND MpvPlaybackIntegrationTest)
@@ -82,7 +85,7 @@ add_executable(PlaylistTest
 target_link_libraries(PlaylistTest PRIVATE
     Qt6::Core
     Qt6::Test
-    sqlite3
+    ${SQLITE3_LIBRARIES}
 )
 
 add_test(NAME PlaylistTest COMMAND PlaylistTest)
@@ -107,6 +110,8 @@ target_compile_definitions(SubtitleTest PRIVATE HAVE_MPV=1)
 if(WIN32)
     target_compile_definitions(SubtitleTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(SubtitleTest PRIVATE dwmapi shell32 user32)
+elseif(UNIX AND NOT APPLE)
+    target_link_libraries(SubtitleTest PRIVATE Threads::Threads GL)
 endif()
 
 add_test(NAME SubtitleTest COMMAND SubtitleTest)
@@ -131,6 +136,8 @@ target_compile_definitions(AudioVideoFilterTest PRIVATE HAVE_MPV=1)
 if(WIN32)
     target_compile_definitions(AudioVideoFilterTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(AudioVideoFilterTest PRIVATE dwmapi shell32 user32)
+elseif(UNIX AND NOT APPLE)
+    target_link_libraries(AudioVideoFilterTest PRIVATE Threads::Threads GL)
 endif()
 
 add_test(NAME AudioVideoFilterTest COMMAND AudioVideoFilterTest)
@@ -194,6 +201,8 @@ target_compile_definitions(FrameCaptureTest PRIVATE HAVE_MPV=1)
 if(WIN32)
     target_compile_definitions(FrameCaptureTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(FrameCaptureTest PRIVATE dwmapi shell32 user32)
+elseif(UNIX AND NOT APPLE)
+    target_link_libraries(FrameCaptureTest PRIVATE Threads::Threads GL)
 endif()
 
 add_test(NAME FrameCaptureTest COMMAND FrameCaptureTest)
@@ -247,6 +256,8 @@ target_compile_definitions(NetworkStreamingTest PRIVATE HAVE_MPV=1)
 if(WIN32)
     target_compile_definitions(NetworkStreamingTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(NetworkStreamingTest PRIVATE dwmapi shell32 user32)
+elseif(UNIX AND NOT APPLE)
+    target_link_libraries(NetworkStreamingTest PRIVATE Threads::Threads GL)
 endif()
 
 add_test(NAME NetworkStreamingTest COMMAND NetworkStreamingTest)
@@ -271,6 +282,8 @@ target_compile_definitions(HwdecProfileTest PRIVATE HAVE_MPV=1)
 if(WIN32)
     target_compile_definitions(HwdecProfileTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(HwdecProfileTest PRIVATE dwmapi shell32 user32)
+elseif(UNIX AND NOT APPLE)
+    target_link_libraries(HwdecProfileTest PRIVATE Threads::Threads GL)
 endif()
 
 add_test(NAME HwdecProfileTest COMMAND HwdecProfileTest)
@@ -305,6 +318,8 @@ target_compile_definitions(ABRepeatTest PRIVATE HAVE_MPV=1)
 if(WIN32)
     target_compile_definitions(ABRepeatTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(ABRepeatTest PRIVATE dwmapi shell32 user32)
+elseif(UNIX AND NOT APPLE)
+    target_link_libraries(ABRepeatTest PRIVATE Threads::Threads GL)
 endif()
 
 add_test(NAME ABRepeatTest COMMAND ABRepeatTest)
@@ -430,7 +445,7 @@ target_link_libraries(AppVisualRegressionTest PRIVATE
     Qt6::OpenGLWidgets
     Qt6::Test
     ZLIB::ZLIB
-    sqlite3
+    ${SQLITE3_LIBRARIES}
     ${MPV_LIBRARIES}
 )
 
@@ -439,6 +454,8 @@ target_compile_definitions(AppVisualRegressionTest PRIVATE HAVE_MPV=1)
 if(WIN32)
     target_compile_definitions(AppVisualRegressionTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(AppVisualRegressionTest PRIVATE dwmapi shell32 user32)
+elseif(UNIX AND NOT APPLE)
+    target_link_libraries(AppVisualRegressionTest PRIVATE Threads::Threads GL)
 endif()
 
 add_test(NAME AppVisualRegressionTest COMMAND AppVisualRegressionTest)
@@ -473,6 +490,8 @@ target_link_libraries(SkinButtonTest PRIVATE
 if(WIN32)
     target_compile_definitions(SkinButtonTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(SkinButtonTest PRIVATE dwmapi shell32 user32)
+elseif(UNIX AND NOT APPLE)
+    target_link_libraries(SkinButtonTest PRIVATE Threads::Threads)
 endif()
 
 add_test(NAME SkinButtonTest COMMAND SkinButtonTest)
@@ -503,6 +522,8 @@ target_compile_definitions(TeardownLifecycleTest PRIVATE HAVE_MPV=1)
 if(WIN32)
     target_compile_definitions(TeardownLifecycleTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(TeardownLifecycleTest PRIVATE dwmapi shell32 user32 opengl32)
+elseif(UNIX AND NOT APPLE)
+    target_link_libraries(TeardownLifecycleTest PRIVATE Threads::Threads GL)
 endif()
 
 add_test(NAME TeardownLifecycleTest COMMAND TeardownLifecycleTest)
@@ -528,6 +549,8 @@ target_compile_definitions(CorruptedMediaTest PRIVATE HAVE_MPV=1)
 if(WIN32)
     target_compile_definitions(CorruptedMediaTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(CorruptedMediaTest PRIVATE dwmapi shell32 user32 opengl32)
+elseif(UNIX AND NOT APPLE)
+    target_link_libraries(CorruptedMediaTest PRIVATE Threads::Threads GL)
 endif()
 
 add_test(NAME CorruptedMediaTest COMMAND CorruptedMediaTest)
@@ -552,6 +575,8 @@ target_compile_definitions(TelemetryBenchmarkTest PRIVATE HAVE_MPV=1)
 if(WIN32)
     target_compile_definitions(TelemetryBenchmarkTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(TelemetryBenchmarkTest PRIVATE dwmapi shell32 user32 opengl32 psapi)
+elseif(UNIX AND NOT APPLE)
+    target_link_libraries(TelemetryBenchmarkTest PRIVATE Threads::Threads GL)
 endif()
 
 add_test(NAME TelemetryBenchmarkTest COMMAND TelemetryBenchmarkTest)

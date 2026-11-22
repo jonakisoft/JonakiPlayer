@@ -1,0 +1,15 @@
+# ThreadSanitizer (TSan) Suppression File for JonakiPlayer
+# STRICT POLICY: Never suppress application code (Jonaki::* or src/*).
+# Only suppress known third-party library thread internals.
+# Note: TSan evaluates data races along executed code paths; it does not prove deadlock freedom.
+
+# Qt 6 event dispatcher and thread pool internals
+race:^QEventDispatcherUNIX::
+race:^QThread::
+race:^QThreadPoolPrivate::
+
+# Mesa / Driver worker threads
+race:libGLX
+race:libEGL
+race:iris_dri
+race:radeonsi_dri

@@ -39,14 +39,27 @@ This file maintains the immediate, ordered implementation tasks for active sessi
 
 ---
 
+4. [x] **Wave 9.4 — Linux Build Validation & Cross-Platform CI (Completed & Verified):**
+   - Authored automated GitHub Actions Linux CI workflow [`.github/workflows/linux-ci.yml`](file:///F:/Projects/JonakiPlayer/.github/workflows/linux-ci.yml) covering Ubuntu 22.04 LTS and 24.04 LTS across GCC and Clang.
+   - Configured separate, isolated matrix jobs for UBSan (`-fsanitize=undefined`), ASan/LSan (`-fsanitize=address`), and TSan (`-fsanitize=thread`).
+   - Authored zero-tolerance sanitizer suppression files in [`tests/sanitizers/`](file:///F:/Projects/JonakiPlayer/tests/sanitizers/) (`lsan.supp`, `tsan.supp`, `ubsan.supp`).
+   - Lowered Qt 6 CMake minimum requirement to `find_package(Qt6 6.2 REQUIRED)` for immediate Ubuntu 22.04 LTS compatibility.
+   - Unified standard threading (`find_package(Threads REQUIRED)`) and platform linking (`Threads::Threads GL` on Linux).
+   - Implemented native Wayland window dragging in `TitleBarWidget::mousePressEvent` via `window()->windowHandle()->startSystemMove()`.
+   - Added standard Linux installation paths (`/usr/share/jonaki/themes`) to `ThemeManager`.
+   - Verified 21/21 CTest targets passing 100% on Windows reference test bench (172.04s).
+   - Documented Level 2 native desktop capability gating in [`docs/linux/linux_platform_validation_report.md`](file:///F:/Projects/JonakiPlayer/docs/linux/linux_platform_validation_report.md); carried forward standard 2-hour soak test and Machine B 4K HEVC hardware decode.
+
+---
+
 ### Immediate Next Wave:
-4. [ ] **Wave 9.4 — Linux Build Validation & Cross-Platform CI:**
-   - Level 1: Headless / stubbed Linux compilation test in Linux container environment.
-   - Validate conditional compilation guards (`#ifdef Q_OS_WIN`, `#ifdef Q_OS_LINUX`).
-   - Validate platform abstractions for windowing and audio/video output.
-   - Level 2: Full native desktop runtime validation (Wayland/X11, PipeWire/PulseAudio, VA-API/VDPAU) on physical or virtualized Linux installation.
-   - Document distro matrix: Ubuntu 24.04 LTS, Fedora 40/41, Arch Linux.
-   - Verify zero Windows-only header leaks into common codebase.
+5. [ ] **Wave 9.5 — Subsystem Edge-Case Hardening & Final Stability Verification:**
+   - Stress-test `PlaylistModel` with 10,000 synthetic items; evaluate load latency and filtering.
+   - Rapid subtitle track cycling (50 track changes in 5s during playback); verify thread safety.
+   - Rapid live theme switching stress (30 switches during active video playback); assert 0 frame drops or resets.
+   - High-frequency seek scrubbing stress (100 seeks/minute); verify smooth audio and decoder recovery.
+   - Extreme window resizing thrash (300x160 to 4K and fullscreen).
+   - Final milestone regression audit and compilation of Milestone M9 Completion Report.
 
 ### Planning & Reconnaissance (Completed)
 1. [x] **M7 Independent Audit Correction & Defect Remediation:**

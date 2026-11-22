@@ -1,6 +1,7 @@
 #include "TitleBarWidget.h"
 #include <QPainter>
 #include <QMouseEvent>
+#include <QWindow>
 
 namespace Jonaki {
 
@@ -171,6 +172,17 @@ void TitleBarWidget::paintEvent(QPaintEvent* event) {
     p.drawLine(0, 0, width(), 0);
     p.setPen(borderCol.darker(110));
     p.drawLine(0, height() - 1, width(), height() - 1);
+}
+
+void TitleBarWidget::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton) {
+#if !defined(Q_OS_WIN)
+        if (window() && window()->windowHandle()) {
+            window()->windowHandle()->startSystemMove();
+        }
+#endif
+    }
+    QWidget::mousePressEvent(event);
 }
 
 void TitleBarWidget::mouseDoubleClickEvent(QMouseEvent* event) {

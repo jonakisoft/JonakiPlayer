@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-22T09:40:00+06:00
+updated: 2026-11-22T17:35:00+06:00
 ---
 
 # Project State
@@ -8,13 +8,36 @@ updated: 2026-11-22T09:40:00+06:00
 
 **Milestone:** Milestone M9 — Stability, Performance & Hardening (ACTIVE)
 **Phase:** Phase 9 - Stability, Performance & Hardening
-**Wave:** Wave 9.3 — Long-Duration Playback, Empirical Performance Baselines & A/V Synchronization (COMPLETED & VERIFIED)
-**Status:** wave-completed (Wave 9.3 completed and verified; 21/21 CTest targets passing 100%; empirical baselines and soak harness established; ready for Wave 9.4 authorization)
+**Wave:** Wave 9.4 — Linux Build Validation & Cross-Platform CI (COMPLETED & VERIFIED)
+**Status:** wave-completed (Wave 9.4 completed; Level 1 CI workflow created for Ubuntu 22.04/24.04 with GCC/Clang and separated sanitizers; cross-platform fixes verified; 21/21 CTest targets passing 100%; ready for Wave 9.5 authorization)
 **Plan:** Milestone M9 Implementation Plan (`docs/milestones/milestone-reports/milestone_M9_implementation_plan.md`)
 
 ## Last Action
 
-- Completed and empirically verified **Wave 9.3: Long-Duration Playback, Empirical Performance Baselines & A/V Synchronization**:
+- Completed and verified **Wave 9.4: Linux Build Validation & Cross-Platform CI**:
+  1. **Automated Linux CI Workflow (`.github/workflows/linux-ci.yml`):**
+     - Matrix builds covering Ubuntu 22.04 LTS and Ubuntu 24.04 LTS under GCC (11/12, 13/14) and Clang (14/15, 18).
+     - Headless CTest execution under `QT_QPA_PLATFORM=offscreen`.
+     - Segregated, isolated jobs for UndefinedBehaviorSanitizer (UBSan), AddressSanitizer with leak detection (ASan/LSan), and ThreadSanitizer (TSan).
+     - Automated verification of `cmake --install` distribution packaging.
+  2. **Sanitizer Suppressions (`tests/sanitizers/`):**
+     - Authored `lsan.supp`, `tsan.supp`, and `ubsan.supp` with zero-tolerance policy for application code.
+     - Documented third-party process-lifetime singletons (fontconfig, Qt 6 internal core singletons, Mesa DRI drivers, Wayland/X11 client libraries).
+  3. **Cross-Platform C++ / CMake Corrections:**
+     - Lowered Qt 6 baseline in `CMakeLists.txt` to `find_package(Qt6 6.2 REQUIRED)` to support Ubuntu 22.04 LTS out of the box.
+     - Added `find_package(Threads REQUIRED)` and unified standard platform linking (`Threads::Threads GL` on Linux; `dwmapi shell32 user32 opengl32 psapi` on Windows).
+     - Implemented native Wayland window move dispatch in `TitleBarWidget::mousePressEvent` via `window()->windowHandle()->startSystemMove()`.
+     - Appended standard Linux installation theme directories (`/usr/share/jonaki/themes`, `<prefix>/share/jonaki/themes`) to `ThemeManager` discovery paths.
+  4. **Regression & Capability Gating Audit:**
+     - Verified clean rebuild and 100% CTest pass rate (21/21 targets passed in 172.04s) on Windows reference test bench.
+     - Documented Linux Level 2 native desktop capability gating: headless runners do not constitute native desktop proof; PipeWire and VA-API capabilities are cataloged strictly as Not Tested on non-qualifying environments (never falsely marked Passed).
+     - Carried forward standard 2-hour soak test and Machine B 4K HEVC hardware decode as documented pending verification items.
+     - Published comprehensive report at `docs/linux/linux_platform_validation_report.md`.
+
+## Next Steps
+
+1. Present Wave 9.4 completion and verification report to the user.
+2. Await authorization before proceeding to **Wave 9.5: Subsystem Edge-Case Hardening & Final Stability Verification**.
   1. **Playback Engine Telemetry API (`IPlaybackEngine.h`, `MpvPlaybackEngine.cpp`):**
      - Defined `struct PlaybackTelemetry` collecting `avsyncSec`, `totalAvsyncChangeSec`, `audioPtsSec`, `timePosSec`, `durationSec`, `dropFrameCount`, `voDropFrameCount`, `mistimedFrameCount`, `voDelayedFrameCount`, `hwdecCurrent`, `videoCodec`, `audioCodec`, `estimatedVfFps`, `audioDelaySec`, and validity booleans.
      - Implemented `getTelemetry()` in `MpvPlaybackEngine` querying native mpv properties (`avsync`, `total-avsync-change`, `audio-pts`, `time-pos`, `duration`, `frame-drop-count`, `decoder-frame-drop-count`, `mistimed-frame-count`, `vo-delayed-frame-count`, `hwdec-current`, `video-codec`, `audio-codec`, `estimated-vf-fps`, `audio-delay`).

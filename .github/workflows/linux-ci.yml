@@ -1,0 +1,305 @@
+name: Linux CI & Sanitizers (Wave 9.4)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ============================================================================
+  # 1. Linux Matrix Release Builds (Ubuntu 22.04 & 24.04, GCC & Clang)
+  # ============================================================================
+  build-test-release:
+    name: "Release (${{ matrix.os }}, ${{ matrix.compiler }})"
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+        compiler: [gcc, clang]
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            cmake \
+            ninja-build \
+            pkg-config \
+            qt6-base-dev \
+            qt6-base-dev-tools \
+            libgl1-mesa-dev \
+            libglx-dev \
+            libegl1-mesa-dev \
+            libmpv-dev \
+            mpv \
+            ffmpeg \
+            libavformat-dev \
+            libavcodec-dev \
+            libavutil-dev \
+            libswscale-dev \
+            libsqlite3-dev \
+            zlib1g-dev \
+            libxkbcommon-dev \
+            libasound2-dev \
+            libpulse-dev \
+            libva-dev
+
+      - name: Setup Compiler Environment
+        run: |
+          if [ "${{ matrix.compiler }}" = "gcc" ]; then
+            echo "CC=gcc" >> $GITHUB_ENV
+            echo "CXX=g++" >> $GITHUB_ENV
+          else
+            sudo apt-get install -y clang llvm
+            echo "CC=clang" >> $GITHUB_ENV
+            echo "CXX=clang++" >> $GITHUB_ENV
+          fi
+
+      - name: Verify Toolchain & Environment
+        run: |
+          echo "=== Operating System ==="
+          lsb_release -a
+          uname -a
+          echo "=== Compilers ==="
+          $CC --version
+          $CXX --version
+          cmake --version
+          ninja --version
+          echo "=== Libraries ==="
+          pkg-config --modversion mpv || true
+          pkg-config --modversion Qt6Core || true
+          pkg-config --modversion sqlite3 || true
+          pkg-config --modversion zlib || true
+
+      - name: Configure CMake (Release)
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_STANDARD=20 \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: Build All Targets
+        run: |
+          cmake --build build -j $(nproc)
+
+      - name: Generate Synthetic Test Fixtures
+        run: |
+          python3 tools/generate_fuzzed_media.py
+          python3 tools/generate_benchmark_media.py
+
+      - name: Run Headless CTest Suite
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          ctest --test-dir build --output-on-failure --timeout 180
+
+      - name: Test Installation Packaging
+        run: |
+          cmake --install build --prefix dist/test-install
+          test -f dist/test-install/bin/JonakiPlayer
+          test -d dist/test-install/share/jonaki/themes
+          echo "Installation packaging verified successfully."
+
+  # ============================================================================
+  # 2. UndefinedBehaviorSanitizer (UBSan) Job
+  # ============================================================================
+  sanitizer-ubsan:
+    name: "Sanitizer: UBSan (Ubuntu 24.04, GCC)"
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            cmake \
+            ninja-build \
+            pkg-config \
+            qt6-base-dev \
+            qt6-base-dev-tools \
+            libgl1-mesa-dev \
+            libglx-dev \
+            libegl1-mesa-dev \
+            libmpv-dev \
+            mpv \
+            ffmpeg \
+            libsqlite3-dev \
+            zlib1g-dev \
+            libxkbcommon-dev \
+            libasound2-dev
+
+      - name: Configure CMake (UBSan)
+        run: |
+          cmake -B build-ubsan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_STANDARD=20 \
+            -DENABLE_UBSAN=ON
+
+      - name: Build UBSan Targets
+        run: |
+          cmake --build build-ubsan -j $(nproc)
+
+      - name: Generate Synthetic Test Fixtures
+        run: |
+          python3 tools/generate_fuzzed_media.py
+          python3 tools/generate_benchmark_media.py
+
+      - name: Run CTest under UBSan
+        env:
+          QT_QPA_PLATFORM: offscreen
+          UBSAN_OPTIONS: "suppressions=${{ github.workspace }}/tests/sanitizers/ubsan.supp:print_stacktrace=1:halt_on_error=1"
+        run: |
+          ctest --test-dir build-ubsan --output-on-failure --timeout 180
+
+  # ============================================================================
+  # 3. AddressSanitizer & LeakSanitizer (ASan / LSan) Job
+  # ============================================================================
+  sanitizer-asan:
+    name: "Sanitizer: ASan + LSan (Ubuntu 24.04, Clang)"
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            clang \
+            llvm \
+            cmake \
+            ninja-build \
+            pkg-config \
+            qt6-base-dev \
+            qt6-base-dev-tools \
+            libgl1-mesa-dev \
+            libglx-dev \
+            libegl1-mesa-dev \
+            libmpv-dev \
+            mpv \
+            ffmpeg \
+            libsqlite3-dev \
+            zlib1g-dev \
+            libxkbcommon-dev \
+            libasound2-dev
+
+      - name: Configure CMake (ASan)
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          cmake -B build-asan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_STANDARD=20 \
+            -DENABLE_ASAN=ON
+
+      - name: Build ASan Targets
+        run: |
+          cmake --build build-asan -j $(nproc)
+
+      - name: Generate Synthetic Test Fixtures
+        run: |
+          python3 tools/generate_fuzzed_media.py
+          python3 tools/generate_benchmark_media.py
+
+      - name: Run CTest under ASan & LSan
+        env:
+          QT_QPA_PLATFORM: offscreen
+          ASAN_OPTIONS: "detect_leaks=1:abort_on_error=1:detect_stack_use_after_return=1"
+          LSAN_OPTIONS: "suppressions=${{ github.workspace }}/tests/sanitizers/lsan.supp"
+        run: |
+          ctest --test-dir build-asan --output-on-failure --timeout 180
+
+  # ============================================================================
+  # 4. ThreadSanitizer (TSan) Job
+  # ============================================================================
+  sanitizer-tsan:
+    name: "Sanitizer: TSan (Ubuntu 24.04, Clang)"
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            clang \
+            llvm \
+            cmake \
+            ninja-build \
+            pkg-config \
+            qt6-base-dev \
+            qt6-base-dev-tools \
+            libgl1-mesa-dev \
+            libglx-dev \
+            libegl1-mesa-dev \
+            libmpv-dev \
+            mpv \
+            ffmpeg \
+            libsqlite3-dev \
+            zlib1g-dev \
+            libxkbcommon-dev \
+            libasound2-dev
+
+      - name: Configure CMake (TSan)
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          cmake -B build-tsan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_STANDARD=20 \
+            -DENABLE_TSAN=ON
+
+      - name: Build TSan Targets
+        run: |
+          cmake --build build-tsan -j $(nproc)
+
+      - name: Generate Synthetic Test Fixtures
+        run: |
+          python3 tools/generate_fuzzed_media.py
+          python3 tools/generate_benchmark_media.py
+
+      - name: Run CTest under TSan
+        env:
+          QT_QPA_PLATFORM: offscreen
+          TSAN_OPTIONS: "suppressions=${{ github.workspace }}/tests/sanitizers/tsan.supp:halt_on_error=1:second_deadlock_stack=1"
+        run: |
+          ctest --test-dir build-tsan --output-on-failure --timeout 180

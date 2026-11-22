@@ -1,0 +1,27 @@
+# LeakSanitizer (LSan) Suppression File for JonakiPlayer
+# STRICT POLICY: Never suppress application code (Jonaki::* or src/*).
+# Only suppress known one-time process-lifetime singletons from Qt 6, Mesa DRI, and fontconfig.
+
+# Qt 6 internal core singletons
+leak:libfontconfig
+leak:QFontEngine
+leak:QCoreApplicationPrivate
+leak:QGuiApplicationPrivate
+leak:QPlatformIntegrationFactory
+leak:qInitResource
+
+# Mesa / OpenGL / DRI driver singletons
+leak:libGLX
+leak:libEGL
+leak:libLLVM
+leak:i965_dri
+leak:iris_dri
+leak:swrast_dri
+leak:radeonsi_dri
+leak:driconf
+leak:dri2_create_screen
+
+# X11 / Wayland client libraries
+leak:libX11
+leak:libwayland-client
+leak:libxkbcommon

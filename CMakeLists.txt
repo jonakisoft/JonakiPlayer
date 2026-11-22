@@ -18,7 +18,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS
+find_package(Qt6 6.2 REQUIRED COMPONENTS
     Core
     Gui
     Widgets
@@ -26,6 +26,9 @@ find_package(Qt6 6.4 REQUIRED COMPONENTS
     OpenGL
     OpenGLWidgets
 )
+
+# Multi-threading library
+find_package(Threads REQUIRED)
 
 # PkgConfig & libmpv
 find_package(PkgConfig QUIET)
@@ -37,6 +40,10 @@ endif()
 if(NOT SQLITE3_FOUND)
     find_path(SQLITE3_INCLUDE_DIRS NAMES sqlite3.h)
     find_library(SQLITE3_LIBRARIES NAMES sqlite3)
+endif()
+
+if(NOT SQLITE3_LIBRARIES)
+    set(SQLITE3_LIBRARIES sqlite3)
 endif()
 
 if(NOT MPV_FOUND)
@@ -260,7 +267,7 @@ target_link_libraries(JonakiPlayer PRIVATE
     Qt6::OpenGL
     Qt6::OpenGLWidgets
     ${MPV_LIBRARIES}
-    sqlite3
+    ${SQLITE3_LIBRARIES}
     ZLIB::ZLIB
 )
 
@@ -271,7 +278,7 @@ if(WIN32)
     target_compile_definitions(JonakiPlayer PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(JonakiPlayer PRIVATE dwmapi shell32 user32 opengl32 psapi)
 elseif(UNIX AND NOT APPLE)
-    target_link_libraries(JonakiPlayer PRIVATE pthread GL)
+    target_link_libraries(JonakiPlayer PRIVATE Threads::Threads GL)
 endif()
 
 # Enable Testing

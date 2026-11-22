@@ -1,0 +1,6 @@
+# UndefinedBehaviorSanitizer (UBSan) Suppression File for JonakiPlayer
+# STRICT POLICY: Never suppress application code (Jonaki::* or src/*).
+
+# System library alignment quirks on specific architectures
+alignment:libfontconfig
+alignment:libfreetype

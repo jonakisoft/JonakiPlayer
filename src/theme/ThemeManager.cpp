@@ -26,6 +26,9 @@ ThemeManager::ThemeManager() {
     m_searchPaths.append("resources/themes");
     m_searchPaths.append("F:/Projects/JonakiPlayer/resources/themes");
     m_searchPaths.append(QCoreApplication::applicationDirPath() + "/themes");
+    m_searchPaths.append(QCoreApplication::applicationDirPath() + "/../share/jonaki/themes");
+    m_searchPaths.append("/usr/share/jonaki/themes");
+    m_searchPaths.append("/usr/local/share/jonaki/themes");
     m_searchPaths.append(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/themes");
 }
 
