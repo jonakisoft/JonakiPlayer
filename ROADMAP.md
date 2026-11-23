@@ -175,11 +175,13 @@ flowchart TD
 - **Objective:** Build and package production releases for Windows and Linux with automated release pipelines.
 - **Tasks:**
   - [x] Single-source versioning (`0.1.0`), embedded manifest (`PerMonitorV2`), cross-platform single-instance IPC, `AppPaths` 3-tier routing (`portable.flag`), and `ReleaseReadinessTest` (Wave 10.1).
-  - [x] Windows standalone portable ZIP distribution with `portable.flag`, root `LICENSE` (GPL-3.0), and `THIRD_PARTY_NOTICES.txt` (Wave 10.2).
+  - [x] Windows standalone portable ZIP distribution with `portable.flag`, Deflate compression, root `LICENSE` (GPL-3.0), and `THIRD_PARTY_NOTICES.txt` (Wave 10.2 / 10.2b).
   - [x] Inno Setup 6 installer (`JonakiPlayer-0.1.0-windows-x64-setup.exe`) with per-user default, opt-in file associations, desktop icon, and data-preserving uninstaller (Wave 10.2).
-  - [x] Automated isolated-PATH verification suite (`tools/verify_standalone_package.py`) with zero host toolchain leakage and complete lifecycle validation (Wave 10.2).
-  - [ ] Linux desktop integration (`.desktop`, AppStream metadata, standard icon themes).
-  - [ ] Linux CPack distribution packages (`.deb`, `.rpm`, `.tar.gz`) and CI packaging workflows.
-  - [ ] User guide and release notes publication.
-- **Status:** **In Progress 🟡 (Wave 10.1 & Wave 10.2 Completed & Verified)**
+  - [x] Automated isolated-PATH verification suite (`tools/verify_standalone_package.py`) with zero host toolchain leakage and native PowerShell `Expand-Archive` validation (Wave 10.2 / 10.2b).
+  - [x] Linux desktop integration (`org.jonakiplayer.JonakiPlayer` `.desktop`, AppStream metadata, 7 hicolor icon sizes) (Wave 10.3).
+  - [x] CMake `GNUInstallDirs`, Linux RPATH hygiene, and CPack DEB configuration with dynamic `shlibdeps` (Wave 10.3).
+  - [x] Linux AppImage packaging recipe and package verification scripts (Wave 10.3).
+  - [ ] Linux CI automated build and Debian package verification (Wave 10.4).
+  - [ ] Release notes publication and cross-platform artifact release (Wave 10.4).
+- **Status:** **In Progress 🟡 (Waves 10.1, 10.2, 10.3 Completed & Verified)**
 - **Dependencies:** M9

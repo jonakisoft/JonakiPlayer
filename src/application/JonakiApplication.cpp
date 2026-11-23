@@ -96,6 +96,7 @@ JonakiApplication::JonakiApplication(int& argc, char** argv)
     setApplicationName("JonakiPlayer");
     setApplicationDisplayName("JonakiPlayer");
     setApplicationVersion(QString::fromUtf8(APP_VERSION.data()));
+    setDesktopFileName(QStringLiteral("org.jonakiplayer.JonakiPlayer"));
     setWindowIcon(QIcon(":/icons/app_icon.png"));
 }
 

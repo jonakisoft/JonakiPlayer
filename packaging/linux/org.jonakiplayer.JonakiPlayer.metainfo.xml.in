@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.jonakiplayer.JonakiPlayer</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>JonakiPlayer</name>
+  <summary>Cross-platform desktop media player inspired by PotPlayer</summary>
+  <description>
+    <p>
+      JonakiPlayer is a high-performance, clean-room reimplementation of Daum/Kakao
+      PotPlayer, engineered with modern C++20, Qt 6, and libmpv.
+    </p>
+    <p>
+      Features include native clean-room theme engines, frameless window presentation,
+      multi-track audio and subtitle selection, precision playback control, hardware-accelerated
+      decoding, and robust playlist management.
+    </p>
+  </description>
+  <launchable type="desktop-id">org.jonakiplayer.JonakiPlayer.desktop</launchable>
+  <provides>
+    <binary>JonakiPlayer</binary>
+  </provides>
+  <url type="homepage">https://github.com/ashikbits/JonakiPlayer</url>
+  <url type="bugtracker">https://github.com/ashikbits/JonakiPlayer/issues</url>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="@PROJECT_VERSION@" date="2026-11-23">
+      <description>
+        <p>Milestone M10 release: Single-source versioning, portable mode, Windows installer, and Linux desktop integration.</p>
+      </description>
+    </release>
+  </releases>
+</component>

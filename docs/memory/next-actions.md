@@ -23,13 +23,23 @@ This file maintains the immediate, ordered implementation tasks for active sessi
    - Inno Setup 6 installer: authored `packaging/windows/jonaki.iss` and compiled `dist/JonakiPlayer-0.1.0-windows-x64-setup.exe` (69.85 MB) via Inno Setup 6.7.3. 64-bit Windows 10+, per-user default `PrivilegesRequired=lowest`, opt-in file associations, desktop icon task, and data-preserving uninstaller.
    - Generated `dist/SHA256SUMS.txt` documenting cryptographic hashes.
    - Standalone verification suite (`tools/verify_standalone_package.py`): verified checksums, portable execution on sanitized PATH with zero `%APPDATA%` writes, silent installer lifecycle (`/VERYSILENT /CURRENTUSER`), in-place upgrade sentinel data preservation, and clean uninstallation.
+   - Wave 10.2b Hotfix (Commit `cb3f954`): switched portable ZIP compression to standard Deflate (`-mm=Deflate -mx=9`) and verified extraction via native Windows PowerShell `Expand-Archive`.
    - Full regression pass: 23/23 CTest targets passing 100% in 166.18s.
+
+3. [x] **Wave 10.3 — Linux Desktop Integration, CMake Install Rules, CPack DEB & AppImage Recipe (Completed & Statically Validated):**
+   - Canonical desktop identity `org.jonakiplayer.JonakiPlayer`: wired `setDesktopFileName` in `JonakiApplication.cpp`.
+   - Freedesktop Hicolor Icons: generated 7 standard multi-size PNG icons (`16x16` through `512x512`) from high-res source artwork.
+   - Freedesktop `.desktop` launcher and AppStream 1.0 `.metainfo.xml` metadata synchronized with `${PROJECT_VERSION}`.
+   - CMake `GNUInstallDirs`, Linux RPATH hygiene (`CMAKE_SKIP_BUILD_RPATH FALSE`, etc.), clean install rules with strict `TDR-011` clean-room asset exclusions.
+   - CPack DEB configuration with `CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON` without hardcoded library versions.
+   - AppImage packaging recipe (`packaging/linux/build_appimage.sh`) and verification script (`packaging/linux/verify_linux_package.sh`) with pure LF line endings.
+   - Verified 100% pass across static XML/desktop/icon assertions and all 23 CTest regression targets.
 
 ---
 
-## Next Wave: Wave 10.3 — Linux Release Readiness & Packaging Engineering
+## Next Wave: Wave 10.4 — Linux CI Integration & Release Engineering
 
-*Awaiting explicit user authorization before starting Wave 10.3.*
+*Awaiting explicit user authorization before starting Wave 10.4.*
 
 ---
 

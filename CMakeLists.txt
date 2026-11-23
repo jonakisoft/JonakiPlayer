@@ -24,6 +24,22 @@ configure_file(
     @ONLY
 )
 
+configure_file(
+    ${CMAKE_CURRENT_SOURCE_DIR}/packaging/linux/org.jonakiplayer.JonakiPlayer.metainfo.xml.in
+    ${CMAKE_CURRENT_BINARY_DIR}/packaging/linux/org.jonakiplayer.JonakiPlayer.metainfo.xml
+    @ONLY
+)
+
+include(GNUInstallDirs)
+
+# Linux RPATH Hygiene: Prevent build-tree RPATH leakage in installed artifacts
+if(UNIX AND NOT APPLE)
+    set(CMAKE_SKIP_BUILD_RPATH FALSE)
+    set(CMAKE_BUILD_WITH_INSTALL_RPATH FALSE)
+    set(CMAKE_INSTALL_RPATH "")
+    set(CMAKE_INSTALL_RPATH_USE_LINK_PATH FALSE)
+endif()
+
 # Enforce C++20 standard
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -327,13 +343,56 @@ add_subdirectory(tests)
 
 # Installation Rules & Clean-Room Packaging Manifest
 # Explicitly packages only the compiled application and independently authored native assets.
-# Strictly excludes all reference spritesheets, proprietary skin dumps, and test media.
-install(TARGETS JonakiPlayer DESTINATION bin)
-install(DIRECTORY resources/skins/ DESTINATION share/jonaki/skins
+# Strictly excludes all reference spritesheets, proprietary skin dumps, and test media (TDR-011).
+install(TARGETS JonakiPlayer RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(DIRECTORY resources/skins/ DESTINATION ${CMAKE_INSTALL_DATADIR}/jonaki/skins
         PATTERN "reference" EXCLUDE
         PATTERN "*.dsf" EXCLUDE
         PATTERN "*.bmp" EXCLUDE
+        PATTERN "Main.png" EXCLUDE
 )
-install(DIRECTORY resources/themes/ DESTINATION share/jonaki/themes)
-install(FILES resources/icons/icon.png DESTINATION share/icons/hicolor/scalable/apps RENAME jonaki.png)
-install(FILES resources/icons/icon.png DESTINATION share/pixmaps RENAME jonaki.png)
+install(DIRECTORY resources/themes/ DESTINATION ${CMAKE_INSTALL_DATADIR}/jonaki/themes)
+install(FILES LICENSE packaging/THIRD_PARTY_NOTICES.txt DESTINATION ${CMAKE_INSTALL_DOCDIR})
+
+if(UNIX AND NOT APPLE)
+    # Freedesktop Hicolor Multi-Size Icons
+    foreach(ICON_SIZE 16 32 48 64 128 256 512)
+        install(FILES packaging/linux/icons/hicolor/${ICON_SIZE}x${ICON_SIZE}/apps/org.jonakiplayer.JonakiPlayer.png
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${ICON_SIZE}x${ICON_SIZE}/apps)
+    endforeach()
+
+    # Legacy Pixmaps fallback icon
+    install(FILES packaging/linux/icons/hicolor/256x256/apps/org.jonakiplayer.JonakiPlayer.png
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/pixmaps
+            RENAME org.jonakiplayer.JonakiPlayer.png)
+
+    # Desktop Entry Specification
+    install(FILES packaging/linux/org.jonakiplayer.JonakiPlayer.desktop
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+
+    # AppStream Metadata Specification
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/packaging/linux/org.jonakiplayer.JonakiPlayer.metainfo.xml
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+endif()
+
+# CPack Release Packaging Configuration
+set(CPACK_PACKAGE_NAME "jonakiplayer")
+set(CPACK_PACKAGE_VENDOR "JonakiPlayer")
+set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Autonomous Cross-Platform PotPlayer Reimplementation")
+set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
+
+if(UNIX AND NOT APPLE)
+    set(CPACK_GENERATOR "DEB")
+    set(CPACK_DEBIAN_PACKAGE_NAME "jonakiplayer")
+    set(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT")
+    set(CPACK_DEBIAN_PACKAGE_SECTION "video")
+    set(CPACK_DEBIAN_PACKAGE_MAINTAINER "JonakiPlayer Maintainers <maintainers@jonakiplayer.org>")
+    set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/ashikbits/JonakiPlayer")
+    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+    set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "qt6-wayland, pipewire-pulse | pulseaudio")
+    set(CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION TRUE)
+    set(CPACK_STRIP_FILES TRUE)
+endif()
+
+include(CPack)

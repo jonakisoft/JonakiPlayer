@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-23T09:40:00+06:00
+updated: 2026-11-23T10:15:00+06:00
 ---
 
 # Project State
@@ -8,37 +8,43 @@ updated: 2026-11-23T09:40:00+06:00
 
 **Milestone:** Milestone M10 — Packaging & Cross-Platform Release Engineering (IN PROGRESS)
 **Phase:** Phase 10 - Packaging & Cross-Platform Release
-**Wave:** Wave 10.2 — Windows Portable Refinement & Installer Engineering (COMPLETED)
-**Status:** wave-completed (Wave 10.2 fully completed & verified; portable ZIP and Inno Setup installer verified on sanitized PATH with 100% data isolation; 23/23 CTest targets passing 100%; awaiting user authorization for Wave 10.3)
+**Wave:** Wave 10.3 — Linux Desktop Integration, CMake Install Rules, CPack DEB & AppImage Recipe (COMPLETED / VALIDATED ON WINDOWS)
+**Status:** wave-completed (Wave 10.2b Deflate hotfix verified & committed; Wave 10.3 implemented & statically validated; 23/23 CTest targets passing 100%; awaiting Wave 10.4 Linux CI execution)
 **Plan:** Milestone M10 Implementation Plan
 
 ## Last Action
 
-- Completed and verified **Wave 10.2: Windows Portable Refinement & Installer Engineering**:
-  1. **Third-Party Licensing & Notices:**
-     - Created root `LICENSE` containing GNU General Public License v3.0 full legal text.
-     - Authored `packaging/THIRD_PARTY_NOTICES.txt` documenting Qt 6 (LGPLv3/GPLv3), libmpv (GPLv2+/LGPLv2.1+), FFmpeg and MSYS2 codecs, SQLite (Public Domain), zlib, OpenSSL, MinGW runtime with GCC exception, upstream MSYS2 source offer terms, and TDR-011 clean-room disclaimer.
-  2. **Canonical Staging Pipeline (`stage-windows-x64`):**
-     - Refactored `tools/package_windows_release.py` to support `--mode [stage|portable|installer|all]`, `--build-dir`, and `--dist-dir`, dynamically extracting version from `CMakeLists.txt`.
-     - Stages executable, runs `windeployqt`, bundles `platforms/qoffscreen.dll`, copies clean-room themes into `<stage>/themes/` (eliminating redundant `resources/themes/`), bundles licenses, and resolves 147 transitive non-system runtime DLLs via `objdump -p` from MSYS2 UCRT64.
-     - Strict `TDR-011` audit verifies zero reference assets or proprietary formats exist in staging.
-  3. **Portable ZIP Distribution:**
-     - Generated `dist/JonakiPlayer-0.1.0-windows-x64-portable.zip` (95.79 MB) compressed via 7-Zip (`lzma2`).
-     - Contains standalone runtime and root `portable.flag` marker.
-  4. **Inno Setup 6 Installer:**
-     - Authored `packaging/windows/jonaki.iss` and compiled `dist/JonakiPlayer-0.1.0-windows-x64-setup.exe` (69.85 MB) using Inno Setup 6.7.3.
-     - Configured 64-bit Windows 10+, per-user default `PrivilegesRequired=lowest` with elevation override, modern wizard style, opt-in video/audio file associations, desktop shortcut task, and data-preserving uninstaller.
-  5. **Cryptographic Checksums:**
-     - Produced `dist/SHA256SUMS.txt` documenting SHA-256 for all distribution artifacts.
-  6. **Automated Isolated-PATH Verification Suite:**
-     - Upgraded `tools/verify_standalone_package.py` validating SHA-256 integrity, portable extraction and execution on sanitized PATH (`PATH=<extracted>;C:\Windows\System32...`) with isolated fake APPDATA (proving 100% data routing to `data/` with 0 bytes written to APPDATA), silent installer lifecycle (`/VERYSILENT /CURRENTUSER`), standard APPDATA data routing, in-place upgrade sentinel data preservation, and clean uninstallation removing binaries while preserving user database/configs.
-  7. **Full Regression Verification:**
-     - 23/23 CTest targets passing 100% in 166.18s with zero regressions.
+- Completed and verified **Wave 10.2b (Hotfix) & Wave 10.3: Linux Desktop Integration, CPack DEB & AppImage Recipe**:
+  1. **Wave 10.2b Deflate Hotfix (Commit `cb3f954`):**
+     - Enforced standard Deflate compression (`-mm=Deflate -mx=9`) in `tools/package_windows_release.py`.
+     - Updated `tools/verify_standalone_package.py` to extract portable ZIP via native Windows PowerShell `Expand-Archive`.
+     - Verified 100% pass with zero third-party decompression tools required.
+  2. **Canonical Desktop Identity (`org.jonakiplayer.JonakiPlayer`):**
+     - Standardized reverse-DNS identity across all Linux specifications.
+     - Wired `setDesktopFileName(QStringLiteral("org.jonakiplayer.JonakiPlayer"))` in `src/application/JonakiApplication.cpp` for Wayland and KDE/GNOME dock matching.
+  3. **Multi-Size Freedesktop Hicolor Icons:**
+     - Generated 7 standard raster PNG icons (`16x16` through `512x512`) under `packaging/linux/icons/hicolor/<size>x<size>/apps/org.jonakiplayer.JonakiPlayer.png`.
+     - Removed invalid `scalable/apps/jonaki.png` rule.
+  4. **Desktop Entry & AppStream Metadata:**
+     - Authored `packaging/linux/org.jonakiplayer.JonakiPlayer.desktop` with categories, comprehensive media MIME types, and `StartupWMClass`.
+     - Authored `packaging/linux/org.jonakiplayer.JonakiPlayer.metainfo.xml.in` configured dynamically by CMake to sync with `${PROJECT_VERSION}` (`0.1.0`).
+  5. **CMake GNUInstallDirs & Linux RPATH Hygiene:**
+     - Integrated `GNUInstallDirs` in `CMakeLists.txt`.
+     - Configured Linux RPATH hygiene (`CMAKE_SKIP_BUILD_RPATH FALSE`, `CMAKE_BUILD_WITH_INSTALL_RPATH FALSE`, `CMAKE_INSTALL_RPATH ""`).
+     - Defined clean `install()` rules with strict `TDR-011` exclusions for skins, themes, licenses, and freedesktop assets.
+  6. **CPack DEB Packaging Configuration:**
+     - Configured CPack DEB with `CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON` to dynamically calculate library dependencies (`libmpv1` vs `libmpv2`, etc.) across Ubuntu/Debian releases.
+  7. **Linux AppImage & Verification Scripts:**
+     - Authored `packaging/linux/build_appimage.sh` and `packaging/linux/verify_linux_package.sh` with pure LF line endings, enforced via `.gitattributes`.
+  8. **Static & Regression Verification:**
+     - Verified XML parsing and version in AppStream metadata.
+     - Verified `.desktop` entry and all 7 icon dimensions via `tools/validate_linux_assets.py`.
+     - Rebuilt and passed 23/23 CTest targets (100% in 169.52s).
 
 ## Next Steps
 
-1. Present Wave 10.2 completion report to user.
-2. Await user authorization before proceeding to **Wave 10.3: Linux Release Readiness & Packaging Engineering** (desktop file, AppStream metainfo, CMake install rules, CPack deb/rpm/tarball, CI packaging).
+1. Present Wave 10.3 completion report to user.
+2. Await user authorization before proceeding to **Wave 10.4: Linux CI Integration & Release Engineering** (GitHub Actions Linux runner execution, DEB/AppImage generation, and release publication).
 
 ## Active Decisions
 
@@ -68,6 +74,8 @@ updated: 2026-11-23T09:40:00+06:00
 | TDR-022 Cross-Platform Single-Instance IPC | `SingleInstanceGuard` using `QLocalServer`/`QLocalSocket` with automated test bypass | 2026-11-23 | M10 Wave 10.1 |
 | TDR-023 Canonical Windows Staging Architecture | Staging directory `dist/stage-windows-x64/` with single `themes/` and clean-room audit | 2026-11-23 | M10 Wave 10.2 |
 | TDR-024 Per-User Default Inno Setup Engineering | Inno Setup 6 installer with `PrivilegesRequired=lowest`, opt-in associations, and data-preserving uninstall | 2026-11-23 | M10 Wave 10.2 |
+| TDR-025 Standard Freedesktop Application Identity & Hicolor Icons | Reverse-DNS `org.jonakiplayer.JonakiPlayer`, `setDesktopFileName`, and 7 standard hicolor PNG sizes | 2026-11-23 | M10 Wave 10.3 |
+| TDR-026 Dynamic Debian Shlibdeps & Linux RPATH Hygiene | `CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON` without hardcoded library versions, empty install RPATH | 2026-11-23 | M10 Wave 10.3 |
 
 ## Blockers
 

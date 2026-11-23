@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=JonakiPlayer
+GenericName=Media Player
+Comment=Cross-platform desktop media player powered by Qt 6 and libmpv
+Exec=JonakiPlayer %U
+Icon=org.jonakiplayer.JonakiPlayer
+Terminal=false
+Categories=AudioVideo;Video;Player;Qt;
+StartupNotify=true
+StartupWMClass=JonakiPlayer
+MimeType=video/mp4;video/x-matroska;video/x-msvideo;video/webm;video/quicktime;video/mpeg;video/ogg;audio/mpeg;audio/flac;audio/x-wav;audio/ogg;audio/mp4;audio/aac;audio/x-mpegurl;application/vnd.apple.mpegurl;
+Keywords=video;audio;player;media;mpv;potplayer;
