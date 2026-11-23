@@ -239,11 +239,12 @@ def create_portable_zip(stage_dir: Path, dist_dir: Path, version: str) -> Path:
 
     seven_zip = find_7z()
     if seven_zip:
-        print(f"Using 7-Zip ({seven_zip}) for high-compression ZIP creation...")
+        print(f"Using 7-Zip ({seven_zip}) with standard Deflate compression (-mm=Deflate -mx=9)...")
         cmd = [
             str(seven_zip),
             "a",
             "-tzip",
+            "-mm=Deflate",
             "-mx=9",
             str(zip_file),
             "*"
@@ -251,7 +252,7 @@ def create_portable_zip(stage_dir: Path, dist_dir: Path, version: str) -> Path:
         subprocess.run(cmd, cwd=str(portable_root), check=True)
     else:
         print("7-Zip not found; falling back to Python zipfile (ZIP_DEFLATED)...")
-        with zipfile.ZipFile(zip_file, "w", zipfile.ZIP_DEFLATED) as zf:
+        with zipfile.ZipFile(zip_file, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
             for item in portable_root.rglob("*"):
                 if item.is_file():
                     arcname = item.relative_to(portable_root)
@@ -304,13 +305,18 @@ def compile_installer(stage_dir: Path, dist_dir: Path, version: str) -> Path | N
         print(f"ERROR: Expected installer {setup_exe} was not produced.")
         return None
 
-def write_checksums(dist_dir: Path, artifacts: list[Path]) -> Path:
+def write_checksums(dist_dir: Path, artifacts: list[Path] | None = None) -> Path:
     """Compute and record SHA-256 hashes in dist/SHA256SUMS.txt."""
     print(f"\n--- 4. Generating SHA256SUMS.txt ---")
     checksum_file = dist_dir / "SHA256SUMS.txt"
+    target_artifacts = set(artifacts) if artifacts else set()
+    for pattern in ("JonakiPlayer-*-windows-x64-portable.zip", "JonakiPlayer-*-windows-x64-setup.exe"):
+        for f in dist_dir.glob(pattern):
+            target_artifacts.add(f)
+
     lines = []
-    for art in artifacts:
-        if art and art.exists() and art.is_file():
+    for art in sorted(target_artifacts, key=lambda p: p.name):
+        if art.exists() and art.is_file():
             digest = calculate_sha256(art)
             lines.append(f"{digest}  {art.name}")
             print(f"  {digest}  {art.name}")

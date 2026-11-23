@@ -111,9 +111,16 @@ def verify_portable_zip(zip_path: Path, evidence_dir: Path) -> None:
     fake_user = Path(tempfile.mkdtemp(prefix="jonaki_verify_fake_user_"))
 
     try:
-        print(f"Extracting {zip_path} -> {temp_extract}...")
-        with zipfile.ZipFile(zip_path, "r") as zf:
-            zf.extractall(temp_extract)
+        print(f"Extracting {zip_path} via native Windows PowerShell Expand-Archive -> {temp_extract}...")
+        ps_cmd = [
+            "powershell",
+            "-NoProfile",
+            "-Command",
+            f"Expand-Archive -LiteralPath '{zip_path}' -DestinationPath '{temp_extract}' -Force"
+        ]
+        ps_res = subprocess.run(ps_cmd, capture_output=True, text=True)
+        if ps_res.returncode != 0:
+            raise RuntimeError(f"Native Expand-Archive failed to extract portable ZIP (Deflate incompatibility?):\n{ps_res.stderr}")
 
         # 1. Structure checks
         exe_path = temp_extract / "JonakiPlayer.exe"
