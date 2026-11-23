@@ -116,6 +116,5 @@ binary form, source code packages and package build recipes are available at:
 https://github.com/msys2/MINGW-packages
 
 JonakiPlayer's own complete source code is maintained and publicly available at:
-https://github.com/your-org/JonakiPlayer
-(or applicable project repository).
+https://github.com/jonakisoft/JonakiPlayer
 ================================================================================

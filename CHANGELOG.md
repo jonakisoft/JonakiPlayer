@@ -1,24 +1,86 @@
-# CHANGELOG.md
+# Changelog
 
-All notable changes to **JonakiPlayer** will be documented in this file.
+All notable changes to **JonakiPlayer** are documented in this file.
+
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased] - 2026-11-09
+## [0.1.0] - 2026-11-23
 
 ### Added
-- **Project Structure:** Established clean-room directory hierarchy for core, playback, ui, audio, video, subtitle, settings, input, platform abstractions, tests, and documentation.
-- **Reverse Engineering Integration:**
-  - Installed and configured `rea@6.8.0` with Antigravity MCP integration in `~/.gemini/config/mcp_config.json`.
-  - Registered the REA reverse-engineering skill and 229 native analysis tools.
-- **GSD (Get Shit Done) Framework:**
-  - Imported and validated GSD v1.6.0 workflows (27 workflows), subagents (5 subagents), and skills (12 skills).
-  - Configured canonical rules in `PROJECT_RULES.md` and `GSD-STYLE.md`.
-- **Environment & Reference Reconnaissance:**
-  - Discovered and verified local Daum PotPlayer 64-bit installation at `C:\Program Files\DAUM\PotPlayer`.
-  - Analyzed and verified `Skins/Default.dsf` as a standard ZIP archive containing complete UI layouts, XML definitions (`BottomVideo.txt`, `AudioSkin.xml`), and sprite coordinates (`Main.png`).
-  - Cataloged `Language/English.ini` and `Menus/SimpleMenu.xml` containing PotPlayer internal command IDs and menus.
-- **Documentation & Memory System:**
-  - Created `AGENTS.md`, `README.md`, `PROJECT_CONTEXT.md`, `ROADMAP.md`, and persistent memory registers in `docs/memory/`.
+
+#### Core Playback Engine & Hardware Acceleration
+- High-performance multimedia playback core integrated with `libmpv` and `FFmpeg` (`avformat`, `avcodec`, `avutil`, `swscale`).
+- Comprehensive container and codec support across local files (MKV, MP4, AVI, WebM, TS, FLV, MP3, FLAC, AAC, OGG, WAV).
+- Hardware-accelerated video decoding (`hwdec=auto-safe`, D3D11VA, DXVA2, NVDEC, VAAPI) with automatic fallback to software decoding.
+- Direct OpenGL frame presentation via `mpv_render_context` onto an isolated OpenGL FBO surface (`VideoOpenGLWidget`).
+- Precision frame stepping forward (`F`) and reverse (`D`), playback speed adjustment (0.2x to 3.0x with pitch correction), and A-B repeat looping (`[`, `]`, `\`).
+- Automatic playback position tracking and resume prompts backed by an embedded SQLite database (`MediaInfo.sdb`).
+
+#### User Interface & Desktop Interaction
+- Frameless, borderless window presentation matching Daum/Kakao PotPlayer default geometry (723 × 399) with native Windows DWM `WM_NCHITTEST` edge resizing and DPI scaling.
+- Custom 31px title bar with menu triggers, window controls, and top-pinned state toggles.
+- Bottom transport bar featuring timeline seekbar, buffer progress indicators, time readout, and volume slider (0–100%) with volume boost up to 200% and mute toggle.
+- Comprehensive 886-entry context menu hierarchy generated from clean-room JSON mapping (`menu_hierarchy.json`) based on PotPlayer English string catalogs.
+- Fullscreen mode with idle mouse cursor and transport auto-hiding during playback.
+
+#### Playlist Management & History
+- Collapsible right-docked playlist drawer (`F8`) expanding window geometry from 723px to 1003px.
+- Full parser and serializer for Daum Playlist format (`.dpl`), M3U, and M3U8 files.
+- Recursive directory and multi-file drag-and-drop ingestion with queue management, search/filter, shuffle, and repeat modes.
+
+#### Subtitle Engine & On-Screen Display (OSD)
+- Multi-format subtitle support (`.srt`, `.ass`/`.ssa`, `.vtt`, `.sub`, `.smi`).
+- Automatic external subtitle auto-discovery prioritized by language tags and format ranking.
+- Real-time subtitle synchronization adjustments (`<` and `>` hotkeys by 0.5s increments) and visibility toggling with OSD feedback.
+- Multi-subpage subtitle preferences dialog (`Preferences → Subtitles`): Language Priority, Font & Styling, and Sync & Placement.
+
+#### Audio & Video Processing Filters
+- 10-band graphic equalizer (31 Hz to 16 kHz, -12 dB to +12 dB clamping) with live filter updates.
+- Dynamic audio normalization filter (`dynaudnorm`) coexisting with equalizer settings.
+- Real-time audio delay synchronization adjustments (`Shift+<` and `Shift+>`) by 0.05s increments.
+- Video aspect ratio overrides (Default, 16:9, 4:3, 16:10, 1:1, custom) and hardware/software deinterlacing (`Ctrl+I`).
+
+#### Advanced Streaming & Frame Capture
+- Network streaming for HTTP, HTTPS, HLS, and DASH streams with strict TLS certificate verification and sensitive query parameter redaction (AWS, Azure SAS, CloudFront, GCS).
+- Non-blocking, thread-safe asynchronous frame snapshot capture to PNG, JPG, and BMP (`Ctrl+E`) coordinated with application shutdown guards.
+
+#### Unified Skin & Theme Engine
+- Format-agnostic Common Intermediate Representation (`SkinThemeModel`) decoupling skin parsing from GUI rendering.
+- Native clean-room JSON theme engine (`theme.json` v1.0) with semantic color tokens, SVG vector rendering, and three bundled clean-room themes (`default_dark`, `classic_navy`, `clean_light`).
+- Sandboxed extractor for PotPlayer `.dsf` skin archives (`DsfArchiveExtractor`) with Zip-Slip protection, dynamic palette sampling (`PaletteSampler`), and 7-step atomic theme switching with rollback.
+
+#### Application Release Readiness & Packaging (Milestone M10)
+- **Single-Source Versioning:** Version `0.1.0` defined in `CMakeLists.txt` propagating to generated `src/core/Version.h`, `JonakiApplication::applicationVersion()`, CLI `--version` / `-v`, and Windows PE metadata (`JonakiPlayer.rc`).
+- **3-Tier Data Routing & Portable Mode:** `AppPaths` subsystem with automatic portable mode activation via `portable.flag` adjacent to the executable, routing configuration and cache to a local `data/` directory with zero `%APPDATA%` writes. Developer paths completely purged.
+- **Windows Application Manifest:** Embedded PE manifest declaring `PerMonitorV2` DPI awareness, Windows 10/11 compatibility GUIDs, Common Controls v6, and long-path awareness.
+- **Cross-Platform Single-Instance IPC:** Single-instance enforcement via `QLocalServer`/`QLocalSocket` forwarding media paths to the active primary window, with `--new-instance` flag to bypass.
+- **Windows Standalone Portable Bundle:** Distributable portable ZIP (`JonakiPlayer-0.1.0-windows-x64-portable.zip`) packaged using standard Deflate compression, compatible with native Windows Explorer and PowerShell `Expand-Archive`.
+- **Inno Setup 6 Windows Installer:** Professional installer (`JonakiPlayer-0.1.0-windows-x64-setup.exe`) supporting per-user (`%LOCALAPPDATA%`) and all-users (`%ProgramFiles%`) installations, opt-in file associations (.mp4, .mkv, .avi, .mp3, etc.), clean uninstall, and desktop/start-menu shortcuts.
+- **Linux Desktop Integration:** Canonical reverse-DNS application ID `org.jonakiplayer.JonakiPlayer`, XDG desktop entry, AppStream `.metainfo.xml`, 7 hicolor icon sizes (16x16 to 512x512), and Wayland desktop-file ID registration via `setDesktopFileName()`.
+- **CPack Debian (.deb) Packaging:** Automated Debian 12+ `.deb` package generation with dynamic `shlibdeps` dependency resolution and RPATH hygiene.
+- **Ubuntu 22.04 AppImage Recipe:** Self-contained Linux AppImage build script (`build_appimage.sh`) bundling Qt 6 and application assets for broad Linux distribution compatibility.
+- **Automated CI & Release Pipelines:** GitHub Actions workflows for Windows (`windows-ci.yml`) and Linux (`linux-ci.yml` with Debian 12 Bookworm container and Ubuntu 22.04 AppImage jobs), plus automated release publishing workflow (`release.yml`).
+- **Cryptographic Verification:** Automated SHA-256 manifest generation (`dist/SHA256SUMS.txt`) and unified `packaging/THIRD_PARTY_NOTICES.txt` documenting all open-source licenses and source code offers.
+
+### Changed
+- Standardized all repository URLs, bug trackers, and metadata references to canonical `https://github.com/jonakisoft/JonakiPlayer`.
+- Expanded automated regression test suite to 23 passing CTest targets covering unit logic, integration, GUI, themes, and release packaging readiness.
+
+### Known Limitations
+- **Unsigned Windows Binaries:** Binaries and installer are currently unsigned (no commercial EV Authenticode certificate). Microsoft Defender SmartScreen displays an "Unknown Publisher" prompt upon first launch.
+- **Portable Package Footprint:** The Windows portable ZIP is ~104 MB compressed (~328 MB extracted) to guarantee standalone execution across clean Windows installations without requiring external runtimes.
+- **PotPlayer Skin Directive Parity:** In compliance with clean-room isolation (`TDR-011`), proprietary `.dsf` skins with undocumented or complex binary directives fall back to clean-room QSS/SVG styling.
+- **External Release Gates:** Remote GitHub Actions execution, native Linux Debian desktop GUI testing, and the 2-hour continuous soak test are external release gates scheduled for post-M10 user staging.
+
+---
+
+## [0.0.1] - 2026-11-09
+
+### Added
+- Established clean-room directory hierarchy for core, playback, ui, audio, video, subtitle, settings, input, platform abstractions, tests, and documentation.
+- Integrated REA (Reverse Engineer Anything) for clean-room reference reconnaissance and string catalog auditing.
+- Established GSD (Get Shit Done) engineering framework and automated verification protocols.
+- Verified Daum PotPlayer 64-bit reference installation and cataloged command IDs, menu structures, and skin archives.

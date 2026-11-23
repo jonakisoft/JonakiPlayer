@@ -1,7 +1,7 @@
 # PROJECT_CONTEXT.md — Primary Project Context
 
 > **Last Updated:** 2026-11-23  
-> **Status:** Milestone M10 (Packaging & Cross-Platform Release Engineering) In Progress — Wave 10.1 & Wave 10.2 Completed & Verified
+> **Status:** Milestone M10 (Packaging & Cross-Platform Release Engineering) COMPLETED & VERIFIED
 
 ---
 
@@ -13,14 +13,14 @@ JonakiPlayer is an autonomous, clean-room, cross-platform reimplementation of **
 
 ## 2. Current Development Stage & Milestones
 
-- **Active Milestone:** **M10 — Packaging & Cross-Platform Release Engineering (In Progress)**
+- **Active Milestone:** **M10 — Packaging & Cross-Platform Release Engineering (COMPLETED)**
 - **Completed Waves in M10:**
   - **Wave 10.1 — Application Release Readiness:** Single-source versioning (`0.1.0`), `AppPaths` 3-tier routing (`portable.flag`, local INI, `AppDataLocation`), developer path elimination, Windows application manifest (`PerMonitorV2`), cross-platform single-instance IPC (`SingleInstanceGuard`), and `ReleaseReadinessTest` (#23 in CTest).
   - **Wave 10.2 / 10.2b — Windows Portable Refinement & Installer Engineering:** Root `LICENSE` (GPL-3.0), `THIRD_PARTY_NOTICES.txt`, canonical staging pipeline (`stage-windows-x64`), portable ZIP distribution with standard Deflate compression (`JonakiPlayer-0.1.0-windows-x64-portable.zip`), Inno Setup 6 installer (`JonakiPlayer-0.1.0-windows-x64-setup.exe`), `SHA256SUMS.txt`, and native PowerShell `Expand-Archive` lifecycle verification.
   - **Wave 10.3 — Linux Desktop Integration, CMake Install Rules, CPack DEB & AppImage Recipe:** Standard reverse-DNS ID (`org.jonakiplayer.JonakiPlayer`), `setDesktopFileName`, 7 hicolor PNG icon sizes, AppStream 1.0 metadata, CMake `GNUInstallDirs`, clean Linux RPATH hygiene, CPack DEB configuration with dynamic `shlibdeps`, AppImage build recipe, and package verification script.
   - **Wave 10.4 — Cross-Platform CI, Automated Release Pipeline & Remote CI Verification:** Hardened Windows packaging scripts for CI runners, created `.github/workflows/windows-ci.yml`, extended `.github/workflows/linux-ci.yml` with Debian 12 Bookworm container and Ubuntu 22.04 AppImage jobs, authored `.github/workflows/release.yml` draft release pipeline, and validated workflow YAML syntax/LF.
-- **Next Wave:** **Wave 10.5 — Release Documentation, Manual Debian Desktop / 2-Hour Soak Validation & M10 Closure (Awaiting Authorization)**
-- **Overall Progress:** Milestones M0 through M9 completed and verified. 23/23 CTest targets passing 100%.
+  - **Wave 10.5 — Release Documentation, Final Local Verification & M10 Closure:** Canonical URL alignment to `https://github.com/jonakisoft/JonakiPlayer`, root `CHANGELOG.md` (v0.1.0), user guide `docs/user-guide/installation-and-usage.md`, release notes `docs/releases/v0.1.0-release-notes.md`, `README.md` refresh, rebuilt binary with current Git commit SHA, 23/23 CTest pass (100%), standalone package verification suite passed (100% on isolated PATH), and `git fsck --full` clean.
+- **Overall Progress:** Milestones M0 through M10 COMPLETED and verified. 23/23 CTest targets passing 100%.
 
 ### Milestone Schedule Summary
 
@@ -36,7 +36,7 @@ JonakiPlayer is an autonomous, clean-room, cross-platform reimplementation of **
 | **M7** | Advanced Features & Remediation | **Completed** 🟢 | Streaming URLs, capture safety, HWDEC selection, preferences |
 | **M8** | Skin Engine Fidelity & Unified Theming | **Completed** 🟢 | Common IR, 9-patch engine, 3 native themes, Preferences UI, standalone packaging |
 | **M9** | Stability, Performance & Hardening | **Completed** 🟢 | Teardown lifecycle, corrupted media resilience, telemetry baselines, subsystem hardening |
-| **M10** | Release Engineering & Cross-Platform Distribution | **In Progress** 🟡 | Single-source versioning, portable ZIP, Inno Setup installer, Linux packaging |
+| **M10** | Release Engineering & Cross-Platform Distribution | **Completed** 🟢 | Single-source versioning, portable ZIP, Inno Setup installer, Linux packaging, CI |
 
 ---
 

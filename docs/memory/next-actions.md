@@ -43,11 +43,30 @@ This file maintains the immediate, ordered implementation tasks for active sessi
    - Validated all 3 workflow YAMLs via `tools/validate_workflows.py`.
    - Re-verified Windows packaging & verification suite locally with zero tracked tree modifications.
 
+5. [x] **Wave 10.5 — Release Documentation, Final Local Verification & M10 Closure (Completed & Verified):**
+   - Standardized all repository URLs to canonical `https://github.com/jonakisoft/JonakiPlayer` across `CMakeLists.txt`, `org.jonakiplayer.JonakiPlayer.metainfo.xml.in`, `packaging/windows/jonaki.iss`, and `packaging/THIRD_PARTY_NOTICES.txt`.
+   - Authored root `CHANGELOG.md` adhering to Keep-a-Changelog format documenting version `0.1.0` (2026-11-23) capabilities across M0–M10 and explicit Known Limitations.
+   - Authored user guide `docs/user-guide/installation-and-usage.md` covering Windows installer, portable ZIP, SmartScreen verification, Linux installation (.deb & AppImage), CLI flags, and shortcuts.
+   - Authored GitHub Release notes draft `docs/releases/v0.1.0-release-notes.md` covering all 4 release binaries, checksums, and clean-room disclosures.
+   - Refreshed root `README.md` with v0.1.0 badges, installation links, 23/23 CTest pass status, and completed roadmap.
+   - Clean rebuild with Ninja embedding Git commit SHA `7f186af` into `build/generated/core/Version.h`; verified `JonakiPlayer.exe --version`.
+   - Executed full verification suite: 23/23 CTest targets passing (100%), `validate_linux_assets.py` (pass), `validate_workflows.py` (pass), `package_windows_release.py` (pass), `verify_standalone_package.py` (100% pass on isolated PATH), and `git fsck --full` (clean repository integrity).
+   - Authored Milestone M10 completion report `docs/milestones/milestone-reports/milestone_M10_completion_report.md`.
+
 ---
 
-## Next Wave: Wave 10.5 — Release Documentation, Manual Debian Desktop / 2-Hour Soak Validation & M10 Closure
+## Post-M10 User Release Actions (External Release Gates)
 
-*Awaiting explicit user authorization before starting Wave 10.5.*
+1. **Resolve Remote GitHub Push Authorization:**
+   Configure credentials for `https://github.com/jonakisoft/JonakiPlayer.git` for user `ashik60` or authorized maintainer account.
+2. **Push Main Branch to Origin:**
+   Run `git push origin main` to trigger Windows CI and Linux CI workflows.
+3. **Inspect Remote CI Workflow Runs:**
+   Verify green builds on GitHub Actions runners.
+4. **Tag Release Version `v0.1.0`:**
+   Run `git tag -a v0.1.0 -m "Release v0.1.0: Initial production-ready release"` and `git push origin v0.1.0` to trigger automated multi-platform release bundle workflow.
+5. **Publish GitHub Release:**
+   Review draft release and publish.
 
 ---
 

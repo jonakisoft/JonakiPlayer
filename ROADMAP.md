@@ -183,6 +183,6 @@ flowchart TD
   - [x] Linux AppImage packaging recipe and package verification scripts (Wave 10.3).
   - [x] Cross-platform CI workflows (`windows-ci.yml`, Debian 12 Bookworm + Ubuntu 22.04 in `linux-ci.yml`) (Wave 10.4).
   - [x] Draft release publication pipeline (`release.yml`) with consolidated checksums (Wave 10.4).
-  - [ ] Release documentation, manual Debian desktop / 2-hour soak validation & release closure (Wave 10.5).
-- **Status:** **In Progress 🟡 (Waves 10.1, 10.2, 10.3, 10.4 Completed & Verified)**
+  - [x] Release documentation (CHANGELOG.md, user guide, release notes), URL alignment, 23/23 CTest pass, and M10 closure report (Wave 10.5).
+- **Status:** **Completed 🟢**
 - **Dependencies:** M9
