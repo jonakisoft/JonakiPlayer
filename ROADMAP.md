@@ -181,7 +181,8 @@ flowchart TD
   - [x] Linux desktop integration (`org.jonakiplayer.JonakiPlayer` `.desktop`, AppStream metadata, 7 hicolor icon sizes) (Wave 10.3).
   - [x] CMake `GNUInstallDirs`, Linux RPATH hygiene, and CPack DEB configuration with dynamic `shlibdeps` (Wave 10.3).
   - [x] Linux AppImage packaging recipe and package verification scripts (Wave 10.3).
-  - [ ] Linux CI automated build and Debian package verification (Wave 10.4).
-  - [ ] Release notes publication and cross-platform artifact release (Wave 10.4).
-- **Status:** **In Progress 🟡 (Waves 10.1, 10.2, 10.3 Completed & Verified)**
+  - [x] Cross-platform CI workflows (`windows-ci.yml`, Debian 12 Bookworm + Ubuntu 22.04 in `linux-ci.yml`) (Wave 10.4).
+  - [x] Draft release publication pipeline (`release.yml`) with consolidated checksums (Wave 10.4).
+  - [ ] Release documentation, manual Debian desktop / 2-hour soak validation & release closure (Wave 10.5).
+- **Status:** **In Progress 🟡 (Waves 10.1, 10.2, 10.3, 10.4 Completed & Verified)**
 - **Dependencies:** M9

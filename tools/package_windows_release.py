@@ -15,7 +15,32 @@ import sys
 import zipfile
 from pathlib import Path
 
-MSYS_BIN = Path(r"C:\msys64\ucrt64\bin")
+def resolve_msys_bin() -> Path:
+    """Dynamically discover MSYS2 UCRT64/MinGW bin directory."""
+    if "MINGW_PREFIX" in os.environ:
+        p = Path(os.environ["MINGW_PREFIX"]) / "bin"
+        if p.is_dir():
+            return p
+
+    if "MSYS2_ROOT" in os.environ:
+        p = Path(os.environ["MSYS2_ROOT"]) / "ucrt64" / "bin"
+        if p.is_dir():
+            return p
+
+    for tool in ("objdump.exe", "objdump", "windeployqt.exe", "windeployqt"):
+        which = shutil.which(tool)
+        if which:
+            p = Path(which).resolve().parent
+            if (p / "objdump.exe").exists() or (p / "objdump").exists():
+                return p
+
+    standard = Path(r"C:\msys64\ucrt64\bin")
+    if standard.is_dir():
+        return standard
+
+    return standard
+
+MSYS_BIN = resolve_msys_bin()
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 # Known Windows system DLLs to ignore during dependency resolution
@@ -155,9 +180,20 @@ def stage_package(build_dir: Path, dist_dir: Path, version: str) -> Path:
     # Ensure qoffscreen.dll and qwindows.dll are present in platforms/
     platforms_dir = stage_dir / "platforms"
     platforms_dir.mkdir(parents=True, exist_ok=True)
-    qoffscreen_src = Path(r"C:\msys64\ucrt64\share\qt6\plugins\platforms\qoffscreen.dll")
-    if qoffscreen_src.exists() and not (platforms_dir / "qoffscreen.dll").exists():
-        print("Bundling platforms/qoffscreen.dll for headless/CI verification...")
+    qoffscreen_candidates = [
+        MSYS_BIN.parent / "share" / "qt6" / "plugins" / "platforms" / "qoffscreen.dll",
+        MSYS_BIN.parent / "plugins" / "platforms" / "qoffscreen.dll",
+        MSYS_BIN / "platforms" / "qoffscreen.dll",
+        Path(r"C:\msys64\ucrt64\share\qt6\plugins\platforms\qoffscreen.dll")
+    ]
+    qoffscreen_src = None
+    for cand in qoffscreen_candidates:
+        if cand.exists():
+            qoffscreen_src = cand
+            break
+
+    if qoffscreen_src and not (platforms_dir / "qoffscreen.dll").exists():
+        print(f"Bundling platforms/qoffscreen.dll from {qoffscreen_src}...")
         shutil.copy2(qoffscreen_src, platforms_dir / "qoffscreen.dll")
 
     # 2. Copy clean-room themes into stage/themes (single location)

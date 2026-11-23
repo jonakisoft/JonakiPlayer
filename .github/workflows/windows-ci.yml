@@ -1,0 +1,112 @@
+name: Windows CI & Packaging (Wave 10.4)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test-package-windows:
+    name: "Windows x64 (MSYS2 UCRT64, Release)"
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python Tooling
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install Pillow
+
+      - name: Setup MSYS2 UCRT64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          path-type: inherit
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-svg
+            mingw-w64-ucrt-x86_64-mpv
+            mingw-w64-ucrt-x86_64-sqlite3
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-binutils
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-ffmpeg
+
+      - name: Ensure Inno Setup 6
+        shell: bash
+        run: |
+          if ! which iscc >/dev/null 2>&1 && [ ! -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ] && [ ! -f "/c/Program Files/Inno Setup 6/ISCC.exe" ]; then
+            echo "Installing Inno Setup via Chocolatey..."
+            choco install innosetup --no-progress -y
+            if [ -d "/c/Program Files (x86)/Inno Setup 6" ]; then
+              echo "C:\Program Files (x86)\Inno Setup 6" >> $GITHUB_PATH
+            elif [ -d "/c/Program Files/Inno Setup 6" ]; then
+              echo "C:\Program Files\Inno Setup 6" >> $GITHUB_PATH
+            fi
+          fi
+
+      - name: Verify Environment & Tools
+        shell: bash
+        run: |
+          echo "=== Windows Toolchain ==="
+          gcc --version
+          cmake --version
+          ninja --version
+          which windeployqt || true
+          which objdump || true
+          which iscc || true
+          which 7z || true
+
+      - name: Configure CMake (Release)
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=20
+
+      - name: Build All Targets
+        run: |
+          cmake --build build -j 2
+
+      - name: Generate Synthetic Test Media
+        run: |
+          python tools/generate_fuzzed_media.py
+          python tools/generate_benchmark_media.py
+
+      - name: Run Windows CTest Suite
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          ctest --test-dir build --output-on-failure --timeout 180
+
+      - name: Package Windows Release (Portable ZIP + Inno Setup)
+        run: |
+          python tools/package_windows_release.py --mode all
+
+      - name: Run Standalone Package Verification Suite
+        run: |
+          python tools/verify_standalone_package.py
+
+      - name: Upload Windows Distribution Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release-packages
+          path: |
+            dist/JonakiPlayer-*-windows-x64-portable.zip
+            dist/JonakiPlayer-*-windows-x64-setup.exe
+            dist/SHA256SUMS.txt
+          retention-days: 7

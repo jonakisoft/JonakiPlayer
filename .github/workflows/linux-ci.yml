@@ -1,4 +1,4 @@
-name: Linux CI & Sanitizers (Wave 9.4)
+name: Linux CI & Sanitizers (Wave 10.4)
 
 on:
   push:
@@ -33,6 +33,11 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Install Python Dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install Pillow
+
       - name: Install System Dependencies
         run: |
           sudo apt-get update
@@ -58,7 +63,9 @@ jobs:
             libxkbcommon-dev \
             libasound2-dev \
             libpulse-dev \
-            libva-dev
+            libva-dev \
+            desktop-file-utils \
+            appstream
 
       - name: Setup Compiler Environment
         run: |
@@ -94,6 +101,10 @@ jobs:
             -DCMAKE_CXX_STANDARD=20 \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
+      - name: Validate Linux Desktop Assets
+        run: |
+          python3 tools/validate_linux_assets.py
+
       - name: Build All Targets
         run: |
           cmake --build build -j $(nproc)
@@ -117,7 +128,165 @@ jobs:
           echo "Installation packaging verified successfully."
 
   # ============================================================================
-  # 2. UndefinedBehaviorSanitizer (UBSan) Job
+  # 2. Native Debian 12 (Bookworm) DEB Packaging & Verification
+  # ============================================================================
+  package-deb-debian12:
+    name: "Debian 12 Package (.deb, Bookworm Container)"
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Debian Build Dependencies
+        run: |
+          apt-get update
+          apt-get install -y \
+            build-essential \
+            cmake \
+            ninja-build \
+            pkg-config \
+            qt6-base-dev \
+            qt6-base-dev-tools \
+            libgl1-mesa-dev \
+            libglx-dev \
+            libegl1-mesa-dev \
+            libmpv-dev \
+            mpv \
+            ffmpeg \
+            libsqlite3-dev \
+            zlib1g-dev \
+            libxkbcommon-dev \
+            dpkg-dev \
+            file \
+            desktop-file-utils \
+            appstream \
+            python3 \
+            python3-pil \
+            git
+
+      - name: Configure CMake (Release)
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_STANDARD=20
+
+      - name: Validate Linux Desktop Integration Assets
+        run: |
+          python3 tools/validate_linux_assets.py
+
+      - name: Build JonakiPlayer
+        run: |
+          cmake --build build -j $(nproc)
+
+      - name: Verify Staged Install Tree
+        run: |
+          cmake --install build --prefix build/install-prefix
+          bash packaging/linux/verify_linux_package.sh --prefix build/install-prefix
+
+      - name: Build CPack DEB Package
+        run: |
+          cd build
+          cpack -G DEB
+
+      - name: Verify DEB Package Metadata & Clean-Room Integrity
+        run: |
+          DEB_FILE=$(ls build/jonakiplayer_*.deb | head -n1)
+          echo "Found DEB package: $DEB_FILE"
+          bash packaging/linux/verify_linux_package.sh --deb "$DEB_FILE"
+
+      - name: Upload Debian 12 DEB Package Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-debian12-deb
+          path: build/jonakiplayer_*.deb
+          retention-days: 7
+
+  # ============================================================================
+  # 3. Ubuntu 22.04 Standalone AppImage Build & Smoke Verification
+  # ============================================================================
+  package-appimage-ubuntu2204:
+    name: "Ubuntu 22.04 AppImage (linuxdeploy)"
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python Tooling
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install Pillow
+
+      - name: Install System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            cmake \
+            ninja-build \
+            pkg-config \
+            qt6-base-dev \
+            qt6-base-dev-tools \
+            libgl1-mesa-dev \
+            libglx-dev \
+            libegl1-mesa-dev \
+            libmpv-dev \
+            mpv \
+            ffmpeg \
+            libsqlite3-dev \
+            zlib1g-dev \
+            libxkbcommon-dev \
+            file \
+            wget \
+            desktop-file-utils \
+            appstream \
+            git
+
+      - name: Configure CMake (Release)
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_STANDARD=20
+
+      - name: Validate Linux Desktop Assets
+        run: |
+          python3 tools/validate_linux_assets.py
+
+      - name: Build All Targets
+        run: |
+          cmake --build build -j $(nproc)
+
+      - name: Package AppImage via linuxdeploy
+        run: |
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          bash packaging/linux/build_appimage.sh --build-dir build --dist-dir dist
+
+      - name: Smoke-Test Generated AppImage (--version)
+        run: |
+          APPIMAGE_FILE=$(ls dist/JonakiPlayer-*-x86_64.AppImage | head -n1)
+          chmod +x "$APPIMAGE_FILE"
+          echo "Executing: $APPIMAGE_FILE --appimage-extract-and-run --version"
+          OUTPUT=$("$APPIMAGE_FILE" --appimage-extract-and-run --version)
+          echo "AppImage --version output: $OUTPUT"
+          echo "$OUTPUT" | grep -q "0.1.0"
+          echo "AppImage smoke verification PASS."
+
+      - name: Upload Linux AppImage Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-ubuntu2204-appimage
+          path: dist/JonakiPlayer-*-x86_64.AppImage
+          retention-days: 7
+
+  # ============================================================================
+  # 4. UndefinedBehaviorSanitizer (UBSan) Job
   # ============================================================================
   sanitizer-ubsan:
     name: "Sanitizer: UBSan (Ubuntu 24.04, GCC)"
@@ -176,7 +345,7 @@ jobs:
           ctest --test-dir build-ubsan --output-on-failure --timeout 180
 
   # ============================================================================
-  # 3. AddressSanitizer & LeakSanitizer (ASan / LSan) Job
+  # 5. AddressSanitizer & LeakSanitizer (ASan / LSan) Job
   # ============================================================================
   sanitizer-asan:
     name: "Sanitizer: ASan + LSan (Ubuntu 24.04, Clang)"
@@ -241,7 +410,7 @@ jobs:
           ctest --test-dir build-asan --output-on-failure --timeout 180
 
   # ============================================================================
-  # 4. ThreadSanitizer (TSan) Job
+  # 6. ThreadSanitizer (TSan) Job
   # ============================================================================
   sanitizer-tsan:
     name: "Sanitizer: TSan (Ubuntu 24.04, Clang)"

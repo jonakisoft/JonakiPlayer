@@ -3,3 +3,5 @@
 *.desktop text eol=lf
 *.xml text eol=lf
 *.xml.in text eol=lf
+.github/workflows/*.yml text eol=lf
+.github/workflows/*.yaml text eol=lf

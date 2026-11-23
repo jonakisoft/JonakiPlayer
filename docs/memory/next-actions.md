@@ -35,11 +35,19 @@ This file maintains the immediate, ordered implementation tasks for active sessi
    - AppImage packaging recipe (`packaging/linux/build_appimage.sh`) and verification script (`packaging/linux/verify_linux_package.sh`) with pure LF line endings.
    - Verified 100% pass across static XML/desktop/icon assertions and all 23 CTest regression targets.
 
+4. [x] **Wave 10.4 — Cross-Platform CI, Automated Release Pipeline & Remote CI Verification (Completed & CI Configured):**
+   - Windows script CI runner hardening: dynamic MSYS2 discovery in `tools/package_windows_release.py` and temporary screenshot isolation in `tools/verify_standalone_package.py`.
+   - Created `.github/workflows/windows-ci.yml`: MSYS2 UCRT64 setup, Ninja Release build, 23/23 CTest, packaging, and standalone verification.
+   - Extended `.github/workflows/linux-ci.yml`: added `package-deb-debian12` in Debian 12 Bookworm container and `package-appimage-ubuntu2204` using `linuxdeploy`.
+   - Created `.github/workflows/release.yml`: parallel multi-platform build, consolidated `SHA256SUMS.txt`, and draft GitHub Release publication.
+   - Validated all 3 workflow YAMLs via `tools/validate_workflows.py`.
+   - Re-verified Windows packaging & verification suite locally with zero tracked tree modifications.
+
 ---
 
-## Next Wave: Wave 10.4 — Linux CI Integration & Release Engineering
+## Next Wave: Wave 10.5 — Release Documentation, Manual Debian Desktop / 2-Hour Soak Validation & M10 Closure
 
-*Awaiting explicit user authorization before starting Wave 10.4.*
+*Awaiting explicit user authorization before starting Wave 10.5.*
 
 ---
 

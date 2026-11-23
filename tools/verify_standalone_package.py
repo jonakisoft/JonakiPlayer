@@ -104,7 +104,7 @@ def verify_checksums(dist_dir: Path) -> dict:
 
     return records
 
-def verify_portable_zip(zip_path: Path, evidence_dir: Path) -> None:
+def verify_portable_zip(zip_path: Path, evidence_dir: Path | None = None) -> None:
     """Verify extraction, standalone execution, and data isolation of portable ZIP."""
     print(f"\n--- 2. Verifying Portable ZIP Distribution: {zip_path.name} ---")
     temp_extract = Path(tempfile.mkdtemp(prefix="jonaki_verify_portable_"))
@@ -151,8 +151,8 @@ def verify_portable_zip(zip_path: Path, evidence_dir: Path) -> None:
         assert "JonakiPlayer" in res.stdout and "0.1.0" in res.stdout, f"Unexpected --version output: {res.stdout}"
         print(f"  PASS: --version returned: {res.stdout.strip()}")
 
-        # Test B: Offscreen run with screen capture
-        evidence_png = evidence_dir / "portable_verification_run.png"
+        # Test B: Offscreen run with screen capture (saved to temporary test directory by default)
+        evidence_png = (evidence_dir / "portable_verification_run.png") if evidence_dir else (temp_extract / "portable_verification_run.png")
         if evidence_png.exists():
             evidence_png.unlink()
 
@@ -180,7 +180,7 @@ def verify_portable_zip(zip_path: Path, evidence_dir: Path) -> None:
         shutil.rmtree(temp_extract, ignore_errors=True)
         shutil.rmtree(fake_user, ignore_errors=True)
 
-def verify_installer_lifecycle(setup_exe: Path, evidence_dir: Path) -> None:
+def verify_installer_lifecycle(setup_exe: Path, evidence_dir: Path | None = None) -> None:
     """Verify Inno Setup silent install, non-portable data routing, upgrade preservation, and uninstall."""
     print(f"\n--- 3. Verifying Inno Setup 6 Installer Lifecycle: {setup_exe.name} ---")
     temp_install = Path(tempfile.mkdtemp(prefix="jonaki_verify_install_"))
@@ -212,7 +212,7 @@ def verify_installer_lifecycle(setup_exe: Path, evidence_dir: Path) -> None:
 
         # 2. Execution and Standard APPDATA routing check
         env = get_sanitized_env(temp_install, fake_user)
-        inst_evidence_png = evidence_dir / "installer_verification_run.png"
+        inst_evidence_png = (evidence_dir / "installer_verification_run.png") if evidence_dir else (temp_install / "installer_verification_run.png")
         if inst_evidence_png.exists():
             inst_evidence_png.unlink()
 
@@ -276,10 +276,12 @@ def main():
                         help="Distribution directory containing release packages")
     parser.add_argument("--skip-installer", action="store_true",
                         help="Skip installer lifecycle verification")
+    parser.add_argument("--evidence-dir", type=Path, default=None,
+                        help="Optional directory to save verification screenshots (defaults to temporary directory)")
     args = parser.parse_args()
 
-    evidence_dir = PROJECT_ROOT / "docs" / "reverse-engineering" / "evidence"
-    evidence_dir.mkdir(parents=True, exist_ok=True)
+    if args.evidence_dir:
+        args.evidence_dir.mkdir(parents=True, exist_ok=True)
 
     print("================================================================================")
     print("JonakiPlayer - Windows Release Package Verification Suite")
@@ -296,13 +298,13 @@ def main():
     portable_zip = portable_zips[0]
 
     # 3. Verify Portable ZIP
-    verify_portable_zip(portable_zip, evidence_dir)
+    verify_portable_zip(portable_zip, args.evidence_dir)
 
     # 4. Verify Installer (if present and not skipped)
     if not args.skip_installer:
         setup_exes = list(args.dist_dir.glob("JonakiPlayer-*-windows-x64-setup.exe"))
         if setup_exes:
-            verify_installer_lifecycle(setup_exes[0], evidence_dir)
+            verify_installer_lifecycle(setup_exes[0], args.evidence_dir)
         else:
             print("\nNotice: No setup installer found in dist/; skipping installer lifecycle.")
 

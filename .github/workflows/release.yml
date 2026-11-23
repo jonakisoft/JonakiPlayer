@@ -1,0 +1,307 @@
+name: Release Build & Distribution Pipeline (Wave 10.4)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ============================================================================
+  # 1. Windows x64 Build & Packaging (Portable ZIP + Inno Setup Installer)
+  # ============================================================================
+  build-windows:
+    name: "Build Windows x64 Release Artifacts"
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python Tooling
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install Pillow
+
+      - name: Setup MSYS2 UCRT64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          path-type: inherit
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-svg
+            mingw-w64-ucrt-x86_64-mpv
+            mingw-w64-ucrt-x86_64-sqlite3
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-binutils
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-ffmpeg
+
+      - name: Ensure Inno Setup 6
+        shell: bash
+        run: |
+          if ! which iscc >/dev/null 2>&1 && [ ! -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ] && [ ! -f "/c/Program Files/Inno Setup 6/ISCC.exe" ]; then
+            echo "Installing Inno Setup via Chocolatey..."
+            choco install innosetup --no-progress -y
+            if [ -d "/c/Program Files (x86)/Inno Setup 6" ]; then
+              echo "C:\Program Files (x86)\Inno Setup 6" >> $GITHUB_PATH
+            elif [ -d "/c/Program Files/Inno Setup 6" ]; then
+              echo "C:\Program Files\Inno Setup 6" >> $GITHUB_PATH
+            fi
+          fi
+
+      - name: Configure CMake (Release)
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=20
+
+      - name: Build All Targets
+        run: |
+          cmake --build build -j 2
+
+      - name: Package Windows Release (Portable ZIP + Inno Setup)
+        run: |
+          python tools/package_windows_release.py --mode all
+
+      - name: Run Standalone Package Verification Suite
+        run: |
+          python tools/verify_standalone_package.py
+
+      - name: Upload Windows Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: |
+            dist/JonakiPlayer-*-windows-x64-portable.zip
+            dist/JonakiPlayer-*-windows-x64-setup.exe
+          retention-days: 7
+
+  # ============================================================================
+  # 2. Linux Debian 12 (Bookworm) DEB Package
+  # ============================================================================
+  build-linux-deb:
+    name: "Build Linux Debian 12 DEB Package"
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Debian Build Dependencies
+        run: |
+          apt-get update
+          apt-get install -y \
+            build-essential \
+            cmake \
+            ninja-build \
+            pkg-config \
+            qt6-base-dev \
+            qt6-base-dev-tools \
+            libgl1-mesa-dev \
+            libglx-dev \
+            libegl1-mesa-dev \
+            libmpv-dev \
+            mpv \
+            ffmpeg \
+            libsqlite3-dev \
+            zlib1g-dev \
+            libxkbcommon-dev \
+            dpkg-dev \
+            file \
+            desktop-file-utils \
+            appstream \
+            python3 \
+            python3-pil \
+            git
+
+      - name: Configure CMake (Release)
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_STANDARD=20
+
+      - name: Validate Linux Desktop Assets
+        run: |
+          python3 tools/validate_linux_assets.py
+
+      - name: Build JonakiPlayer
+        run: |
+          cmake --build build -j $(nproc)
+
+      - name: Verify Staged Install Tree
+        run: |
+          cmake --install build --prefix build/install-prefix
+          bash packaging/linux/verify_linux_package.sh --prefix build/install-prefix
+
+      - name: Build CPack DEB Package
+        run: |
+          cd build
+          cpack -G DEB
+
+      - name: Verify DEB Package Metadata
+        run: |
+          DEB_FILE=$(ls build/jonakiplayer_*.deb | head -n1)
+          bash packaging/linux/verify_linux_package.sh --deb "$DEB_FILE"
+
+      - name: Upload Linux DEB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-deb
+          path: build/jonakiplayer_*.deb
+          retention-days: 7
+
+  # ============================================================================
+  # 3. Linux Ubuntu 22.04 Standalone AppImage
+  # ============================================================================
+  build-linux-appimage:
+    name: "Build Linux Ubuntu 22.04 AppImage"
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python Tooling
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install Pillow
+
+      - name: Install System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            cmake \
+            ninja-build \
+            pkg-config \
+            qt6-base-dev \
+            qt6-base-dev-tools \
+            libgl1-mesa-dev \
+            libglx-dev \
+            libegl1-mesa-dev \
+            libmpv-dev \
+            mpv \
+            ffmpeg \
+            libsqlite3-dev \
+            zlib1g-dev \
+            libxkbcommon-dev \
+            file \
+            wget \
+            desktop-file-utils \
+            appstream \
+            git
+
+      - name: Configure CMake (Release)
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_STANDARD=20
+
+      - name: Validate Linux Desktop Assets
+        run: |
+          python3 tools/validate_linux_assets.py
+
+      - name: Build All Targets
+        run: |
+          cmake --build build -j $(nproc)
+
+      - name: Package AppImage via linuxdeploy
+        run: |
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          bash packaging/linux/build_appimage.sh --build-dir build --dist-dir dist
+
+      - name: Smoke-Test AppImage (--version)
+        run: |
+          APPIMAGE_FILE=$(ls dist/JonakiPlayer-*-x86_64.AppImage | head -n1)
+          chmod +x "$APPIMAGE_FILE"
+          OUTPUT=$("$APPIMAGE_FILE" --appimage-extract-and-run --version)
+          echo "AppImage --version output: $OUTPUT"
+          echo "$OUTPUT" | grep -q "0.1.0"
+
+      - name: Upload Linux AppImage Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-appimage
+          path: dist/JonakiPlayer-*-x86_64.AppImage
+          retention-days: 7
+
+  # ============================================================================
+  # 4. Consolidate Checksums & Create Draft GitHub Release
+  # ============================================================================
+  publish-release:
+    name: "Consolidate Artifacts & Draft Release"
+    needs: [build-windows, build-linux-deb, build-linux-appimage]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Create Release Staging Directory
+        run: mkdir -p release-staging
+
+      - name: Download Windows Release Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-windows
+          path: release-staging
+
+      - name: Download Linux DEB Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release-linux-deb
+          path: release-staging
+
+      - name: Download Linux AppImage Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release-linux-appimage
+          path: release-staging
+
+      - name: Generate Consolidated SHA256SUMS.txt
+        run: |
+          cd release-staging
+          rm -f SHA256SUMS.txt
+          sha256sum * > SHA256SUMS.txt
+          echo "=== Consolidated Checksums ==="
+          cat SHA256SUMS.txt
+
+      - name: Upload Consolidated Release Bundle Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-bundle-consolidated
+          path: release-staging/*
+          retention-days: 14
+
+      - name: Create Draft GitHub Release (on v* Tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            release-staging/*
+            packaging/THIRD_PARTY_NOTICES.txt
+            LICENSE
