@@ -39,6 +39,11 @@ public:
     void scanThemes();
 
     /**
+     * @brief Adds an additional directory to the theme discovery search paths.
+     */
+    void addSearchPath(const QString& path);
+
+    /**
      * @brief Returns all discovered and validated themes.
      */
     QList<ThemeManifest> availableThemes() const;

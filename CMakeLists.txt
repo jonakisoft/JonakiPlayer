@@ -6,6 +6,24 @@ project(JonakiPlayer
     LANGUAGES C CXX
 )
 
+# Git commit detection for versioning
+execute_process(
+    COMMAND git rev-parse --short HEAD
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    OUTPUT_VARIABLE JONAKI_GIT_COMMIT
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+)
+if(NOT JONAKI_GIT_COMMIT)
+    set(JONAKI_GIT_COMMIT "unknown")
+endif()
+
+configure_file(
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/Version.h.in
+    ${CMAKE_CURRENT_BINARY_DIR}/generated/core/Version.h
+    @ONLY
+)
+
 # Enforce C++20 standard
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -122,6 +140,7 @@ endif()
 # Include directories
 include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_BINARY_DIR}/generated
     ${MPV_INCLUDE_DIRS}
 )
 
@@ -131,6 +150,8 @@ set(CORE_SOURCES
     src/core/Logger.h
     src/core/Constants.h
     src/core/EventBus.h
+    src/core/AppPaths.cpp
+    src/core/AppPaths.h
 )
 
 set(SETTINGS_SOURCES
@@ -242,6 +263,8 @@ set(APP_SOURCES
     src/application/main.cpp
     src/application/JonakiApplication.cpp
     src/application/JonakiApplication.h
+    src/application/SingleInstanceGuard.cpp
+    src/application/SingleInstanceGuard.h
 )
 
 set(RESOURCE_SOURCES
@@ -249,7 +272,12 @@ set(RESOURCE_SOURCES
 )
 
 if(WIN32)
-    list(APPEND RESOURCE_SOURCES resources/icons/jonaki.rc)
+    configure_file(
+        ${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/jonaki.rc.in
+        ${CMAKE_CURRENT_BINARY_DIR}/generated/resources/jonaki.rc
+        @ONLY
+    )
+    list(APPEND RESOURCE_SOURCES ${CMAKE_CURRENT_BINARY_DIR}/generated/resources/jonaki.rc)
 endif()
 
 # Main Executable
@@ -289,6 +317,9 @@ if(WIN32)
 elseif(UNIX AND NOT APPLE)
     target_link_libraries(JonakiPlayer PRIVATE Threads::Threads GL)
 endif()
+
+# Copy native clean-room themes into build directory for local execution and testing
+file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/resources/themes/ DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/themes)
 
 # Enable Testing
 enable_testing()

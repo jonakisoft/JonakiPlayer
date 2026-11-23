@@ -158,6 +158,7 @@ add_executable(PreferencesDialogTest
     ../src/theme/ThemeManifest.cpp
     ../src/theme/NativeThemeLoader.cpp
     ../src/theme/ThemeManager.cpp
+    ../src/core/AppPaths.cpp
     ../src/ui/SkinRenderer.cpp
     ../src/ui/NinePatchRenderer.cpp
     ../src/ui/PlayPauseOverlayWidget.cpp
@@ -217,6 +218,7 @@ add_executable(OpenUrlDialogTest
     ../src/theme/ThemeManifest.cpp
     ../src/theme/NativeThemeLoader.cpp
     ../src/theme/ThemeManager.cpp
+    ../src/core/AppPaths.cpp
     ../src/ui/SkinRenderer.cpp
     ../src/ui/NinePatchRenderer.cpp
     ../src/ui/PlayPauseOverlayWidget.cpp
@@ -376,6 +378,7 @@ add_executable(ThemeManagerTest
     ../src/theme/ThemeManifest.cpp
     ../src/theme/NativeThemeLoader.cpp
     ../src/theme/ThemeManager.cpp
+    ../src/core/AppPaths.cpp
     ../src/settings/SettingsManager.cpp
     ../src/ui/SkinRenderer.cpp
     ../src/ui/NinePatchRenderer.cpp
@@ -436,6 +439,7 @@ add_executable(AppVisualRegressionTest
     ../src/theme/ThemeManifest.cpp
     ../src/theme/NativeThemeLoader.cpp
     ../src/theme/ThemeManager.cpp
+    ../src/core/AppPaths.cpp
     ../src/settings/SettingsManager.cpp
     ../src/settings/SettingsTransaction.cpp
     ../src/core/Logger.cpp
@@ -481,6 +485,7 @@ add_executable(SkinButtonTest
     ../src/theme/ThemeManifest.cpp
     ../src/theme/NativeThemeLoader.cpp
     ../src/theme/ThemeManager.cpp
+    ../src/core/AppPaths.cpp
     ../src/settings/SettingsManager.cpp
     ../src/core/Logger.cpp
     ../resources/resources.qrc
@@ -599,6 +604,7 @@ add_executable(SubsystemHardeningTest
     ../src/subtitles/SubtitleManager.cpp
     ../src/network/UrlValidator.cpp
     ../src/theme/ThemeManager.cpp
+    ../src/core/AppPaths.cpp
     ../src/theme/ThemeManifest.cpp
     ../src/theme/NativeThemeLoader.cpp
     ../src/ui/SkinRenderer.cpp
@@ -635,6 +641,43 @@ endif()
 
 add_test(NAME SubsystemHardeningTest COMMAND SubsystemHardeningTest)
 
+# 23. Release Readiness & Single-Instance IPC Tests (Milestone M10 Wave 10.1)
+add_executable(ReleaseReadinessTest
+    unit/test_release_readiness.cpp
+    ../src/core/AppPaths.cpp
+    ../src/core/Logger.cpp
+    ../src/application/SingleInstanceGuard.cpp
+    ../src/theme/ThemeManager.cpp
+    ../src/theme/ThemeManifest.cpp
+    ../src/theme/NativeThemeLoader.cpp
+    ../src/ui/SkinRenderer.cpp
+    ../src/ui/NinePatchRenderer.cpp
+    ../src/ui/PotPlayerSkinCompiler.cpp
+    ../src/ui/SkinParser.cpp
+    ../src/ui/PaletteSampler.cpp
+    ../src/ui/DsfArchiveExtractor.cpp
+    ../src/settings/SettingsManager.cpp
+    ../resources/resources.qrc
+)
+
+target_link_libraries(ReleaseReadinessTest PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Network
+    Qt6::Test
+    ZLIB::ZLIB
+)
+
+if(WIN32)
+    target_compile_definitions(ReleaseReadinessTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(ReleaseReadinessTest PRIVATE dwmapi shell32 user32)
+elseif(UNIX AND NOT APPLE)
+    target_link_libraries(ReleaseReadinessTest PRIVATE Threads::Threads GL)
+endif()
+
+add_test(NAME ReleaseReadinessTest COMMAND ReleaseReadinessTest)
+
 # Ensure all CTest targets run in headless offscreen mode and with ucrt64 bin first on Windows
 if(WIN32)
     set_tests_properties(
@@ -660,7 +703,8 @@ if(WIN32)
         CorruptedMediaTest
         TelemetryBenchmarkTest
         SubsystemHardeningTest
-        PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PATH=C:/msys64/ucrt64/bin;$ENV{PATH}"
+        ReleaseReadinessTest
+        PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PATH=C:/msys64/ucrt64/bin;$ENV{PATH};JONAKI_THEMES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/../resources/themes"
     )
 else()
     set_tests_properties(
@@ -686,7 +730,8 @@ else()
         CorruptedMediaTest
         TelemetryBenchmarkTest
         SubsystemHardeningTest
-        PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        ReleaseReadinessTest
+        PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;JONAKI_THEMES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/../resources/themes"
     )
 endif()
 

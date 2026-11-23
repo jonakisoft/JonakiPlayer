@@ -127,9 +127,18 @@ void ThemeManagerTest::testLoadThreeThemes() {
     QStringList themeIds = {"default_dark", "classic_navy", "clean_light"};
 
     for (const auto& tid : themeIds) {
-        QString dir = QString("resources/themes/%1").arg(tid);
+        QString dir = QString("themes/%1").arg(tid);
         if (!QFile::exists(dir + "/theme.json")) {
-            dir = QString("F:/Projects/JonakiPlayer/resources/themes/%1").arg(tid);
+            dir = QString("resources/themes/%1").arg(tid);
+        }
+        if (!QFile::exists(dir + "/theme.json")) {
+            dir = QString("../resources/themes/%1").arg(tid);
+        }
+        if (!QFile::exists(dir + "/theme.json")) {
+            QByteArray envThemes = qgetenv("JONAKI_THEMES_DIR");
+            if (!envThemes.isEmpty()) {
+                dir = QString::fromLocal8Bit(envThemes) + "/" + tid;
+            }
         }
 
         SkinThemeModel model;

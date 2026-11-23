@@ -1,6 +1,7 @@
 #include "ThemeManager.h"
 #include "../settings/SettingsManager.h"
 #include "../core/Logger.h"
+#include "../core/AppPaths.h"
 #include "../ui/PotPlayerSkinCompiler.h"
 #include "../ui/PaletteSampler.h"
 
@@ -22,14 +23,31 @@ ThemeManager::ThemeManager() {
     m_activeModel = createEmbeddedFallbackModel();
     m_activeThemeId = "embedded_dark";
 
-    // Setup default search paths
-    m_searchPaths.append("resources/themes");
-    m_searchPaths.append("F:/Projects/JonakiPlayer/resources/themes");
-    m_searchPaths.append(QCoreApplication::applicationDirPath() + "/themes");
-    m_searchPaths.append(QCoreApplication::applicationDirPath() + "/../share/jonaki/themes");
+    // 1. Environment variable override (if set by test/environment)
+    QByteArray envThemes = qgetenv("JONAKI_THEMES_DIR");
+    if (!envThemes.isEmpty()) {
+        m_searchPaths.append(QString::fromLocal8Bit(envThemes));
+    }
+
+    // 2. Application-relative paths (portable / installed / build tree layouts)
+    QString appDir = QCoreApplication::applicationDirPath();
+    if (!appDir.isEmpty()) {
+        m_searchPaths.append(appDir + "/themes");
+        m_searchPaths.append(appDir + "/../themes");
+        m_searchPaths.append(appDir + "/../../resources/themes");
+        m_searchPaths.append(appDir + "/../share/jonaki/themes");
+    }
+
+    // 3. User themes directory via AppPaths
+    m_searchPaths.append(AppPaths::userThemesDir());
+
+    // 4. Linux standard system installation paths
     m_searchPaths.append("/usr/share/jonaki/themes");
     m_searchPaths.append("/usr/local/share/jonaki/themes");
-    m_searchPaths.append(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/themes");
+
+    // 5. Working-directory relative paths
+    m_searchPaths.append("resources/themes");
+    m_searchPaths.append("themes");
 }
 
 void ThemeManager::initialize(const QString& preferredThemeId) {
@@ -88,6 +106,12 @@ void ThemeManager::scanThemes() {
     }
 
     emit themeListUpdated();
+}
+
+void ThemeManager::addSearchPath(const QString& path) {
+    if (!path.isEmpty() && !m_searchPaths.contains(path)) {
+        m_searchPaths.append(path);
+    }
 }
 
 QList<ThemeManifest> ThemeManager::availableThemes() const {

@@ -4,7 +4,27 @@ This file maintains the immediate, ordered implementation tasks for active sessi
 
 ---
 
-## Active Milestone: M9 — Stability, Performance & Hardening
+## Active Milestone: M10 — Packaging & Cross-Platform Release Engineering
+
+### Completed Waves:
+1. [x] **Wave 10.1 — Application Release Readiness (Cross-Platform Core) (Completed & Verified):**
+   - Single-source versioning (`0.1.0`): CMake `project(VERSION)` driving `Version.h.in`, `jonaki.rc.in`, `setApplicationVersion`, and `--version` / `-v` CLI handler.
+   - Centralized path resolution & portable mode (`AppPaths`): 3-tier routing (`portable.flag` -> `data/`, local INI -> appDir, or `AppDataLocation`), pure testable helpers, refactored `JonakiApplication`, `MainWindow`, and `ThemeManager`.
+   - Eliminated hardcoded developer path `"F:/Projects/JonakiPlayer/resources/themes"` from `ThemeManager.cpp`; verified zero occurrences of `F:/Projects` in `src/`.
+   - Windows Application Manifest (`jonaki.manifest`): Common Controls v6, `asInvoker`, Windows 10/11 compatibility (`{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}`), `PerMonitorV2` DPI awareness, `longPathAware`. Verified embedded in PE executable.
+   - Cross-Platform Single-Instance IPC (`SingleInstanceGuard`): User-scoped `QLocalServer`/`QLocalSocket` argument forwarding, window activation/raising, stale socket recovery, and automated test/headless bypass.
+   - Automated unit test target `ReleaseReadinessTest` (#23 in CTest) passing 12/12 test scenarios in 0.71s.
+   - Full regression pass: 23/23 CTest targets passing 100% in 163.75s.
+
+---
+
+## Next Wave: Wave 10.2 — Windows Packaging & Installer Engineering
+
+*Awaiting explicit user authorization before starting Wave 10.2.*
+
+---
+
+## Completed Milestones: M9 — Stability, Performance & Hardening
 
 ### Completed Waves:
 1. [x] **Wave 9.1 — Thread Safety, Asynchronous Teardown & Callback Synchronization (Completed & Verified):**

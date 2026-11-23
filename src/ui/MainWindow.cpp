@@ -17,6 +17,7 @@
 #include "../subtitles/SubtitleManager.h"
 #include "../core/Constants.h"
 #include "../core/Logger.h"
+#include "../core/AppPaths.h"
 #include "../settings/SettingsManager.h"
 #include "../playback/MpvPlaybackEngine.h"
 #include "../video/VideoOpenGLWidget.h"
@@ -83,11 +84,8 @@ void MainWindow::setupEngine() {
         Logger::error("Failed to initialize MpvPlaybackEngine in MainWindow.");
     }
 
-    // Initialize Resume Store SQLite database in AppData
-    QString appDataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    QDir().mkpath(appDataDir);
-    QString sdbPath = appDataDir + "/MediaInfo.sdb";
-    ResumeStore::instance().initialize(sdbPath.toStdString());
+    // Initialize Resume Store SQLite database via AppPaths
+    ResumeStore::instance().initialize(AppPaths::resumeDbPath().toStdString());
 
     m_playlistController = std::make_unique<PlaylistController>(m_engine.get(), this);
     m_subtitleManager = std::make_unique<SubtitleManager>(m_engine.get());

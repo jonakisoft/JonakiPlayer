@@ -1,8 +1,11 @@
 #include "JonakiApplication.h"
+#include "SingleInstanceGuard.h"
 #include "../ui/MainWindow.h"
 #include "../playback/IPlaybackEngine.h"
 #include "../playback/MpvPlaybackEngine.h"
 #include "../core/Logger.h"
+#include "../core/Constants.h"
+#include "../core/AppPaths.h"
 #include "../settings/SettingsManager.h"
 #include <QStandardPaths>
 #include <QDir>
@@ -13,6 +16,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QTextStream>
+#include <iostream>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -73,6 +77,7 @@ static double getProcessCpuPercent(qint64& lastCpuTimeMs, qint64& lastWallTimeMs
                        (usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1000;
     }
 #endif
+
     double cpuPercent = 0.0;
     if (lastWallTimeMs > 0 && nowWall > lastWallTimeMs) {
         qint64 wallDelta = nowWall - lastWallTimeMs;
@@ -90,6 +95,7 @@ JonakiApplication::JonakiApplication(int& argc, char** argv)
     : QApplication(argc, argv) {
     setApplicationName("JonakiPlayer");
     setApplicationDisplayName("JonakiPlayer");
+    setApplicationVersion(QString::fromUtf8(APP_VERSION.data()));
     setWindowIcon(QIcon(":/icons/app_icon.png"));
 }
 
@@ -173,18 +179,66 @@ void JonakiApplication::recordTelemetrySample() {
     }
 }
 
-bool JonakiApplication::init() {
-    // Configure paths
-    QString appDataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    QDir().mkpath(appDataDir);
-    QString logFile = appDataDir + "/JonakiPlayer.log";
-    Logger::init(logFile.toStdString());
+void JonakiApplication::handleForwardedArguments(const QStringList& arguments) {
+    if (!m_mainWindow) return;
+
+    m_mainWindow->show();
+    m_mainWindow->raise();
+    m_mainWindow->activateWindow();
+#ifdef Q_OS_WIN
+    HWND hwnd = reinterpret_cast<HWND>(m_mainWindow->winId());
+    SetForegroundWindow(hwnd);
+#endif
+
+    for (const QString& arg : arguments) {
+        if (!arg.startsWith('-') && !arg.isEmpty()) {
+            if (m_mainWindow->engine()) {
+                m_mainWindow->engine()->loadMedia(arg.toStdString());
+            }
+            break;
+        }
+    }
+}
+
+bool JonakiApplication::init(int* exitCode) {
+    if (exitCode) *exitCode = 0;
+
+    const QStringList args = arguments();
+
+    // 1. Early CLI commands: --version / -v
+    for (int i = 1; i < args.size(); ++i) {
+        if (args[i] == "--version" || args[i] == "-v") {
+            std::cout << "JonakiPlayer " << APP_VERSION << " (" << GIT_COMMIT << ")" << std::endl;
+            return false;
+        }
+    }
+
+    // 2. Single-Instance Check & Argument Forwarding
+    if (!SingleInstanceGuard::shouldBypass(args)) {
+        m_singleInstanceGuard = std::make_unique<SingleInstanceGuard>(QString(), this);
+        QStringList forwardedArgs;
+        for (int i = 1; i < args.size(); ++i) {
+            forwardedArgs.append(args[i]);
+        }
+        if (!m_singleInstanceGuard->tryAcquire(forwardedArgs)) {
+            // Forwarded arguments to existing primary instance; exit secondary cleanly
+            return false;
+        }
+        connect(m_singleInstanceGuard.get(), &SingleInstanceGuard::argumentsReceived,
+                this, &JonakiApplication::handleForwardedArguments);
+    }
+
+    // 3. Centralized path resolution & portable mode routing
+    QString appDataDir = AppPaths::appDataDir();
+    Logger::init(AppPaths::logFilePath().toStdString());
 
     Logger::info("Starting JonakiPlayer...");
+    if (AppPaths::isPortableMode()) {
+        Logger::info("Running in PORTABLE mode (data directory: " + appDataDir.toStdString() + ")");
+    }
 
     // Load Settings
-    QString settingsFile = appDataDir + "/JonakiPlayer.ini";
-    SettingsManager::instance().loadFromFile(settingsFile.toStdString());
+    SettingsManager::instance().loadFromFile(AppPaths::configFilePath().toStdString());
 
     // Create & Show Main Window
     m_mainWindow = std::make_unique<MainWindow>();
@@ -197,7 +251,6 @@ bool JonakiApplication::init() {
     QString hwdecProfile;
     bool startMuted = false;
 
-    const QStringList args = arguments();
     for (int i = 1; i < args.size(); ++i) {
         if (args[i] == "--capture" && i + 1 < args.size()) {
             captureFile = args[++i];
@@ -214,6 +267,8 @@ bool JonakiApplication::init() {
             hwdecProfile = args[++i];
         } else if (args[i] == "--start-muted") {
             startMuted = true;
+        } else if (args[i] == "--new-instance") {
+            // Handled in shouldBypass
         } else if (args[i] == "-platform" && i + 1 < args.size()) {
             ++i;
         } else if (!args[i].startsWith("-") && mediaToOpen.isEmpty()) {

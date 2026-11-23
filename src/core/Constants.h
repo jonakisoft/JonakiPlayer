@@ -1,11 +1,12 @@
 #pragma once
 
+#include "core/Version.h"
 #include <string_view>
 
 namespace Jonaki {
 
 constexpr std::string_view APP_NAME = "JonakiPlayer";
-constexpr std::string_view APP_VERSION = "0.1.0";
+constexpr std::string_view APP_VERSION = VERSION_STRING;
 constexpr std::string_view APP_ORG = "JonakiPlayerTeam";
 
 // PotPlayer default command strings
