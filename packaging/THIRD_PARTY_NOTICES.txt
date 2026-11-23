@@ -1,0 +1,121 @@
+================================================================================
+JonakiPlayer - Third-Party Software Notices and Distribution Disclaimers
+================================================================================
+
+JonakiPlayer is free and open-source software licensed under the GNU General
+Public License, Version 3 (GPL-3.0).
+
+This distribution includes or links to third-party open-source libraries and
+runtime components. This document provides notice of the open-source software
+components, their respective licenses, and source code availability obligations.
+
+Clean-Room Engineering Statement:
+JonakiPlayer is an independent, clean-room reimplementation designed and developed
+from the ground up. JonakiPlayer does not contain, distribute, or incorporate any
+proprietary binary code, decompiled source code, skin files (.dsf), or copyrighted
+artwork from Daum/Kakao PotPlayer. All native themes, icons, and UI logic are
+clean-room authored.
+
+--------------------------------------------------------------------------------
+1. Qt 6 Framework
+--------------------------------------------------------------------------------
+License: GNU Lesser General Public License version 3 (LGPLv3) /
+         GNU General Public License version 3 (GPLv3)
+Copyright: (C) 2026 The Qt Company Ltd. and other contributors.
+Website: https://www.qt.io/
+
+JonakiPlayer links dynamically to the Qt 6 libraries (Qt6Core, Qt6Gui,
+Qt6Widgets, Qt6Network, Qt6Svg, and Qt QPA platform plugins). In accordance with
+the LGPLv3 license terms, recipients are permitted to modify or replace these
+dynamically linked Qt libraries. The complete source code for Qt is available at:
+https://download.qt.io/official_releases/qt/
+
+--------------------------------------------------------------------------------
+2. libmpv
+--------------------------------------------------------------------------------
+License: GNU General Public License version 2 or later (GPLv2+) /
+         GNU Lesser General Public License version 2.1 or later (LGPLv2.1+)
+Copyright: (C) mpv developers
+Website: https://mpv.io/
+
+JonakiPlayer links dynamically to libmpv (mpv-2.dll) for video decoding,
+demuxing, filtering, and hardware-accelerated playback rendering.
+Source code for libmpv is available at:
+https://github.com/mpv-player/mpv
+
+--------------------------------------------------------------------------------
+3. FFmpeg and Multimedia Codec Libraries
+--------------------------------------------------------------------------------
+License: GNU Lesser General Public License version 2.1 or later (LGPLv2.1+) /
+         GNU General Public License version 2 or later (GPLv2+)
+Copyright: (C) 2000-2026 the FFmpeg developers
+Website: https://ffmpeg.org/
+
+The binary distribution includes runtime shared libraries from the FFmpeg project
+(avcodec, avformat, avutil, avfilter, avdevice, swscale, swresample) and associated
+multimedia codecs and rendering libraries bundled via the MSYS2 UCRT64 distribution,
+including but not limited to:
+- libass (ISC License)
+- libbluray (LGPLv2.1+)
+- libdav1d (BSD 2-Clause License)
+- libvpx (BSD 3-Clause License)
+- libaom (BSD 2-Clause License with patent grant)
+- libx264 (GNU GPLv2+)
+- libx265 (GNU GPLv2+)
+- libfontconfig, libfreetype, libfribidi, libharfbuzz, libiconv
+
+Source code for FFmpeg and codec libraries is available from their upstream
+repositories and via MSYS2 package source repositories:
+https://github.com/msys2/MINGW-packages
+
+--------------------------------------------------------------------------------
+4. SQLite
+--------------------------------------------------------------------------------
+License: Public Domain / SQLite Blessing
+Website: https://www.sqlite.org/
+
+The SQLite database engine (used by JonakiPlayer's ResumeStore for playback state
+and bookmark persistence) is dedicated to the public domain by its authors:
+"May you do good and not evil. May you find forgiveness for yourself and forgive
+others. May you share freely, never taking more than you give."
+
+--------------------------------------------------------------------------------
+5. zlib Data Compression Library
+--------------------------------------------------------------------------------
+License: zlib License
+Copyright: (C) 1995-2024 Jean-loup Gailly and Mark Adler
+Website: https://www.zlib.net/
+
+--------------------------------------------------------------------------------
+6. OpenSSL / LibreSSL / Cryptography Runtimes
+--------------------------------------------------------------------------------
+License: Apache License 2.0
+Copyright: (C) 1998-2026 The OpenSSL Project Authors. All rights reserved.
+Website: https://www.openssl.org/
+
+--------------------------------------------------------------------------------
+7. MinGW-w64 and GCC Runtime Libraries
+--------------------------------------------------------------------------------
+License: GNU General Public License version 3 with GCC Runtime Library Exception
+Copyright: (C) Free Software Foundation, Inc.
+Website: https://gcc.gnu.org/
+
+Runtime libraries including libstdc++-6.dll, libgcc_s_seh-1.dll, and
+libwinpthread-1.dll are distributed under the terms of the GNU General Public
+License Version 3, with the GCC Runtime Library Exception Version 3.1, which
+permits propagating the combined work without requiring the independent code of
+the non-GCC parts to be licensed under the GPL exception terms.
+
+--------------------------------------------------------------------------------
+8. Upstream MSYS2 Package Provenance & Source Offer
+--------------------------------------------------------------------------------
+Precompiled Windows binary components distributed with JonakiPlayer are built
+against and packaged from the MSYS2 UCRT64 toolchain environment.
+In accordance with GPL obligations for all GPL-licensed libraries bundled in
+binary form, source code packages and package build recipes are available at:
+https://github.com/msys2/MINGW-packages
+
+JonakiPlayer's own complete source code is maintained and publicly available at:
+https://github.com/your-org/JonakiPlayer
+(or applicable project repository).
+================================================================================

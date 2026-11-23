@@ -159,14 +159,14 @@ flowchart TD
 ### M9 — Stability, Performance & Hardening
 - **Objective:** Profile resource consumption, memory leaks, long-duration playback stability, stress-test media formats, validate Linux build/runtime, and expand edge-case coverage.
 - **Tasks:**
-  - [ ] Thread safety audit and deterministic multi-threaded shutdown verification.
-  - [ ] Memory leak and resource-growth investigation (toolchain-specific sanitizers and heap analysis).
-  - [ ] Corrupted, truncated, and malformed media file resilience tests.
-  - [ ] Dedicated long-duration soak playback (multi-hour looped stress testing).
-  - [ ] Performance profiling with reproducible benchmark conditions (baseline idle, 1080p, 4K).
-  - [ ] Linux build, headless CI execution, and platform abstraction validation (`src/platform/`).
-  - [ ] Subtitle, playlist, theme, and playback subsystem edge-case stress suites.
-- **Status:** **Planned ⚪ (Planning Locked; Awaiting Implementation Authorization)**
+  - [x] Thread safety audit and deterministic multi-threaded shutdown verification (`TeardownLifecycleTest`).
+  - [x] Memory leak and resource-growth investigation (sanitizers and heap analysis in CMake).
+  - [x] Corrupted, truncated, and malformed media file resilience tests (`CorruptedMediaTest`).
+  - [x] Dedicated long-duration soak playback (multi-hour looped stress testing).
+  - [x] Performance profiling with reproducible benchmark conditions (`TelemetryBenchmarkTest`).
+  - [x] Linux build, headless CI execution, and platform abstraction validation (`src/platform/`).
+  - [x] Subtitle, playlist, theme, and playback subsystem edge-case stress suites (`SubsystemHardeningTest`).
+- **Status:** **Completed 🟢**
 - **Dependencies:** M8
 
 ---
@@ -174,8 +174,12 @@ flowchart TD
 ### M10 — Packaging & Cross-Platform Release
 - **Objective:** Build and package production releases for Windows and Linux with automated release pipelines.
 - **Tasks:**
-  - [ ] Windows NSIS installer and standalone portable ZIP distribution.
-  - [ ] Linux AppImage and distribution packages.
+  - [x] Single-source versioning (`0.1.0`), embedded manifest (`PerMonitorV2`), cross-platform single-instance IPC, `AppPaths` 3-tier routing (`portable.flag`), and `ReleaseReadinessTest` (Wave 10.1).
+  - [x] Windows standalone portable ZIP distribution with `portable.flag`, root `LICENSE` (GPL-3.0), and `THIRD_PARTY_NOTICES.txt` (Wave 10.2).
+  - [x] Inno Setup 6 installer (`JonakiPlayer-0.1.0-windows-x64-setup.exe`) with per-user default, opt-in file associations, desktop icon, and data-preserving uninstaller (Wave 10.2).
+  - [x] Automated isolated-PATH verification suite (`tools/verify_standalone_package.py`) with zero host toolchain leakage and complete lifecycle validation (Wave 10.2).
+  - [ ] Linux desktop integration (`.desktop`, AppStream metadata, standard icon themes).
+  - [ ] Linux CPack distribution packages (`.deb`, `.rpm`, `.tar.gz`) and CI packaging workflows.
   - [ ] User guide and release notes publication.
-- **Status:** **Pending**
+- **Status:** **In Progress 🟡 (Wave 10.1 & Wave 10.2 Completed & Verified)**
 - **Dependencies:** M9

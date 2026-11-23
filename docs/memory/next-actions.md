@@ -16,11 +16,20 @@ This file maintains the immediate, ordered implementation tasks for active sessi
    - Automated unit test target `ReleaseReadinessTest` (#23 in CTest) passing 12/12 test scenarios in 0.71s.
    - Full regression pass: 23/23 CTest targets passing 100% in 163.75s.
 
+2. [x] **Wave 10.2 — Windows Portable Refinement & Installer Engineering (Completed & Verified):**
+   - Third-party licensing & notices: authored root `LICENSE` (GPL-3.0) and `packaging/THIRD_PARTY_NOTICES.txt` documenting Qt 6, libmpv, FFmpeg/MSYS2 codecs, SQLite, zlib, OpenSSL, MinGW runtime exception, upstream MSYS2 source offer terms, and TDR-011 clean-room disclaimer.
+   - Canonical staging architecture (`dist/stage-windows-x64/`): refactored `tools/package_windows_release.py` (`--mode [stage|portable|installer|all]`), dynamic CMake versioning, `windeployqt`, `qoffscreen.dll`, single `themes/` location, and 147 transitive runtime DLLs resolved via `objdump -p` from MSYS2 UCRT64.
+   - True portable ZIP distribution: `dist/JonakiPlayer-0.1.0-windows-x64-portable.zip` (95.79 MB) containing standalone runtime and root `portable.flag` marker.
+   - Inno Setup 6 installer: authored `packaging/windows/jonaki.iss` and compiled `dist/JonakiPlayer-0.1.0-windows-x64-setup.exe` (69.85 MB) via Inno Setup 6.7.3. 64-bit Windows 10+, per-user default `PrivilegesRequired=lowest`, opt-in file associations, desktop icon task, and data-preserving uninstaller.
+   - Generated `dist/SHA256SUMS.txt` documenting cryptographic hashes.
+   - Standalone verification suite (`tools/verify_standalone_package.py`): verified checksums, portable execution on sanitized PATH with zero `%APPDATA%` writes, silent installer lifecycle (`/VERYSILENT /CURRENTUSER`), in-place upgrade sentinel data preservation, and clean uninstallation.
+   - Full regression pass: 23/23 CTest targets passing 100% in 166.18s.
+
 ---
 
-## Next Wave: Wave 10.2 — Windows Packaging & Installer Engineering
+## Next Wave: Wave 10.3 — Linux Release Readiness & Packaging Engineering
 
-*Awaiting explicit user authorization before starting Wave 10.2.*
+*Awaiting explicit user authorization before starting Wave 10.3.*
 
 ---
 
