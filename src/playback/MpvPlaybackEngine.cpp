@@ -64,6 +64,7 @@ bool MpvPlaybackEngine::initialize() {
     mpv_observe_property(m_mpv, 9, "video-codec", MPV_FORMAT_STRING);
     mpv_observe_property(m_mpv, 10, "ab-loop-a", MPV_FORMAT_STRING);
     mpv_observe_property(m_mpv, 11, "ab-loop-b", MPV_FORMAT_STRING);
+    mpv_observe_property(m_mpv, 12, "eof-reached", MPV_FORMAT_FLAG);
 
     int status = mpv_initialize(m_mpv);
     if (status < 0) {
@@ -185,6 +186,7 @@ void MpvPlaybackEngine::shutdown() {
         std::lock_guard<std::mutex> lock(m_callbackMutex);
         m_stateChangedListeners.clear();
         m_timeChangedListeners.clear();
+        m_endOfFileListeners.clear();
         m_onTrackListChanged = nullptr;
         m_onError = nullptr;
     }
@@ -219,6 +221,7 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
             {
                 std::lock_guard<std::mutex> lock(m_stateMutex);
                 m_state = PlaybackState::Playing;
+                m_eofNotified = false;
             }
             if (!m_shuttingDown.load(std::memory_order_acquire)) {
                 notifyStateChanged(PlaybackState::Playing);
@@ -302,12 +305,17 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
             if (endEvent && endEvent->reason == MPV_END_FILE_REASON_EOF) {
                 double dur = 0.0;
                 double cur = 0.0;
+                bool shouldNotifyEof = false;
                 {
                     std::lock_guard<std::mutex> lock(m_stateMutex);
                     dur = m_duration;
                     cur = m_currentTime;
                     m_state = PlaybackState::Stopped;
                     m_currentTime = 0.0;
+                    if (!m_eofNotified) {
+                        m_eofNotified = true;
+                        shouldNotifyEof = true;
+                    }
                 }
 
                 bool isPremature = (dur > 0.0 && (dur - cur) > 1.0);
@@ -321,6 +329,9 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
                 }
                 if (!m_shuttingDown.load(std::memory_order_acquire)) {
                     notifyStateChanged(PlaybackState::Stopped);
+                    if (shouldNotifyEof && !isPremature) {
+                        notifyEndOfFile();
+                    }
                 }
                 break;
             }
@@ -459,6 +470,23 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
                     }
                     m_loopActive = (m_loopA >= 0.0 && m_loopB >= 0.0 && m_loopB > m_loopA);
                 }
+            } else if (std::strcmp(prop->name, "eof-reached") == 0) {
+                if (prop->format == MPV_FORMAT_FLAG) {
+                    int eof = *static_cast<int*>(prop->data);
+                    if (eof != 0) {
+                        bool shouldNotifyEof = false;
+                        {
+                            std::lock_guard<std::mutex> lock(m_stateMutex);
+                            if (!m_eofNotified) {
+                                m_eofNotified = true;
+                                shouldNotifyEof = true;
+                            }
+                        }
+                        if (shouldNotifyEof && !m_shuttingDown.load(std::memory_order_acquire)) {
+                            notifyEndOfFile();
+                        }
+                    }
+                }
             }
             break;
         }
@@ -562,6 +590,7 @@ bool MpvPlaybackEngine::loadMedia(const std::string& pathOrUrl) {
         m_state = PlaybackState::Playing;
         m_currentTime = 0.0;
         m_duration = 0.0;
+        m_eofNotified = false;
     }
 
     notifyStateChanged(PlaybackState::Playing);
@@ -749,8 +778,12 @@ bool MpvPlaybackEngine::selectTrack(const std::string& type, int trackId) {
 #if defined(HAVE_MPV)
     if (m_mpv) {
         std::string prop = (type == "audio" ? "aid" : (type == "sub" ? "sid" : "vid"));
-        int64_t tid = trackId;
-        mpv_set_property_async(m_mpv, 0, prop.c_str(), MPV_FORMAT_INT64, &tid);
+        if (trackId <= 0) {
+            mpv_set_property_string(m_mpv, prop.c_str(), "no");
+        } else {
+            int64_t tid = trackId;
+            mpv_set_property_async(m_mpv, 0, prop.c_str(), MPV_FORMAT_INT64, &tid);
+        }
         return true;
     }
 #else
@@ -867,7 +900,9 @@ void MpvPlaybackEngine::applyAudioFilters() {
 
     std::string normStr;
     if (m_audioNormalizationEnabled) {
-        normStr = "lavfi=[dynaudnorm=f=500:g=31:p=0.95:m=10]";
+        std::ostringstream ns;
+        ns << "lavfi=[dynaudnorm=f=500:g=31:p=" << m_normTargetPeak << ":m=" << m_normMaxGainDb << "]";
+        normStr = ns.str();
     }
 
     std::string combinedFilter;
@@ -1481,6 +1516,69 @@ void MpvPlaybackEngine::setOnError(ErrorCallback cb) {
     m_onError = std::move(cb);
 }
 
+void MpvPlaybackEngine::addOnEndOfFile(EndOfFileCallback cb) {
+    if (!cb) return;
+    std::lock_guard<std::mutex> lock(m_callbackMutex);
+    m_endOfFileListeners.push_back(std::move(cb));
+}
+
+void MpvPlaybackEngine::clearOnEndOfFile() {
+    std::lock_guard<std::mutex> lock(m_callbackMutex);
+    m_endOfFileListeners.clear();
+}
+
+void MpvPlaybackEngine::setVideoRotation(int degrees) {
+    int norm = ((degrees % 360) + 360) % 360;
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        std::string rotStr = std::to_string(norm);
+        mpv_set_property_string(m_mpv, "video-rotate", rotStr.c_str());
+    }
+#endif
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    m_videoRotation = norm;
+}
+
+int MpvPlaybackEngine::getVideoRotation() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_videoRotation;
+}
+
+void MpvPlaybackEngine::setAutoRotate(bool enabled) {
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        mpv_set_property_string(m_mpv, "video-rotate", enabled ? "auto" : "no");
+    }
+#else
+    (void)enabled;
+#endif
+}
+
+void MpvPlaybackEngine::setSubtitleMargin(int verticalPercent) {
+    int clamped = std::clamp(verticalPercent, 0, 100);
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        int64_t pos = clamped;
+        mpv_set_property_async(m_mpv, 0, "sub-pos", MPV_FORMAT_INT64, &pos);
+    }
+#endif
+}
+
+void MpvPlaybackEngine::setNormalizerParams(double targetPeak, int maxGainDb) {
+    double peak = std::clamp(targetPeak, 0.1, 1.0);
+    int gain = std::clamp(maxGainDb, 1, 30);
+    bool active = false;
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_normTargetPeak = peak;
+        m_normMaxGainDb = gain;
+        active = m_audioNormalizationEnabled;
+    }
+    if (active) {
+        applyAudioFilters();
+    }
+}
+
 void MpvPlaybackEngine::setVideoColor(int brightness, int contrast, int saturation, int hue) {
 #if defined(HAVE_MPV)
     if (!m_mpv) return;
@@ -1548,6 +1646,17 @@ void MpvPlaybackEngine::notifyError(PlaybackError error, const std::string& mess
         cb = m_onError;
     }
     if (cb) cb(error, message);
+}
+
+void MpvPlaybackEngine::notifyEndOfFile() {
+    std::vector<EndOfFileCallback> listeners;
+    {
+        std::lock_guard<std::mutex> lock(m_callbackMutex);
+        listeners = m_endOfFileListeners;
+    }
+    for (const auto& cb : listeners) {
+        if (cb) cb();
+    }
 }
 
 } // namespace Jonaki

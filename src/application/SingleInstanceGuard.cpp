@@ -43,7 +43,9 @@ bool SingleInstanceGuard::shouldBypass(const QStringList& args) {
     }
     for (const QString& arg : args) {
         if (arg == "--new-instance" ||
+            arg == "/new" ||
             arg == "--version" || arg == "-v" ||
+            arg == "--help" || arg == "-h" ||
             arg == "--telemetry-file" ||
             arg == "--exit-after") {
             return true;

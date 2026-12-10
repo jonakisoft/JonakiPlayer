@@ -28,6 +28,7 @@ TitleBarWidget::TitleBarWidget(QWidget* parent)
     );
     connect(m_btnMainMenu, &QPushButton::clicked, this, &TitleBarWidget::mainMenuClicked);
     layout->addWidget(m_btnMainMenu);
+    layout->addSpacing(4);
 
     // Dynamic Title Label
     m_lblTitle = new QLabel(this);

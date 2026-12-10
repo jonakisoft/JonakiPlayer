@@ -60,6 +60,13 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
     playMenu->addAction("Stop\tCtrl+Space", [parentWindow]() {
         parentWindow->engine()->stop();
     });
+    playMenu->addAction("Jump to Beginning\tBackspace", [parentWindow]() {
+        parentWindow->engine()->seek(0.0, true);
+        parentWindow->engine()->showOsdMessage("Jump to Beginning (00:00:00)");
+    });
+    playMenu->addAction("Show Playback Info\tTab", [parentWindow]() {
+        parentWindow->showPlaybackInfoOsd();
+    });
     playMenu->addSeparator();
     playMenu->addAction("Frame Step Forward\tF", [parentWindow]() {
         parentWindow->engine()->stepFrame(1);
@@ -80,6 +87,24 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
         double s = std::max(0.2, parentWindow->engine()->getSpeed() - 0.1);
         parentWindow->engine()->setSpeed(s);
     });
+    playMenu->addSeparator();
+    auto* orderMenu = playMenu->addMenu("Repeat / Playback Order");
+    if (parentWindow->playlistController()) {
+        PlaybackOrder curOrder = parentWindow->playlistController()->playbackOrder();
+        auto addOrderAct = [orderMenu, parentWindow, curOrder](const QString& label, PlaybackOrder ord) {
+            QAction* act = orderMenu->addAction(label, [parentWindow, ord]() {
+                if (parentWindow->playlistController()) {
+                    parentWindow->playlistController()->setPlaybackOrder(ord);
+                }
+            });
+            act->setCheckable(true);
+            act->setChecked(curOrder == ord);
+        };
+        addOrderAct("Sequential (Stop at End)", PlaybackOrder::Sequential);
+        addOrderAct("Repeat Current Track", PlaybackOrder::RepeatOne);
+        addOrderAct("Repeat All", PlaybackOrder::RepeatAll);
+        addOrderAct("Shuffle", PlaybackOrder::Shuffle);
+    }
     playMenu->addSeparator();
     auto* abMenu = playMenu->addMenu("A-B Repeat");
     abMenu->addAction("Set Start Point (A)\t[", [parentWindow]() {
@@ -112,6 +137,34 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
 
     // 3. Audio Submenu
     auto* audioMenu = menu->addMenu("Audio");
+    auto* audioTrackMenu = audioMenu->addMenu("Audio Track");
+    audioTrackMenu->addAction("Cycle Audio Track\tAlt+A", [parentWindow]() {
+        parentWindow->cycleAudioTrack();
+    });
+    audioTrackMenu->addSeparator();
+    {
+        auto tracks = parentWindow->engine()->getTracks();
+        bool anyAudio = false;
+        for (const auto& t : tracks) {
+            if (t.type == "audio") {
+                anyAudio = true;
+                QString name = QString::fromStdString(!t.title.empty() ? t.title : "Audio");
+                if (!t.language.empty()) name += QString(" [%1]").arg(QString::fromStdString(t.language));
+                if (!t.codec.empty()) name += QString(" (%1)").arg(QString::fromStdString(t.codec));
+                QAction* a = audioTrackMenu->addAction(name, [parentWindow, id = t.id, name]() {
+                    parentWindow->engine()->selectTrack("audio", id);
+                    parentWindow->engine()->showOsdMessage("Audio Track: " + name.toStdString());
+                });
+                a->setCheckable(true);
+                a->setChecked(t.selected);
+            }
+        }
+        if (!anyAudio) {
+            QAction* none = audioTrackMenu->addAction("(No Audio Tracks)");
+            none->setEnabled(false);
+        }
+    }
+    audioMenu->addSeparator();
     audioMenu->addAction("Volume Up (+5%)\tUp", [parentWindow]() {
         int vol = std::min(200, parentWindow->engine()->getVolume() + 5);
         parentWindow->engine()->setVolume(vol);
@@ -156,7 +209,7 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
         ss << "Audio Sync: " << (d >= 0 ? "+" : "") << d << " s";
         parentWindow->engine()->showOsdMessage(ss.str());
     });
-    audioSyncMenu->addAction("Default Audio Sync\tShift+/", [parentWindow]() {
+    audioSyncMenu->addAction("Default Audio Sync\tShift+?", [parentWindow]() {
         parentWindow->engine()->setAudioDelay(0.0);
         parentWindow->engine()->showOsdMessage("Audio Sync: 0.00 s (Default)");
     });
@@ -235,6 +288,18 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
         parentWindow->engine()->showOsdMessage("Deinterlacing: On");
     });
 
+    auto* rotMenu = videoMenu->addMenu("Video Rotation");
+    int curRot = parentWindow->engine()->getVideoRotation();
+    for (int deg : {0, 90, 180, 270}) {
+        QString label = (deg == 0) ? "0° (Normal)" : QString("%1°").arg(deg);
+        QAction* act = rotMenu->addAction(label, [parentWindow, deg, label]() {
+            parentWindow->engine()->setVideoRotation(deg);
+            parentWindow->engine()->showOsdMessage("Rotation: " + label.toStdString());
+        });
+        act->setCheckable(true);
+        act->setChecked(curRot == deg);
+    }
+
     videoMenu->addSeparator();
 
     auto* capMenu = videoMenu->addMenu("Video Capture");
@@ -258,6 +323,38 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
 
     // 5. Subtitles Submenu
     auto* subMenu = menu->addMenu("Subtitles");
+    auto* subTrackMenu = subMenu->addMenu("Subtitle Track");
+    subTrackMenu->addAction("Cycle Subtitle Track\tAlt+L", [parentWindow]() {
+        parentWindow->cycleSubtitleTrack();
+    });
+    subTrackMenu->addAction("Disable Subtitles", [parentWindow]() {
+        parentWindow->engine()->selectTrack("sub", -1);
+        parentWindow->engine()->showOsdMessage("Subtitles: Disabled");
+    });
+    subTrackMenu->addSeparator();
+    {
+        auto tracks = parentWindow->engine()->getTracks();
+        bool anySub = false;
+        for (const auto& t : tracks) {
+            if (t.type == "sub") {
+                anySub = true;
+                QString name = QString::fromStdString(!t.title.empty() ? t.title : "Subtitle");
+                if (!t.language.empty()) name += QString(" [%1]").arg(QString::fromStdString(t.language));
+                if (!t.codec.empty()) name += QString(" (%1)").arg(QString::fromStdString(t.codec));
+                QAction* a = subTrackMenu->addAction(name, [parentWindow, id = t.id, name]() {
+                    parentWindow->engine()->selectTrack("sub", id);
+                    parentWindow->engine()->showOsdMessage("Subtitle Track: " + name.toStdString());
+                });
+                a->setCheckable(true);
+                a->setChecked(t.selected);
+            }
+        }
+        if (!anySub) {
+            QAction* none = subTrackMenu->addAction("(No Subtitle Tracks)");
+            none->setEnabled(false);
+        }
+    }
+    subMenu->addSeparator();
     subMenu->addAction("Load Subtitle...\tAlt+O", [parentWindow]() {
         QString file = QFileDialog::getOpenFileName(parentWindow, "Open Subtitle File", "", "Subtitles (*.srt *.ass *.ssa *.vtt *.sub *.smi)");
         if (!file.isEmpty()) {
@@ -299,6 +396,13 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
         if (parentWindow->isFullScreen()) parentWindow->showNormal();
         else parentWindow->showFullScreen();
     });
+    {
+        QAction* onTopAct = menu->addAction("Always on Top\tCtrl+T", [parentWindow]() {
+            parentWindow->toggleAlwaysOnTop();
+        });
+        onTopAct->setCheckable(true);
+        onTopAct->setChecked((parentWindow->windowFlags() & Qt::WindowStaysOnTopHint) != 0);
+    }
 
     menu->addSeparator();
 

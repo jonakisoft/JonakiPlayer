@@ -106,21 +106,31 @@ void PlaylistDrawer::setupUi() {
     toolLayout->addWidget(m_btnClear);
 
     m_btnOrder = makeBtn("Seq");
+    auto updateOrderLabel = [this](PlaybackOrder order) {
+        if (!m_btnOrder) return;
+        switch (order) {
+            case PlaybackOrder::RepeatAll: m_btnOrder->setText("All"); break;
+            case PlaybackOrder::RepeatOne: m_btnOrder->setText("1"); break;
+            case PlaybackOrder::Shuffle:   m_btnOrder->setText("Shf"); break;
+            case PlaybackOrder::Sequential:
+            default:                       m_btnOrder->setText("Seq"); break;
+        }
+    };
+    if (m_controller) {
+        updateOrderLabel(m_controller->playbackOrder());
+        connect(m_controller, &PlaylistController::playbackOrderChanged, this, updateOrderLabel);
+    }
     connect(m_btnOrder, &QPushButton::clicked, this, [this]() {
         if (!m_controller) return;
         auto cur = m_controller->playbackOrder();
         if (cur == PlaybackOrder::Sequential) {
             m_controller->setPlaybackOrder(PlaybackOrder::RepeatAll);
-            m_btnOrder->setText("All");
         } else if (cur == PlaybackOrder::RepeatAll) {
             m_controller->setPlaybackOrder(PlaybackOrder::RepeatOne);
-            m_btnOrder->setText("1");
         } else if (cur == PlaybackOrder::RepeatOne) {
             m_controller->setPlaybackOrder(PlaybackOrder::Shuffle);
-            m_btnOrder->setText("Shf");
         } else {
             m_controller->setPlaybackOrder(PlaybackOrder::Sequential);
-            m_btnOrder->setText("Seq");
         }
     });
     toolLayout->addWidget(m_btnOrder);

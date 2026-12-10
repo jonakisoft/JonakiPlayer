@@ -185,11 +185,7 @@ void MainWindow::connectSignals() {
         else showMaximized();
     });
     connect(m_titleBar, &TitleBarWidget::closeClicked, this, &MainWindow::close);
-    connect(m_titleBar, &TitleBarWidget::pinClicked, this, [this]() {
-        bool onTop = (windowFlags() & Qt::WindowStaysOnTopHint);
-        setWindowFlag(Qt::WindowStaysOnTopHint, !onTop);
-        show();
-    });
+    connect(m_titleBar, &TitleBarWidget::pinClicked, this, &MainWindow::toggleAlwaysOnTop);
 
     // Control bar signals
     connect(m_controlBar, &BottomControlBar::playClicked, this, [this]() {
@@ -446,7 +442,8 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
                     m_engine->showOsdMessage(ss.str());
                 }
             } else {
-                if (m_subtitleManager) m_subtitleManager->adjustDelay(-0.5);
+                double step = SettingsManager::instance().getDouble("Subtitles", "DelayStep", 0.5);
+                if (m_subtitleManager) m_subtitleManager->adjustDelay(-step);
             }
             break;
         case Qt::Key_Greater:
@@ -461,11 +458,13 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
                     m_engine->showOsdMessage(ss.str());
                 }
             } else {
-                if (m_subtitleManager) m_subtitleManager->adjustDelay(0.5);
+                double step = SettingsManager::instance().getDouble("Subtitles", "DelayStep", 0.5);
+                if (m_subtitleManager) m_subtitleManager->adjustDelay(step);
             }
             break;
+        case Qt::Key_Question:
         case Qt::Key_Slash:
-            if (event->modifiers() & Qt::ShiftModifier) {
+            if ((event->modifiers() & Qt::ShiftModifier) || event->key() == Qt::Key_Question) {
                 if (m_engine) {
                     m_engine->setAudioDelay(0.0);
                     m_engine->showOsdMessage("Audio Sync: 0.00 s (Default)");
@@ -563,6 +562,30 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
             if (event->modifiers() & Qt::AltModifier) {
                 if (m_subtitleManager) m_subtitleManager->toggleVisibility();
             }
+            break;
+        case Qt::Key_A:
+            if (mods & Qt::AltModifier) {
+                cycleAudioTrack();
+            }
+            break;
+        case Qt::Key_L:
+            if (mods & Qt::AltModifier) {
+                cycleSubtitleTrack();
+            }
+            break;
+        case Qt::Key_T:
+            if (mods & Qt::ControlModifier) {
+                toggleAlwaysOnTop();
+            }
+            break;
+        case Qt::Key_Backspace:
+            if (m_engine) {
+                m_engine->seek(0.0, true);
+                m_engine->showOsdMessage("Jump to Beginning (00:00:00)");
+            }
+            break;
+        case Qt::Key_Tab:
+            showPlaybackInfoOsd();
             break;
         case Qt::Key_O:
             if (mods & Qt::AltModifier) {
@@ -747,6 +770,10 @@ void MainWindow::applyPersistedSettings() {
         m_engine->setAspectRatio(sm.getString("Video", "AspectRatio", "Default"));
         m_engine->setDeinterlacing(sm.getString("Video", "DeinterlaceMode", "off"));
         m_engine->setHwdecProfile(sm.getString("Video", "HwDec", "auto-safe"));
+        m_engine->setAutoRotate(sm.getBool("General", "AutoRotate", true));
+        m_engine->setNormalizerParams(
+            sm.getDouble("Audio", "NormTargetPeak", 0.95),
+            sm.getInt("Audio", "NormMaxGain", 10));
         m_engine->setAudioNormalization(sm.getBool("Audio", "Normalization", false));
 
         std::string bandsStr = sm.getString("Audio", "EqualizerBands", "0;0;0;0;0;0;0;0;0;0");
@@ -782,6 +809,7 @@ void MainWindow::applyPersistedSettings() {
             sm.getInt("Subtitles", "FontSize", 24),
             sm.getString("Subtitles", "FontColor", "#FFFFFFFF"),
             sm.getInt("Subtitles", "BorderSize", 2));
+        m_engine->setSubtitleMargin(sm.getInt("Subtitles", "VerticalMargin", 90));
     }
     if (m_subtitleManager) {
         m_subtitleManager->setVisibility(sm.getBool("Subtitles", "ShowSubtitles", true));
@@ -838,7 +866,125 @@ void MainWindow::changeEvent(QEvent* event) {
             if (m_fullscreenIdleTimer) m_fullscreenIdleTimer->stop();
             setFullscreenControlsVisible(true);
         }
+
+        if (m_engine) {
+            bool pauseOnMin = SettingsManager::instance().getBool("General", "PauseOnMinimize", true);
+            if (isMinimized()) {
+                if (pauseOnMin && m_engine->getState() == PlaybackState::Playing) {
+                    m_pausedByMinimize = true;
+                    m_engine->pause();
+                }
+            } else if (m_pausedByMinimize) {
+                m_pausedByMinimize = false;
+                if (m_engine->getState() == PlaybackState::Paused) {
+                    m_engine->play();
+                }
+            }
+        }
+    } else if (event->type() == QEvent::ActivationChange && m_engine) {
+        bool pauseOnBlur = SettingsManager::instance().getBool("General", "PauseOnFocusLost", false);
+        if (!isActiveWindow()) {
+            if (pauseOnBlur && !QApplication::activeModalWidget() && m_engine->getState() == PlaybackState::Playing) {
+                m_pausedByFocusLost = true;
+                m_engine->pause();
+            }
+        } else if (m_pausedByFocusLost) {
+            m_pausedByFocusLost = false;
+            if (m_engine->getState() == PlaybackState::Paused) {
+                m_engine->play();
+            }
+        }
     }
+}
+
+void MainWindow::toggleAlwaysOnTop() {
+    bool onTop = (windowFlags() & Qt::WindowStaysOnTopHint);
+    bool wasFullScreen = isFullScreen();
+    bool wasMaximized = isMaximized();
+    setWindowFlag(Qt::WindowStaysOnTopHint, !onTop);
+    if (wasFullScreen) showFullScreen();
+    else if (wasMaximized) showMaximized();
+    else show();
+
+    if (m_engine) {
+        m_engine->showOsdMessage(!onTop ? "Always on Top: Enabled" : "Always on Top: Disabled");
+    }
+}
+
+void MainWindow::cycleAudioTrack() {
+    if (!m_engine) return;
+    auto tracks = m_engine->getTracks();
+    std::vector<TrackInfo> audioTracks;
+    for (const auto& t : tracks) {
+        if (t.type == "audio") audioTracks.push_back(t);
+    }
+    if (audioTracks.empty()) {
+        m_engine->showOsdMessage("Audio Track: None available");
+        return;
+    }
+    size_t nextIdx = 0;
+    for (size_t i = 0; i < audioTracks.size(); ++i) {
+        if (audioTracks[i].selected) {
+            nextIdx = (i + 1) % audioTracks.size();
+            break;
+        }
+    }
+    const auto& next = audioTracks[nextIdx];
+    m_engine->selectTrack("audio", next.id);
+    std::string label = !next.title.empty() ? next.title : (!next.language.empty() ? next.language : ("Track " + std::to_string(next.id)));
+    m_engine->showOsdMessage("Audio Track: " + label);
+}
+
+void MainWindow::cycleSubtitleTrack() {
+    if (!m_engine) return;
+    auto tracks = m_engine->getTracks();
+    std::vector<TrackInfo> subTracks;
+    for (const auto& t : tracks) {
+        if (t.type == "sub") subTracks.push_back(t);
+    }
+    if (subTracks.empty()) {
+        m_engine->showOsdMessage("Subtitle Track: None available");
+        return;
+    }
+    size_t nextIdx = 0;
+    for (size_t i = 0; i < subTracks.size(); ++i) {
+        if (subTracks[i].selected) {
+            nextIdx = (i + 1) % subTracks.size();
+            break;
+        }
+    }
+    const auto& next = subTracks[nextIdx];
+    m_engine->selectTrack("sub", next.id);
+    std::string label = !next.title.empty() ? next.title : (!next.language.empty() ? next.language : ("Track " + std::to_string(next.id)));
+    m_engine->showOsdMessage("Subtitle Track: " + label);
+}
+
+void MainWindow::showPlaybackInfoOsd() {
+    if (!m_engine) return;
+    PlaybackTelemetry tel = m_engine->getTelemetry();
+    std::ostringstream ss;
+    ss << "File: " << (m_titleBar ? m_titleBar->windowTitle().toStdString() : "JonakiPlayer");
+    if (m_playlistController) {
+        const PlaylistItem* item = m_playlistController->model()->getItem(m_playlistController->currentIndex());
+        if (item && !item->title.empty()) {
+            ss.str("");
+            ss << "Title: " << item->title;
+        }
+    }
+    if (!tel.videoCodec.empty()) {
+        ss << "\nVideo: " << tel.videoCodec
+           << " | HWDEC: " << (tel.hwdecCurrent.empty() ? "no" : tel.hwdecCurrent);
+        if (tel.estimatedVfFps > 0.0) {
+            ss << std::fixed << std::setprecision(2) << " | " << tel.estimatedVfFps << " fps";
+        }
+    }
+    if (!tel.audioCodec.empty()) {
+        ss << "\nAudio: " << tel.audioCodec;
+    }
+    ss << std::fixed << std::setprecision(1)
+       << "\nVolume: " << m_engine->getVolume() << "%"
+       << " | Speed: " << m_engine->getSpeed() << "x";
+    m_engine->showOsdMessage(ss.str(), 3000);
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {

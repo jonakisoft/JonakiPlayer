@@ -161,12 +161,19 @@ public:
     virtual void setAspectRatio(const std::string& ratio) = 0; // e.g., "default", "16:9", "4:3"
     virtual std::string getAspectRatio() const = 0;
 
-    // --- Video Color & Subtitle Styling ---
+    // --- Video Color, Rotation, Normalizer & Subtitle Styling ---
     virtual void setVideoColor(int brightness, int contrast, int saturation, int hue) {
         (void)brightness; (void)contrast; (void)saturation; (void)hue;
     }
+    virtual void setVideoRotation(int degrees) { (void)degrees; }
+    virtual int getVideoRotation() const { return 0; }
+    virtual void setAutoRotate(bool enabled) { (void)enabled; }
     virtual void setSubtitleStyle(const std::string& fontName, int fontSize, const std::string& fontColor, int borderSize) {
         (void)fontName; (void)fontSize; (void)fontColor; (void)borderSize;
+    }
+    virtual void setSubtitleMargin(int verticalPercent) { (void)verticalPercent; }
+    virtual void setNormalizerParams(double targetPeak, int maxGainDb) {
+        (void)targetPeak; (void)maxGainDb;
     }
 
     // --- Hardware Decoding Introspection & Configuration ---
@@ -205,6 +212,7 @@ public:
     using TimeChangedCallback = std::function<void(double currentTime, double duration)>;
     using TrackListChangedCallback = std::function<void(const std::vector<TrackInfo>&)>;
     using ErrorCallback = std::function<void(PlaybackError error, const std::string& message)>;
+    using EndOfFileCallback = std::function<void()>;
 
     virtual void setOnStateChanged(StateChangedCallback cb) = 0;
     virtual void addOnStateChanged(StateChangedCallback cb) { setOnStateChanged(std::move(cb)); }
@@ -212,6 +220,8 @@ public:
     virtual void addOnTimeChanged(TimeChangedCallback cb) { setOnTimeChanged(std::move(cb)); }
     virtual void setOnTrackListChanged(TrackListChangedCallback cb) = 0;
     virtual void setOnError(ErrorCallback cb) = 0;
+    virtual void addOnEndOfFile(EndOfFileCallback cb) { (void)cb; }
+    virtual void clearOnEndOfFile() {}
 };
 
 } // namespace Jonaki

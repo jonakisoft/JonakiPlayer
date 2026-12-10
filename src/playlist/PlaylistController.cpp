@@ -56,6 +56,23 @@ void PlaylistController::syncWithEngine() {
             m_lastObservedDuration = 0.0;
         }
     });
+
+    m_engine->addOnEndOfFile([this]() {
+        const PlaylistItem* item = m_model.getItem(m_currentIndex);
+        if (item) {
+            ResumeStore::instance().clearPosition(item->filePath);
+        }
+        QMetaObject::invokeMethod(this, [this]() {
+            playNext();
+        }, Qt::QueuedConnection);
+    });
+}
+
+void PlaylistController::setPlaybackOrder(PlaybackOrder order) {
+    if (m_order != order) {
+        m_order = order;
+        emit playbackOrderChanged(order);
+    }
 }
 
 bool PlaylistController::isSupportedMediaFile(const QString& path) const {

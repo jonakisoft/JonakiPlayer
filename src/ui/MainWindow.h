@@ -39,6 +39,10 @@ public:
     void openPreferencesDialog(int categoryIndex = 0, int subPageIndex = 0);
     void openUrlDialog();
     void togglePlaylist();
+    void toggleAlwaysOnTop();
+    void cycleAudioTrack();
+    void cycleSubtitleTrack();
+    void showPlaybackInfoOsd();
 
     PlaylistController* playlistController() const { return m_playlistController.get(); }
     BottomControlBar* controlBar() const { return m_controlBar; }
@@ -79,6 +83,8 @@ private:
     std::unique_ptr<SubtitleManager> m_subtitleManager;
     QTimer* m_fullscreenIdleTimer = nullptr;
     QTimer* m_singleClickTimer = nullptr;
+    bool m_pausedByMinimize = false;
+    bool m_pausedByFocusLost = false;
 };
 
 } // namespace Jonaki

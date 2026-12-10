@@ -31,7 +31,7 @@ public:
 
     int currentIndex() const { return m_currentIndex; }
     PlaybackOrder playbackOrder() const { return m_order; }
-    void setPlaybackOrder(PlaybackOrder order) { m_order = order; }
+    void setPlaybackOrder(PlaybackOrder order);
 
     // Navigation
     bool playIndex(int index);
@@ -50,6 +50,7 @@ public:
 
 signals:
     void currentItemChanged(int index, const PlaylistItem* item);
+    void playbackOrderChanged(PlaybackOrder order);
     void playbackFinished();
 
 private:

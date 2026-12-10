@@ -1,5 +1,6 @@
 #include "SubtitleManager.h"
 #include "../playback/IPlaybackEngine.h"
+#include "../settings/SettingsManager.h"
 #include "../core/Logger.h"
 
 #include <QFileInfo>
@@ -26,6 +27,17 @@ QStringList SubtitleManager::findMatchingSubtitles(const std::string& mediaPath)
         "srt", "ass", "ssa", "vtt", "sub", "smi", "idx", "txt"
     };
 
+    QList<QDir> searchDirs;
+    searchDirs.append(parentDir);
+    if (SettingsManager::instance().getBool("Subtitles", "SearchSubfolders", true)) {
+        for (const char* sub : {"subs", "subtitles", "Subs", "Subtitles"}) {
+            QDir subDir(parentDir.filePath(sub));
+            if (subDir.exists()) {
+                searchDirs.append(subDir);
+            }
+        }
+    }
+
     struct Candidate {
         QString path;
         int tier;          // 0 = exact base, 1 = language tag (base.lang), 2 = other suffix (base.*)
@@ -35,20 +47,21 @@ QStringList SubtitleManager::findMatchingSubtitles(const std::string& mediaPath)
 
     std::vector<Candidate> candidates;
 
-    const auto entries = parentDir.entryInfoList(QDir::Files | QDir::NoSymLinks);
-    for (const auto& entry : entries) {
-        QString ext = entry.suffix().toLower();
-        if (subExts.contains(ext)) {
-            QString name = entry.completeBaseName();
-            if (name == baseName) {
-                int formatRank = (ext == "ass" || ext == "ssa") ? 0 : (ext == "srt" ? 1 : (ext == "vtt" ? 2 : 3));
-                candidates.push_back({entry.absoluteFilePath(), 0, formatRank, ""});
-            } else if (name.startsWith(baseName + ".")) {
-                QString suffix = name.mid(baseName.length() + 1);
-                int formatRank = (ext == "ass" || ext == "ssa") ? 0 : (ext == "srt" ? 1 : (ext == "vtt" ? 2 : 3));
-                // If suffix is 2-3 characters (e.g. "en", "bn", "eng"), treat as tier 1 language tag
-                int tier = (suffix.length() <= 3 && !suffix.contains('.')) ? 1 : 2;
-                candidates.push_back({entry.absoluteFilePath(), tier, formatRank, suffix});
+    for (const QDir& dir : searchDirs) {
+        const auto entries = dir.entryInfoList(QDir::Files | QDir::NoSymLinks);
+        for (const auto& entry : entries) {
+            QString ext = entry.suffix().toLower();
+            if (subExts.contains(ext)) {
+                QString name = entry.completeBaseName();
+                if (name == baseName) {
+                    int formatRank = (ext == "ass" || ext == "ssa") ? 0 : (ext == "srt" ? 1 : (ext == "vtt" ? 2 : 3));
+                    candidates.push_back({entry.absoluteFilePath(), 0, formatRank, ""});
+                } else if (name.startsWith(baseName + ".")) {
+                    QString suffix = name.mid(baseName.length() + 1);
+                    int formatRank = (ext == "ass" || ext == "ssa") ? 0 : (ext == "srt" ? 1 : (ext == "vtt" ? 2 : 3));
+                    int tier = (suffix.length() <= 3 && !suffix.contains('.')) ? 1 : 2;
+                    candidates.push_back({entry.absoluteFilePath(), tier, formatRank, suffix});
+                }
             }
         }
     }
@@ -69,8 +82,46 @@ QStringList SubtitleManager::findMatchingSubtitles(const std::string& mediaPath)
 
 void SubtitleManager::autoLoadMatchingSubtitles(const std::string& mediaPath) {
     if (!m_engine) return;
+    if (!SettingsManager::instance().getBool("Subtitles", "AutoLoadSameName", true)) {
+        return;
+    }
     QStringList subs = findMatchingSubtitles(mediaPath);
+    if (subs.isEmpty()) return;
+
+    QStringList langPriority;
+    QString rawLangs = QString::fromStdString(
+        SettingsManager::instance().getString("Subtitles", "LanguagePriority", "eng, ben"));
+    for (const QString& part : rawLangs.split(',', Qt::SkipEmptyParts)) {
+        QString cleaned = part.trimmed().toLower();
+        if (!cleaned.isEmpty()) langPriority.append(cleaned);
+    }
+
+    QString bestSub;
+    int bestRank = 9999;
+    QString mediaBase = QFileInfo(QString::fromStdString(mediaPath)).completeBaseName();
+
     for (const auto& sub : subs) {
+        QString subName = QFileInfo(sub).completeBaseName();
+        if (subName.startsWith(mediaBase + ".")) {
+            QString tag = subName.mid(mediaBase.length() + 1).toLower();
+            for (int i = 0; i < langPriority.size(); ++i) {
+                if (langPriority[i] == tag || langPriority[i].startsWith(tag) || tag.startsWith(langPriority[i])) {
+                    if (i < bestRank) {
+                        bestRank = i;
+                        bestSub = sub;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    QStringList ordered = subs;
+    if (!bestSub.isEmpty()) {
+        ordered.removeAll(bestSub);
+        ordered.append(bestSub);
+    }
+    for (const auto& sub : ordered) {
         Logger::info("Auto-loading matching subtitle: " + sub.toStdString());
         m_engine->loadExternalSubtitle(sub.toStdString());
     }

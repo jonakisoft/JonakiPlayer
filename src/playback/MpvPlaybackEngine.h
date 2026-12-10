@@ -88,7 +88,12 @@ public:
     void setAspectRatio(const std::string& ratio) override;
     std::string getAspectRatio() const override;
     void setVideoColor(int brightness, int contrast, int saturation, int hue) override;
+    void setVideoRotation(int degrees) override;
+    int getVideoRotation() const override;
+    void setAutoRotate(bool enabled) override;
     void setSubtitleStyle(const std::string& fontName, int fontSize, const std::string& fontColor, int borderSize) override;
+    void setSubtitleMargin(int verticalPercent) override;
+    void setNormalizerParams(double targetPeak, int maxGainDb) override;
     // --- Hardware Decoding Introspection & Configuration ---
     void setHwdecProfile(const std::string& profile) override;
     std::string getRequestedHwdecProfile() const override;
@@ -126,6 +131,8 @@ public:
     void addOnTimeChanged(TimeChangedCallback cb) override;
     void setOnTrackListChanged(TrackListChangedCallback cb) override;
     void setOnError(ErrorCallback cb) override;
+    void addOnEndOfFile(EndOfFileCallback cb) override;
+    void clearOnEndOfFile() override;
 
     // Direct access to underlying mpv_handle for rendering contexts
 #if defined(HAVE_MPV)
@@ -140,6 +147,7 @@ private:
     void notifyStateChanged(PlaybackState state);
     void notifyTimeChanged(double currentTime, double duration);
     void notifyError(PlaybackError error, const std::string& message);
+    void notifyEndOfFile();
 
 #if defined(HAVE_MPV)
     mpv_handle* m_mpv = nullptr;
@@ -173,8 +181,12 @@ private:
     bool m_equalizerEnabled = false;
     std::vector<double> m_equalizerBands = std::vector<double>(10, 0.0);
     bool m_audioNormalizationEnabled = false;
+    double m_normTargetPeak = 0.95;
+    int m_normMaxGainDb = 10;
     std::string m_deinterlaceMode = "off";
     std::string m_aspectRatio = "default";
+    int m_videoRotation = 0;
+    bool m_eofNotified = false;
     std::string m_requestedHwdec = "auto-safe";
     mutable std::string m_hwdecActive = "no";
     mutable std::string m_videoCodec;
@@ -198,6 +210,7 @@ private:
     mutable std::mutex m_callbackMutex;
     std::vector<StateChangedCallback> m_stateChangedListeners;
     std::vector<TimeChangedCallback> m_timeChangedListeners;
+    std::vector<EndOfFileCallback> m_endOfFileListeners;
     TrackListChangedCallback m_onTrackListChanged;
     ErrorCallback m_onError;
 };

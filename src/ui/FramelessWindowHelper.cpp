@@ -1,5 +1,7 @@
 #include "FramelessWindowHelper.h"
+#include "../settings/SettingsManager.h"
 #include <QCursor>
+#include <cstdlib>
 
 #if defined(Q_OS_WIN)
 #include <windows.h>
@@ -70,6 +72,37 @@ bool FramelessWindowHelper::handleNativeEvent(const QByteArray& eventType, void*
                         }
                     }
                 }
+                break;
+            }
+            case WM_WINDOWPOSCHANGING: {
+                if (m_window->isMaximized() || m_window->isFullScreen()) {
+                    return false;
+                }
+                if (!SettingsManager::instance().getBool("General", "SnapToEdge", true)) {
+                    return false;
+                }
+                WINDOWPOS* wp = reinterpret_cast<WINDOWPOS*>(msg->lParam);
+                if (!wp || (wp->flags & SWP_NOMOVE)) {
+                    return false;
+                }
+                HMONITOR mon = MonitorFromWindow(msg->hwnd, MONITOR_DEFAULTTONEAREST);
+                MONITORINFO mi{};
+                mi.cbSize = sizeof(mi);
+                if (!GetMonitorInfoW(mon, &mi)) {
+                    return false;
+                }
+                RECT curRect{};
+                GetWindowRect(msg->hwnd, &curRect);
+                int w = (wp->flags & SWP_NOSIZE) ? (curRect.right - curRect.left) : wp->cx;
+                int h = (wp->flags & SWP_NOSIZE) ? (curRect.bottom - curRect.top) : wp->cy;
+                const int snapPx = static_cast<int>(12 * m_window->devicePixelRatioF());
+                const RECT& wa = mi.rcWork;
+
+                if (std::abs(wp->x - wa.left) <= snapPx) wp->x = wa.left;
+                else if (std::abs((wp->x + w) - wa.right) <= snapPx) wp->x = wa.right - w;
+
+                if (std::abs(wp->y - wa.top) <= snapPx) wp->y = wa.top;
+                else if (std::abs((wp->y + h) - wa.bottom) <= snapPx) wp->y = wa.bottom - h;
                 break;
             }
             default:

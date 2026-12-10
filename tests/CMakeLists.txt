@@ -94,6 +94,7 @@ add_test(NAME PlaylistTest COMMAND PlaylistTest)
 add_executable(SubtitleTest
     unit/test_subtitles.cpp
     ../src/subtitles/SubtitleManager.cpp
+    ../src/settings/SettingsManager.cpp
     ../src/playback/MpvPlaybackEngine.cpp
     ../src/network/UrlValidator.cpp
     ../src/core/Logger.cpp

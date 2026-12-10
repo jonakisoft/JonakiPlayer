@@ -7,6 +7,7 @@
 #include <QEnterEvent>
 #include <QKeyEvent>
 #include <memory>
+#include <functional>
 #include <zlib.h>
 
 #include "ui/MainWindow.h"
@@ -569,6 +570,44 @@ void AppVisualRegressionTest::testMainWindowShortcutsAndWiring() {
     QKeyEvent evVolUp(QEvent::KeyPress, Qt::Key_Up, Qt::NoModifier);
     QCoreApplication::sendEvent(&w, &evVolUp);
     QCOMPARE(w.engine()->getVolume(), 105);
+
+    // 4. Audio sync Shift+> and Shift+? reset (Key_Question on US keyboard)
+    QKeyEvent evAudInc(QEvent::KeyPress, Qt::Key_Greater, Qt::ShiftModifier);
+    QCoreApplication::sendEvent(&w, &evAudInc);
+    QVERIFY(w.engine()->getAudioDelay() > 0.04);
+
+    QKeyEvent evAudReset(QEvent::KeyPress, Qt::Key_Question, Qt::ShiftModifier);
+    QCoreApplication::sendEvent(&w, &evAudReset);
+    QCOMPARE(w.engine()->getAudioDelay(), 0.0);
+
+    // 5. Ctrl+T Always-on-Top toggle
+    QVERIFY(!(w.windowFlags() & Qt::WindowStaysOnTopHint));
+    QKeyEvent evPinOn(QEvent::KeyPress, Qt::Key_T, Qt::ControlModifier);
+    QCoreApplication::sendEvent(&w, &evPinOn);
+    QVERIFY(w.windowFlags() & Qt::WindowStaysOnTopHint);
+    QKeyEvent evPinOff(QEvent::KeyPress, Qt::Key_T, Qt::ControlModifier);
+    QCoreApplication::sendEvent(&w, &evPinOff);
+    QVERIFY(!(w.windowFlags() & Qt::WindowStaysOnTopHint));
+
+    // 6. Context menu PotPlayer parity entries
+    auto menu = ContextMenuBuilder::buildMenu(&w);
+    QVERIFY(menu != nullptr);
+    QStringList allLabels;
+    std::function<void(QMenu*)> collect = [&](QMenu* m) {
+        for (QAction* a : m->actions()) {
+            if (!a->text().isEmpty()) allLabels << a->text();
+            if (a->menu()) collect(a->menu());
+        }
+    };
+    collect(menu.get());
+    const QString joined = allLabels.join("\n");
+    QVERIFY(joined.contains("Audio Track"));
+    QVERIFY(joined.contains("Subtitle Track"));
+    QVERIFY(joined.contains("Video Rotation"));
+    QVERIFY(joined.contains("Repeat / Playback Order"));
+    QVERIFY(joined.contains("Always on Top"));
+    QVERIFY(joined.contains("Jump to Beginning"));
+    QVERIFY(joined.contains("Show Playback Info"));
 
     w.hide();
 }
