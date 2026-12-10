@@ -96,8 +96,8 @@ The Windows release packaging pipeline (`tools/package_windows_release.py --mode
 
 | Artifact Filename | File Size | SHA-256 Checksum | Clean-Room Audit (`TDR-011`) |
 |---|---|---|---|
-| `JonakiPlayer-0.1.0-windows-x64-portable.zip` | 95.81 MB (100,460,418 bytes) | `8100162886faf786ebf43e2cd2a34ed5180bd45a487d56dd0a1c8441183b77d3` | **PASSED** (0 proprietary assets) |
-| `JonakiPlayer-0.1.0-windows-x64-setup.exe` | 69.86 MB (73,256,166 bytes) | `a352eeb62b7d8398783b19bc7eed9f8183ad4f86837f49c0d0f3eb5ec2d74d45` | **PASSED** (0 proprietary assets) |
+| `JonakiPlayer-0.1.0-windows-x64-portable.zip` | 95.81 MB (100,464,825 bytes) | `e0440ac93acbc2c28c82f95c7e9e7438881e8a863ae54c079274b4cc0d3dca56` | **PASSED** (0 proprietary assets) |
+| `JonakiPlayer-0.1.0-windows-x64-setup.exe` | 69.86 MB (73,257,289 bytes) | `5a96214a2b29e76ba15352270432f4211da68d6c25f313fa7be9c3eaad0d818e` | **PASSED** (0 proprietary assets) |
 | `SHA256SUMS.txt` | 219 bytes | Manifest matching above hashes | **PASSED** |
 
 ---

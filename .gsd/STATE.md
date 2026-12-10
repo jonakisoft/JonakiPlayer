@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10T10:20:00+06:00
+updated: 2026-12-10T11:05:00+06:00
 ---
 
 # Project State
@@ -9,7 +9,7 @@ updated: 2026-12-10T10:20:00+06:00
 **Milestone:** Milestone M10 — Packaging & Cross-Platform Release Engineering (COMPLETED)
 **Phase:** Phase 10 - Packaging & Cross-Platform Release
 **Wave:** Wave 10.5 — Release Documentation, Final Local Verification & M10 Closure (COMPLETED)
-**Status:** milestone-completed (Milestone M10 completed & Post-M10 verification audit fixes applied; 23/23 CTest targets passing 100%; standalone package verification suite passing on isolated PATH)
+**Status:** milestone-completed (Milestone M10 completed; Windows GUI subsystem, embedded `vo=libmpv` video rendering, DPI hit-test, and UI interaction fixes verified via 23/23 CTest, live desktop video capture, and standalone package verification)
 **Plan:** Milestone M10 Implementation Plan
 
 ## Last Action
