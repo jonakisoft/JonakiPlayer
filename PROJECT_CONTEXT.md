@@ -62,7 +62,7 @@ JonakiPlayer is an autonomous, clean-room, cross-platform reimplementation of **
 
 ## 5. Active Work & Next Actions
 
-1. Milestones M0–M10 are complete; post-M10 audit and Windows desktop runtime fixes (Win32 GUI subsystem without console window, `vo=libmpv` embedded OpenGL rendering inside `VideoOpenGLWidget`, DPI-aware `WM_NCHITTEST` drag/resize, OpenGL context teardown safety, click-to-seek/volume sliders, `MainWindow::openMediaPath` CLI/IPC routing, and maximized playlist toggle preservation) are verified via 23/23 CTest, live non-offscreen desktop video capture, and standalone packaging verification.
+1. Milestones M0–M10 are complete; post-M10 REA & PotPlayer parity audit (`REV-020`) fixes are verified locally via 23/23 CTest, live desktop video/subtitle capture, and standalone packaging verification (EOF playlist auto-advance, Audio/Subtitle track menus & `Alt+A`/`Alt+L`, `Ctrl+T` Always-on-Top, `Shift+?` sync reset, `Tab` info OSD, `Backspace` jump-to-start, `WM_WINDOWPOSCHANGING` edge snap, `PauseOnMinimize`/`PauseOnFocusLost`, Subtitle subfolder/delay-step/vertical-margin settings, `dynaudnorm` params, Video Rotation, and `/new`/`/add`/`/seek=`/`/sub=`/`/filedlg`/`/urldlg`/`--help` CLI compatibility).
 2. External release gates remaining: Linux native Wayland/X11 desktop validation, remote GitHub Actions CI run inspection, and 2-hour continuous soak test.
 
 ---
