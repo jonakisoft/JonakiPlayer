@@ -57,15 +57,11 @@ This file maintains the immediate, ordered implementation tasks for active sessi
 
 ## Post-M10 User Release Actions (External Release Gates)
 
-1. **Resolve Remote GitHub Push Authorization:**
-   Configure credentials for `https://github.com/jonakisoft/JonakiPlayer.git` for user `ashik60` or authorized maintainer account.
-2. **Push Main Branch to Origin:**
-   Run `git push origin main` to trigger Windows CI and Linux CI workflows.
-3. **Inspect Remote CI Workflow Runs:**
+1. [x] **Push Main Branch & Tag `v0.1.0`:**
+   `origin/main` and annotated tag `v0.1.0` are pushed at commit `14e9901` (local post-M10 remediation commits pending push).
+2. **Inspect Remote CI Workflow Runs:**
    Verify green builds on GitHub Actions runners.
-4. **Tag Release Version `v0.1.0`:**
-   Run `git tag -a v0.1.0 -m "Release v0.1.0: Initial production-ready release"` and `git push origin v0.1.0` to trigger automated multi-platform release bundle workflow.
-5. **Publish GitHub Release:**
+3. **Publish GitHub Release:**
    Review draft release and publish.
 
 ---

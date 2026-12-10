@@ -96,9 +96,9 @@ The Windows release packaging pipeline (`tools/package_windows_release.py --mode
 
 | Artifact Filename | File Size | SHA-256 Checksum | Clean-Room Audit (`TDR-011`) |
 |---|---|---|---|
-| `JonakiPlayer-0.1.0-windows-x64-portable.zip` | 95.79 MB (100,439,829 bytes) | `666f56620e86a9e7cabdff9b0ace27b6be8500e2a7ec1f4c83cd5d47d4091932` | **PASSED** (0 proprietary assets) |
-| `JonakiPlayer-0.1.0-windows-x64-setup.exe` | 69.84 MB (73,230,224 bytes) | `8fe91f88bed9cd2a140d30be921e785a8bc4eb9cf4364088fc3740f5df3c9439` | **PASSED** (0 proprietary assets) |
-| `SHA256SUMS.txt` | 196 bytes | Manifest matching above hashes | **PASSED** |
+| `JonakiPlayer-0.1.0-windows-x64-portable.zip` | 95.81 MB (100,460,418 bytes) | `8100162886faf786ebf43e2cd2a34ed5180bd45a487d56dd0a1c8441183b77d3` | **PASSED** (0 proprietary assets) |
+| `JonakiPlayer-0.1.0-windows-x64-setup.exe` | 69.86 MB (73,256,166 bytes) | `a352eeb62b7d8398783b19bc7eed9f8183ad4f86837f49c0d0f3eb5ec2d74d45` | **PASSED** (0 proprietary assets) |
+| `SHA256SUMS.txt` | 219 bytes | Manifest matching above hashes | **PASSED** |
 
 ---
 
@@ -152,7 +152,7 @@ To uphold absolute engineering truth and prevent any false assumptions, all M10 
 | Linux Desktop Integration Assets | **Locally Verified (Static)** | Verified via `tools/validate_linux_assets.py` (AppStream, desktop file, 7 hicolor PNG icons). |
 | GitHub Actions Workflow Syntax | **Locally Verified (Static)** | Verified via `tools/validate_workflows.py` (`windows-ci.yml`, `linux-ci.yml`, `release.yml`). |
 | Clean-Room Asset Audit (`TDR-011`) | **Locally Verified** | Verified across staging tree and portable package: zero proprietary PotPlayer assets found. |
-| Remote GitHub Actions CI Execution | **Pending Push to Origin (Auth Gated)** | Workflow files authored and validated; remote execution blocked by HTTP 403 on push for user `ashik60`. |
+| Remote GitHub Actions CI Execution | **Configured (Remote Check Pending)** | Workflows authored/validated and `main` + `v0.1.0` pushed (`14e9901`); remote CI run status not yet inspected. |
 | Linux Debian Desktop & Wayland Runtime | **Pending Linux Testing (Environment Gated)** | Package scripts and container CI ready; physical desktop validation requires Linux desktop environment. |
 | 2-Hour Continuous Soak Playback Run | **Pending Manual Staging (Release Gate)** | Soak harness `tools/run_soak_test.py` operational; 2-hour continuous burn-in is an external release gate. |
 

@@ -1,7 +1,7 @@
 # PROJECT_CONTEXT.md — Primary Project Context
 
-> **Last Updated:** 2026-11-23  
-> **Status:** Milestone M10 (Packaging & Cross-Platform Release Engineering) COMPLETED & VERIFIED
+> **Last Updated:** 2026-12-10  
+> **Status:** Milestone M10 (Packaging & Cross-Platform Release Engineering) COMPLETED & Post-M10 Audit Remediation Applied
 
 ---
 
@@ -62,10 +62,8 @@ JonakiPlayer is an autonomous, clean-room, cross-platform reimplementation of **
 
 ## 5. Active Work & Next Actions
 
-1. Complete M0 initialization (finalize MSYS2 environment, build dependencies).
-2. Commit M0 milestone artifacts to Git.
-3. Advance to M1 (Extract and catalog full command IDs from PotPlayer's `English.ini` and `SimpleMenu.xml`).
-4. Generate the formal `docs/feature-parity/feature-matrix.md`.
+1. Milestones M0–M10 are complete; post-M10 audit fixes (centralized `JonakiPlayer.ini` persistence, multi-listener engine callbacks, full shortcut/mouse/overlay/fullscreen auto-hide wiring, Preferences contrast/layout fixes) are verified locally.
+2. External release gates remaining: Linux native Wayland/X11 desktop validation, remote GitHub Actions CI run inspection, and 2-hour continuous soak test.
 
 ---
 

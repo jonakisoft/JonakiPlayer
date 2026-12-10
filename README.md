@@ -60,7 +60,7 @@ The project is developed using an evidence-driven engineering approach powered b
 | **Video Rendering** | `QOpenGLWidget` + OpenGL FBO | Direct `mpv_render_context` frame presentation onto an isolated OpenGL surface. |
 | **Multimedia Processing** | FFmpeg (`avformat`, `avcodec`, `avutil`, `swscale`) | Codec profiling, stream inspection, and software frame conversions. |
 | **Archive Ingestion** | `zlib` (minizip) | Memory-limited, Zip Slip-protected decompression of PotPlayer `.dsf` skins. |
-| **State & Persistence** | SQLite + INI Serializer | `MediaInfo.sdb` schema for resume positions; `jonaki_settings.ini` for application settings. |
+| **State & Persistence** | SQLite + INI Serializer | `MediaInfo.sdb` schema for resume positions; `JonakiPlayer.ini` for application settings. |
 | **Subtitles** | `libass` (via `libmpv`) | Native ASS/SSA vector rendering, external subtitle auto-discovery, and sync offsets. |
 | **Packaging & CI** | CMake, CPack, Inno Setup, GitHub Actions | Multi-platform packaging and automated CI workflows for Windows and Linux. |
 
@@ -77,12 +77,12 @@ The project is developed using an evidence-driven engineering approach powered b
 ### 2. Interface, Windowing & Context Menus
 - **Frameless Window:** Custom borderless window matching PotPlayer default geometry (723 × 399) with Win32 `WM_NCHITTEST` edge resizing and DPI scaling.
 - **Title Bar & Transport Controls:** 31px title bar with menu and window controls; bottom transport bar with seekbar, buffer progress, time indicators, and volume slider (0–100%) with volume boost up to 200% and mute toggle.
-- **Context Menus:** Complete 886-entry menu hierarchy generated from clean-room JSON mapping (`menu_hierarchy.json`) based on PotPlayer English string catalogs.
+- **Context Menus:** Clean-room right-click context menu hierarchy (`Open`, `Playback`, `Audio`, `Video`, `Subtitles`, `Playlist`, `Preferences`, `About`, `Exit`) aligned with the PotPlayer reference string catalog (`menu_hierarchy.json`).
 - **Fullscreen & Auto-Hide:** Fullscreen toggle with mouse-idle timer auto-hiding controls during playback.
 
 ### 3. Playlist Drawer & History
 - **Collapsible Drawer:** Right-docked playlist drawer (`F8`) expanding window geometry from 723px to 1003px.
-- **Daum Playlist Format (`.dpl`):** Complete parser and serializer for PotPlayer `.dpl` playlist files, plus M3U/M3U8 support.
+- **Daum Playlist Format (`.dpl`):** Complete parser and serializer for PotPlayer `.dpl` playlist files, plus M3U/M3U8 playlist loading.
 - **Drag-and-Drop:** Recursive directory and multi-file drag-and-drop ingestion with queue management, shuffle, and repeat modes.
 
 ### 4. Subtitle Engine & OSD

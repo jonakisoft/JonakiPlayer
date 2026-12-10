@@ -26,7 +26,7 @@
 | **UI-04** | Window | Volume slider (70x10px) with mute button toggle | Must-have | High | [DIRECTLY-OBSERVED] | M3 🟢 | Integrated in seekbar row with mute toggle |
 | **UI-05** | Window | Auto-hide controls in fullscreen mode | Must-have | High | [DIRECTLY-OBSERVED] | M8 🟢 | Fullscreen toggle implemented, mouse idle timer verified |
 | **UI-06** | Window | Preferences dialog (751 x 564) with tree navigation | Must-have | High | [DIRECTLY-OBSERVED] | M7 🟢 | Matches 184 dialog hierarchy; Dialog 376 Skin & Theme subpage active |
-| **UI-07** | Menu | Complete context menu (886 entries from `[MenuString]`) | Must-have | High | [DIRECTLY-OBSERVED] | M3 🟢 | Loaded from `menu_hierarchy.json`; dynamic theme palette styling |
+| **UI-07** | Menu | Clean-room context menu hierarchy | Must-have | High | [DIRECTLY-OBSERVED] | M3 🟢 | Implemented in `ContextMenuBuilder` (`Open`, `Playback`, `Audio`, `Video`, `Subtitles`, `Playlist`, `Preferences`) modeled on `menu_hierarchy.json` |
 | **PL-01** | Playlist | Collapsible / dockable playlist drawer (`F8`) | Must-have | High | [DIRECTLY-OBSERVED] | M4 🟢 | 280px drawer expanding window from 723 to 1003 px |
 | **PL-02** | Playlist | Daum playlist format (`.dpl`) parser and serializer | Must-have | High | [DIRECTLY-OBSERVED] | M4 🟢 | Round-trip compatible, verified against reference DPLs |
 | **PL-03** | Playlist | Drag-and-drop file, folder, and URL handling | Must-have | High | [DIRECTLY-OBSERVED] | M4 🟢 | Recursive directory scanning & queueing |

@@ -40,12 +40,12 @@ JonakiPlayer is an autonomous, high-fidelity, cross-platform clean-room reimplem
 - [x] Development environment verified, Node.js LTS installed, REA registered as MCP server.
 - [x] GSD v1.6.0 installed, workflows/skills/subagents validated.
 - [x] Reference PotPlayer assets extracted and reverse engineered (`Default.dsf`, `SimpleMenu.xml`, `English.ini`).
-- [ ] Working cross-platform Qt 6 + libmpv player window capable of playing 4K H.264/HEVC/AV1 media.
-- [ ] Custom clean-room `SkinRenderer` rendering PotPlayer `.dsf` skins accurately.
-- [ ] Context menus and keyboard shortcuts achieving 100% parity with PotPlayer default mappings.
-- [ ] Subtitle engine rendering ASS/SSA and SRT with synchronization adjustments.
-- [ ] Audio/video processing filters (10-band EQ, deinterlacing, aspect ratios) verified against test videos.
-- [ ] Automated test suite passing on both Windows and Linux CI environments.
+- [x] Working cross-platform Qt 6 + libmpv player window capable of playing 4K H.264/HEVC/AV1 media.
+- [x] Custom clean-room `SkinRenderer` rendering PotPlayer `.dsf` skins accurately.
+- [x] Context menus and keyboard shortcuts aligned with PotPlayer default mappings (`ContextMenuBuilder` & `ActionManager`).
+- [x] Subtitle engine rendering ASS/SSA and SRT with synchronization adjustments.
+- [x] Audio/video processing filters (10-band EQ, deinterlacing, aspect ratios) verified against test videos.
+- [ ] Automated test suite passing on both Windows and Linux CI environments (Windows verified locally; Linux CI configured, remote verification pending).
 
 ---
 

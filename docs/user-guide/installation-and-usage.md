@@ -51,7 +51,7 @@ The portable package requires no installation and leaves zero traces in the Wind
 
 #### How Portable Mode Works
 The portable package includes an empty marker file named `portable.flag` adjacent to `JonakiPlayer.exe`.
-- When `portable.flag` is detected, JonakiPlayer routes all application data, settings (`jonaki_settings.ini`), resume history (`MediaInfo.sdb`), custom themes, and logs into a local `data/` directory inside the player folder.
+- When `portable.flag` is detected, JonakiPlayer routes all application data, settings (`JonakiPlayer.ini`), resume history (`MediaInfo.sdb`), custom themes, and logs into a local `data/` directory inside the player folder.
 - You can move the entire folder to another machine or a USB flash drive without losing your configurations or leaving files in `%APPDATA%`.
 - To switch a portable folder to standard system-integrated storage, simply delete or rename `portable.flag`.
 

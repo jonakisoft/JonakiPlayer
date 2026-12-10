@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-23T12:00:00+06:00
+updated: 2026-12-10T10:20:00+06:00
 ---
 
 # Project State
@@ -9,7 +9,7 @@ updated: 2026-11-23T12:00:00+06:00
 **Milestone:** Milestone M10 — Packaging & Cross-Platform Release Engineering (COMPLETED)
 **Phase:** Phase 10 - Packaging & Cross-Platform Release
 **Wave:** Wave 10.5 — Release Documentation, Final Local Verification & M10 Closure (COMPLETED)
-**Status:** milestone-completed (Milestone M10 fully completed and verified; 23/23 CTest targets passing 100%; standalone package verification suite 100% passing on isolated PATH; release documentation and user guide authored; all repository URLs aligned to jonakisoft/JonakiPlayer)
+**Status:** milestone-completed (Milestone M10 completed & Post-M10 verification audit fixes applied; 23/23 CTest targets passing 100%; standalone package verification suite passing on isolated PATH)
 **Plan:** Milestone M10 Implementation Plan
 
 ## Last Action
@@ -37,12 +37,8 @@ updated: 2026-11-23T12:00:00+06:00
 
 ## Next Steps
 
-1. Present M10 completion report to user.
-2. User executes Post-M10 Release Cut actions:
-   - Resolve Git credentials for `https://github.com/jonakisoft/JonakiPlayer.git`.
-   - Run `git push origin main` to trigger Windows CI and Linux CI workflows remotely.
-   - Tag release `git tag -a v0.1.0 -m "Release v0.1.0: Initial production-ready release"` and `git push origin v0.1.0` to trigger automated multi-platform release bundle workflow.
-   - Review and publish draft GitHub Release with attached binaries and `SHA256SUMS.txt`.
+1. Inspect remote GitHub Actions CI workflow runs after pushing post-M10 remediation commit(s).
+2. Complete environment-gated external checks (native Linux Wayland/X11 desktop validation and 2-hour continuous soak test).
 
 ## Active Decisions
 

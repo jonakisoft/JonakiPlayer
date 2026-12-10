@@ -1,8 +1,8 @@
 # Project Memory — Long-Term Architectural Knowledge
 
-> **Last Updated:** 2026-11-09  
+> **Last Updated:** 2026-12-10  
 > **Repository:** JonakiPlayer  
-> **Status:** Milestone M0 (Project Initialization)
+> **Status:** Milestones M0–M10 Completed + Post-M10 Verification Remediation Applied
 
 ---
 

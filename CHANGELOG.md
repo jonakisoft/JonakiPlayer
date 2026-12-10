@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Frameless, borderless window presentation matching Daum/Kakao PotPlayer default geometry (723 × 399) with native Windows DWM `WM_NCHITTEST` edge resizing and DPI scaling.
 - Custom 31px title bar with menu triggers, window controls, and top-pinned state toggles.
 - Bottom transport bar featuring timeline seekbar, buffer progress indicators, time readout, and volume slider (0–100%) with volume boost up to 200% and mute toggle.
-- Comprehensive 886-entry context menu hierarchy generated from clean-room JSON mapping (`menu_hierarchy.json`) based on PotPlayer English string catalogs.
+- Comprehensive PotPlayer-faithful right-click context menu hierarchy (`Open`, `Playback`, `Audio`, `Video`, `Subtitles`, `Playlist`, `Preferences`, `About`, `Exit`) modeled against the 886-entry reference catalog (`menu_hierarchy.json`).
 - Fullscreen mode with idle mouse cursor and transport auto-hiding during playback.
 
 #### Playlist Management & History
@@ -71,7 +71,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Known Limitations
 - **Unsigned Windows Binaries:** Binaries and installer are currently unsigned (no commercial EV Authenticode certificate). Microsoft Defender SmartScreen displays an "Unknown Publisher" prompt upon first launch.
-- **Portable Package Footprint:** The Windows portable ZIP is ~104 MB compressed (~328 MB extracted) to guarantee standalone execution across clean Windows installations without requiring external runtimes.
+- **Portable Package Footprint:** The Windows portable ZIP is ~95.8 MiB (~100.4 MB compressed; ~328 MB extracted) to guarantee standalone execution across clean Windows installations without requiring external runtimes.
 - **PotPlayer Skin Directive Parity:** In compliance with clean-room isolation (`TDR-011`), proprietary `.dsf` skins with undocumented or complex binary directives fall back to clean-room QSS/SVG styling.
 - **External Release Gates:** Remote GitHub Actions execution, native Linux Debian desktop GUI testing, and the 2-hour continuous soak test are external release gates scheduled for post-M10 user staging.
 

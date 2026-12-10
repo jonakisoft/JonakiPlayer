@@ -32,10 +32,10 @@ flowchart TD
   - [x] Install & configure REA framework with Antigravity MCP server registration.
   - [x] Install & validate GSD framework (workflows, skills, subagents, rules).
   - [x] Locate and inspect reference PotPlayer installation and assets.
-  - [ ] Configure C++20 build toolchain (MSYS2 MinGW-w64 / Qt6 / CMake).
+  - [x] Configure C++20 build toolchain (MSYS2 MinGW-w64 / Qt6 / CMake).
   - [x] Initialize Git repository, `.gitignore`, directory structure.
   - [x] Create project memory and foundation documentation.
-- **Status:** **In Progress**
+- **Status:** **Completed 🟢**
 - **Target Completion:** 2026-11-09
 
 ---
@@ -43,12 +43,12 @@ flowchart TD
 ### M1 — PotPlayer Reconnaissance & Parity Matrix
 - **Objective:** Systematically analyze the reference PotPlayer installation using REA and automated scripts; map all menus, command IDs, skins, shortcuts, and playback configurations into an evidence register and feature parity matrix.
 - **Tasks:**
-  - [ ] Extract and catalog all string tables and command IDs from `Language/English.ini`.
-  - [ ] Deconstruct `Default.dsf` skin layout, XML directives, and coordinate spritesheets.
-  - [ ] Inspect `SimpleMenu.xml` and main context menus.
-  - [ ] Audit PotPlayer default keyboard shortcuts and mouse button bindings.
-  - [ ] Compile `docs/feature-parity/feature-matrix.md` with baseline parity checklist.
-- **Status:** **Pending**
+  - [x] Extract and catalog all string tables and command IDs from `Language/English.ini`.
+  - [x] Deconstruct `Default.dsf` skin layout, XML directives, and coordinate spritesheets.
+  - [x] Inspect `SimpleMenu.xml` and main context menus.
+  - [x] Audit PotPlayer default keyboard shortcuts and mouse button bindings.
+  - [x] Compile `docs/feature-parity/feature-matrix.md` with baseline parity checklist.
+- **Status:** **Completed 🟢**
 - **Dependencies:** M0
 
 ---
@@ -56,13 +56,13 @@ flowchart TD
 ### M2 — Architecture & Playback Foundation
 - **Objective:** Implement the application skeleton, Qt 6 event loop, CMake project build, logging subsystem, settings persistence, and abstract playback engine integrated with `libmpv`.
 - **Tasks:**
-  - [ ] Root `CMakeLists.txt` configuring C++20, Qt6, and libmpv.
-  - [ ] Application entry point (`src/application/main.cpp`) and single-instance guard.
-  - [ ] Core logging and configuration manager (`src/settings/SettingsManager.cpp`).
-  - [ ] Abstract playback interface `IPlaybackEngine` and `MpvPlaybackEngine` implementation.
-  - [ ] Basic video render widget rendering frames via `libmpv`.
-  - [ ] Integration test verifying media loading, playback start, pause, seek, and stop.
-- **Status:** **Pending**
+  - [x] Root `CMakeLists.txt` configuring C++20, Qt6, and libmpv.
+  - [x] Application entry point (`src/application/main.cpp`) and single-instance guard.
+  - [x] Core logging and configuration manager (`src/settings/SettingsManager.cpp`).
+  - [x] Abstract playback interface `IPlaybackEngine` and `MpvPlaybackEngine` implementation.
+  - [x] Basic video render widget rendering frames via `libmpv`.
+  - [x] Integration test verifying media loading, playback start, pause, seek, and stop.
+- **Status:** **Completed 🟢**
 - **Dependencies:** M1
 
 ---
@@ -70,14 +70,14 @@ flowchart TD
 ### M3 — Main Interface Reconstruction
 - **Objective:** Implement the PotPlayer visual layout: custom frameless window, title bar with system buttons, bottom control bar, seek slider, time indicator, volume slider, and context menus.
 - **Tasks:**
-  - [ ] Custom frameless window with resize handles, border snapping, and DPI scaling.
-  - [ ] PotPlayer skin rendering subsystem (`src/ui/SkinRenderer.cpp`).
-  - [ ] Bottom playback control bar with Play, Pause, Stop, Prev, Next buttons.
-  - [ ] Timeline seekbar with hover preview, buffered range, and chapter markers.
-  - [ ] Volume slider and mute toggle.
-  - [ ] Main right-click context menu faithful to PotPlayer's menu hierarchy.
-  - [ ] Fullscreen toggle and auto-hiding control bar behavior.
-- **Status:** **Pending**
+  - [x] Custom frameless window with resize handles, border snapping, and DPI scaling.
+  - [x] PotPlayer skin rendering subsystem (`src/ui/SkinRenderer.cpp`).
+  - [x] Bottom playback control bar with Play, Pause, Stop, Prev, Next buttons.
+  - [x] Timeline seekbar with hover preview, buffered range, and chapter markers.
+  - [x] Volume slider and mute toggle.
+  - [x] Main right-click context menu faithful to PotPlayer's menu hierarchy.
+  - [x] Fullscreen toggle and auto-hiding control bar behavior.
+- **Status:** **Completed 🟢**
 - **Dependencies:** M2
 
 ---
@@ -85,14 +85,14 @@ flowchart TD
 ### M4 — Playlist & Interaction System
 - **Objective:** Implement the collapsible playlist panel, media queue, drag-and-drop loading, keyboard shortcut engine, and mouse gesture handling.
 - **Tasks:**
-  - [ ] Playlist drawer dockable to the right side of the main window.
-  - [ ] Playlist item management (add files, add folders, reorder, delete, clear).
-  - [ ] Drag-and-drop support for single files, multiple files, and directories.
-  - [ ] Shuffle, repeat (track / playlist), and auto-next playback logic.
-  - [ ] Keyboard shortcut dispatcher matching PotPlayer defaults (Space=Play/Pause, Left/Right=Seek, etc.).
-  - [ ] Mouse interaction mapper (Left click=Pause, Double click=Fullscreen, Wheel=Volume).
-  - [ ] Playback history persistence and resume-from-last-position prompt.
-- **Status:** **Pending**
+  - [x] Playlist drawer dockable to the right side of the main window.
+  - [x] Playlist item management (add files, add folders, reorder, delete, clear).
+  - [x] Drag-and-drop support for single files, multiple files, and directories.
+  - [x] Shuffle, repeat (track / playlist), and auto-next playback logic.
+  - [x] Keyboard shortcut dispatcher matching PotPlayer defaults (Space=Play/Pause, Left/Right=Seek, etc.).
+  - [x] Mouse interaction mapper (Left click=Pause, Double click=Fullscreen, Wheel=Volume).
+  - [x] Playback history persistence and resume-from-last-position prompt.
+- **Status:** **Completed 🟢**
 - **Dependencies:** M3
 
 ---
@@ -100,12 +100,12 @@ flowchart TD
 ### M5 — Subtitle Engine
 - **Objective:** Implement comprehensive subtitle display, synchronization, styling, and multi-track management.
 - **Tasks:**
-  - [ ] Internal subtitle track detection and selection.
-  - [ ] External subtitle auto-loading (`.srt`, `.ass`, `.ssa`, `.vtt`).
-  - [ ] Subtitle delay and synchronization adjustments (`<` and `>` hotkeys).
-  - [ ] Subtitle styling configuration (font, size, colors, outline, shadow, vertical position).
-  - [ ] Secondary subtitle display support (simultaneous two-language subtitles).
-- **Status:** **Pending**
+  - [x] Internal subtitle track detection and selection.
+  - [x] External subtitle auto-loading (`.srt`, `.ass`, `.ssa`, `.vtt`).
+  - [x] Subtitle delay and synchronization adjustments (`<` and `>` hotkeys).
+  - [x] Subtitle styling configuration (font, size, colors, outline, shadow, vertical position).
+  - [x] Secondary subtitle display support (simultaneous two-language subtitles).
+- **Status:** **Completed 🟢**
 - **Dependencies:** M4
 
 ---
@@ -113,14 +113,14 @@ flowchart TD
 ### M6 — Audio & Video Systems
 - **Objective:** Implement advanced audio and video processing controls, filters, and rendering adjustments.
 - **Tasks:**
-  - [ ] Audio stream selection, audio device routing, and volume normalization.
-  - [ ] 10-band graphic equalizer with presets.
-  - [ ] Audio delay adjustment (`Shift + <` and `Shift + >`).
-  - [ ] Video aspect ratio controls (Default, 16:9, 4:3, Fill window, Stretch).
-  - [ ] Video color adjustments (Brightness, Contrast, Saturation, Hue).
-  - [ ] Deinterlacing filters and video rotation (90°, 180°, 270°, flip).
-  - [ ] Hardware decoding configuration (DXVA2, D3D11VA, NVDEC, VAAPI).
-- **Status:** **Pending**
+  - [x] Audio stream selection, audio device routing, and volume normalization.
+  - [x] 10-band graphic equalizer with presets.
+  - [x] Audio delay adjustment (`Shift + <` and `Shift + >`).
+  - [x] Video aspect ratio controls (Default, 16:9, 4:3, Fill window, Stretch).
+  - [x] Video color adjustments (Brightness, Contrast, Saturation, Hue).
+  - [x] Deinterlacing filters and video rotation (90°, 180°, 270°, flip).
+  - [x] Hardware decoding configuration (DXVA2, D3D11VA, NVDEC, VAAPI).
+- **Status:** **Completed 🟢**
 - **Dependencies:** M5
 
 ---
@@ -128,12 +128,12 @@ flowchart TD
 ### M7 — Advanced Features
 - **Objective:** Implement advanced PotPlayer features including streaming URL playback, frame capture, bookmarking, and media info inspection.
 - **Tasks:**
-  - [ ] Stream playback from network URLs (HLS, DASH, HTTP/HTTPS, YouTube via yt-dlp).
-  - [ ] Frame capture (snapshot current frame to PNG/JPG, sequential capture).
-  - [ ] Media information dialog (detailed codec, bitrate, resolution, container metadata).
-  - [ ] A-B repeat playback loop controls (`[` and `]`).
-  - [ ] Playback speed adjustment (0.2x to 3.0x with pitch correction).
-- **Status:** **Pending**
+  - [x] Stream playback from network URLs (HLS, DASH, HTTP/HTTPS, YouTube via yt-dlp).
+  - [x] Frame capture (snapshot current frame to PNG/JPG, sequential capture).
+  - [x] Media information dialog (detailed codec, bitrate, resolution, container metadata).
+  - [x] A-B repeat playback loop controls (`[` and `]`).
+  - [x] Playback speed adjustment (0.2x to 3.0x with pitch correction).
+- **Status:** **Completed 🟢**
 - **Dependencies:** M6
 
 ---
