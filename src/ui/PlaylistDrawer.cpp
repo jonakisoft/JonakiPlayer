@@ -27,13 +27,14 @@ void PlaylistDrawer::setupUi() {
     headerLayout->setContentsMargins(4, 0, 4, 0);
 
     m_lblTitle = new QLabel("Playlist", header);
-    m_lblTitle->setStyleSheet("color: #d0d0d0; font-family: Tahoma; font-size: 11px; font-weight: bold;");
+    m_lblTitle->setStyleSheet("color: #dcdce2; font-family: 'Segoe UI', sans-serif; font-size: 9pt; font-weight: 600; background: transparent;");
     headerLayout->addWidget(m_lblTitle);
     headerLayout->addStretch(1);
 
-    m_btnClose = new QPushButton("✕", header);
-    m_btnClose->setFixedSize(18, 18);
-    m_btnClose->setStyleSheet("QPushButton { background: transparent; color: #a0a0a0; border: none; } QPushButton:hover { color: #ffffff; }");
+    m_btnClose = new QPushButton("×", header);
+    m_btnClose->setFixedSize(20, 20);
+    m_btnClose->setCursor(Qt::PointingHandCursor);
+    m_btnClose->setStyleSheet("QPushButton { background: transparent; color: #9a9aa2; border: none; font-family: 'Segoe UI', sans-serif; font-size: 12pt; border-radius: 3px; } QPushButton:hover { background: rgba(255,255,255,15); color: #ffffff; }");
     connect(m_btnClose, &QPushButton::clicked, this, &PlaylistDrawer::closeRequested);
     headerLayout->addWidget(m_btnClose);
     mainLayout->addWidget(header);
@@ -41,10 +42,10 @@ void PlaylistDrawer::setupUi() {
     // List view
     m_listView = new QListView(this);
     m_listView->setStyleSheet(
-        "QListView { background: #18181a; color: #d0d0d0; border: 1px solid #2a2a2e; font-family: Tahoma; font-size: 11px; } "
-        "QListView::item { padding: 4px; border-bottom: 1px solid #202022; } "
-        "QListView::item:hover { background: #26262a; } "
-        "QListView::item:selected { background: #3c3c42; color: #f0b414; font-weight: bold; }"
+        "QListView { background: #141418; color: #dcdce2; border: 1px solid #282830; border-radius: 3px; font-family: 'Segoe UI', sans-serif; font-size: 9pt; outline: 0; } "
+        "QListView::item { padding: 6px 8px; border-bottom: 1px solid #1e1e24; } "
+        "QListView::item:hover { background: #222228; } "
+        "QListView::item:selected { background: #2c2c34; color: #f0b414; font-weight: 600; }"
     );
 
     if (m_controller) {
@@ -72,9 +73,10 @@ void PlaylistDrawer::setupUi() {
 
     auto makeBtn = [](const QString& text) {
         auto* btn = new QPushButton(text);
+        btn->setCursor(Qt::PointingHandCursor);
         btn->setStyleSheet(
-            "QPushButton { background: #26262a; color: #c0c0c0; border: 1px solid #3a3a3e; font-family: Tahoma; font-size: 10px; border-radius: 2px; padding: 3px 6px; } "
-            "QPushButton:hover { background: #323238; color: #ffffff; }"
+            "QPushButton { background: #24242a; color: #d0d0d6; border: 1px solid #363640; font-family: 'Segoe UI', sans-serif; font-size: 8.5pt; border-radius: 3px; padding: 4px 8px; } "
+            "QPushButton:hover { background: #303038; color: #ffffff; border-color: #464652; }"
         );
         return btn;
     };
@@ -148,39 +150,40 @@ void PlaylistDrawer::applyTheme(const SkinThemeModel& model) {
     setStyleSheet(QString("background: %1; border-left: 1px solid %2;").arg(winBg, borderCol));
 
     if (m_lblTitle) {
-        QString textCol = m_palette.primaryText.isValid() ? m_palette.primaryText.name() : "#d0d0d0";
-        m_lblTitle->setStyleSheet(QString("color: %1; font-family: Tahoma; font-size: 11px; font-weight: bold;").arg(textCol));
+        QString textCol = m_palette.primaryText.isValid() ? m_palette.primaryText.name() : "#dcdce2";
+        m_lblTitle->setStyleSheet(QString("color: %1; font-family: 'Segoe UI', sans-serif; font-size: 9pt; font-weight: 600; background: transparent;").arg(textCol));
     }
 
     if (m_btnClose) {
-        QString textCol = m_palette.secondaryText.isValid() ? m_palette.secondaryText.name() : "#a0a0a0";
-        m_btnClose->setStyleSheet(QString("QPushButton { background: transparent; color: %1; border: none; } QPushButton:hover { color: #ffffff; }").arg(textCol));
+        QString textCol = m_palette.secondaryText.isValid() ? m_palette.secondaryText.name() : "#9a9aa2";
+        m_btnClose->setStyleSheet(QString("QPushButton { background: transparent; color: %1; border: none; font-family: 'Segoe UI', sans-serif; font-size: 12pt; border-radius: 3px; } QPushButton:hover { color: #ffffff; }").arg(textCol));
     }
 
     if (m_listView) {
-        QString listBg = m_palette.playlistBackground.isValid() ? m_palette.playlistBackground.darker(110).name() : "#18181a";
-        QString itemHoverBg = m_palette.playlistItemHover.isValid() ? m_palette.playlistItemHover.name() : "#26262a";
-        QString itemSelBg = m_palette.playlistItemSelected.isValid() ? m_palette.playlistItemSelected.name() : "#3c3c42";
-        QString textCol = m_palette.primaryText.isValid() ? m_palette.primaryText.name() : "#d0d0d0";
+        QString listBg = m_palette.playlistBackground.isValid() ? m_palette.playlistBackground.darker(110).name() : "#141418";
+        QString itemHoverBg = m_palette.playlistItemHover.isValid() ? m_palette.playlistItemHover.name() : "#222228";
+        QString itemSelBg = m_palette.playlistItemSelected.isValid() ? m_palette.playlistItemSelected.name() : "#2c2c34";
+        QString textCol = m_palette.primaryText.isValid() ? m_palette.primaryText.name() : "#dcdce2";
         QString accentCol = m_palette.accentColor.isValid() ? m_palette.accentColor.name() : "#f0b414";
 
         m_listView->setStyleSheet(QString(
-            "QListView { background: %1; color: %2; border: 1px solid %3; font-family: Tahoma; font-size: 11px; } "
-            "QListView::item { padding: 4px; border-bottom: 1px solid %4; } "
+            "QListView { background: %1; color: %2; border: 1px solid %3; border-radius: 3px; font-family: 'Segoe UI', sans-serif; font-size: 9pt; outline: 0; } "
+            "QListView::item { padding: 6px 8px; border-bottom: 1px solid %4; } "
             "QListView::item:hover { background: %5; } "
-            "QListView::item:selected { background: %6; color: %7; font-weight: bold; }"
+            "QListView::item:selected { background: %6; color: %7; font-weight: 600; }"
         ).arg(listBg, textCol, borderCol, borderCol, itemHoverBg, itemSelBg, accentCol));
     }
 
     // Style bottom toolbar buttons
-    QString btnBg = m_palette.buttonHoverBackground.isValid() ? m_palette.buttonHoverBackground.name() : "#26262a";
-    QString btnText = m_palette.buttonText.isValid() ? m_palette.buttonText.name() : "#c0c0c0";
-    QString btnHoverBg = m_palette.buttonHoverBackground.isValid() ? m_palette.buttonHoverBackground.lighter(115).name() : "#323238";
+    QString btnBg = m_palette.buttonHoverBackground.isValid() ? m_palette.buttonHoverBackground.name() : "#24242a";
+    QString btnText = m_palette.buttonText.isValid() ? m_palette.buttonText.name() : "#d0d0d6";
+    QString btnHoverBg = m_palette.buttonHoverBackground.isValid() ? m_palette.buttonHoverBackground.lighter(115).name() : "#303038";
+    QString btnHoverText = m_palette.buttonHoverText.isValid() ? m_palette.buttonHoverText.name() : "#ffffff";
 
     QString btnStyle = QString(
-        "QPushButton { background: %1; color: %2; border: 1px solid %3; font-family: Tahoma; font-size: 10px; border-radius: 2px; padding: 3px 6px; } "
-        "QPushButton:hover { background: %4; color: #ffffff; }"
-    ).arg(btnBg, btnText, borderCol, btnHoverBg);
+        "QPushButton { background: %1; color: %2; border: 1px solid %3; font-family: 'Segoe UI', sans-serif; font-size: 8.5pt; border-radius: 3px; padding: 4px 8px; } "
+        "QPushButton:hover { background: %4; color: %5; }"
+    ).arg(btnBg, btnText, borderCol, btnHoverBg, btnHoverText);
 
     QList<QPushButton*> btns = {m_btnAdd, m_btnRemove, m_btnClear, m_btnOrder};
     for (auto* b : btns) {

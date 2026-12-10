@@ -27,10 +27,10 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
     QColor sep = model ? model->palette.borderColor : QColor(56, 56, 60);
 
     menu->setStyleSheet(QString(
-        "QMenu { background: %1; color: %2; border: 1px solid %3; font-family: Tahoma; font-size: 11px; padding: 2px; } "
-        "QMenu::item { padding: 4px 20px 4px 20px; } "
+        "QMenu { background: %1; color: %2; border: 1px solid %3; font-family: 'Segoe UI', sans-serif; font-size: 9pt; padding: 4px 2px; } "
+        "QMenu::item { padding: 5px 24px 5px 20px; border-radius: 2px; margin: 0 3px; } "
         "QMenu::item:selected { background: %4; color: %5; } "
-        "QMenu::separator { height: 1px; background: %6; margin: 3px 5px; }"
+        "QMenu::separator { height: 1px; background: %6; margin: 4px 8px; }"
     ).arg(bg.name(), fg.name(), border.name(), hoverBg.name(), hoverFg.name(), sep.name()));
 
     // 1. Open Submenu
@@ -402,7 +402,7 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
             parentWindow->toggleAlwaysOnTop();
         });
         onTopAct->setCheckable(true);
-        onTopAct->setChecked((parentWindow->windowFlags() & Qt::WindowStaysOnTopHint) != 0);
+        onTopAct->setChecked(parentWindow->isAlwaysOnTop());
     }
 
     menu->addSeparator();

@@ -19,18 +19,22 @@ public:
     explicit TitleBarWidget(QWidget* parent = nullptr);
 
     void setTitleText(const QString& title);
+    void setPinned(bool pinned);
+    void setMaximized(bool maximized);
     void applyTheme(const SkinThemeModel& model);
 
     SkinButton* menuButton() const { return m_btnMainMenu; }
     SkinButton* pinButton() const { return m_btnPin; }
     SkinButton* minButton() const { return m_btnMin; }
     SkinButton* maxButton() const { return m_btnMax; }
+    SkinButton* fullscreenButton() const { return m_btnFullscreen; }
     SkinButton* closeButton() const { return m_btnClose; }
 
 signals:
     void mainMenuClicked();
     void minimizeClicked();
     void maximizeRestoreClicked();
+    void fullscreenClicked();
     void closeClicked();
     void pinClicked();
 
@@ -45,6 +49,7 @@ private:
     SkinButton* m_btnPin = nullptr;
     SkinButton* m_btnMin = nullptr;
     SkinButton* m_btnMax = nullptr;
+    SkinButton* m_btnFullscreen = nullptr;
     SkinButton* m_btnClose = nullptr;
 
     ThemePalette m_palette;

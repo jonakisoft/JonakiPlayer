@@ -43,8 +43,81 @@
 #include <QTimer>
 #include <QApplication>
 #include <QEvent>
+#include <QPainter>
+#include <QPainterPath>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 namespace Jonaki {
+
+class IdleLogoOverlay : public QWidget {
+public:
+    explicit IdleLogoOverlay(QWidget* parent = nullptr)
+        : QWidget(parent) {
+        setAttribute(Qt::WA_TransparentForMouseEvents, true);
+        setAttribute(Qt::WA_NoSystemBackground, false);
+        setAutoFillBackground(false);
+    }
+
+    void setThemeColors(const QColor& bg, const QColor& fg, const QColor& accent) {
+        m_bg = bg;
+        m_fg = fg;
+        m_accent = accent;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent* event) override {
+        Q_UNUSED(event);
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+
+        const bool isLight = m_bg.lightness() > 140;
+        QColor canvasBg = isLight ? QColor(232, 235, 240) : QColor(18, 18, 22);
+        p.fillRect(rect(), canvasBg);
+
+        if (width() < 160 || height() < 90) return;
+
+        // Subtle centered PotPlayer-style vector badge + JonakiPlayer wordmark
+        QColor badgeRing = isLight ? QColor(180, 186, 196, 150) : QColor(52, 52, 60, 180);
+        QColor badgeFill = isLight ? QColor(220, 224, 232, 160) : QColor(28, 28, 34, 190);
+        QColor wordColor = isLight ? QColor(125, 132, 145) : QColor(72, 72, 82);
+        QColor accentTri = isLight ? QColor(110, 118, 132) : QColor(82, 82, 92);
+
+        const qreal cx = width() * 0.5;
+        const qreal cy = height() * 0.5;
+
+        const qreal r = 24.0;
+        const qreal logoCenterX = cx - 84.0;
+
+        p.setPen(QPen(badgeRing, 1.8));
+        p.setBrush(badgeFill);
+        p.drawEllipse(QPointF(logoCenterX, cy), r, r);
+
+        QPainterPath tri;
+        tri.moveTo(logoCenterX - 6.0, cy - 9.0);
+        tri.lineTo(logoCenterX + 10.0, cy);
+        tri.lineTo(logoCenterX - 6.0, cy + 9.0);
+        tri.closeSubpath();
+        p.setPen(Qt::NoPen);
+        p.setBrush(accentTri);
+        p.drawPath(tri);
+
+        QFont f("Segoe UI", 21, QFont::DemiBold);
+        f.setLetterSpacing(QFont::AbsoluteSpacing, 0.5);
+        p.setFont(f);
+        p.setPen(wordColor);
+        p.drawText(QRectF(logoCenterX + r + 14.0, cy - 22.0, 220.0, 44.0),
+                   Qt::AlignLeft | Qt::AlignVCenter, "JonakiPlayer");
+    }
+
+private:
+    QColor m_bg{QColor(18, 18, 22)};
+    QColor m_fg{QColor(82, 82, 92)};
+    QColor m_accent{QColor(240, 180, 20)};
+};
 
 MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent) {
@@ -113,11 +186,12 @@ void MainWindow::setupUi() {
     setAcceptDrops(true);
 
     auto* central = new QWidget(this);
-    central->setStyleSheet("background: #000000;");
+    central->setObjectName("JonakiCentralRoot");
+    central->setStyleSheet("#JonakiCentralRoot { background: #121216; border: 1px solid #2c2c32; }");
     setCentralWidget(central);
 
     auto* rootLayout = new QVBoxLayout(central);
-    rootLayout->setContentsMargins(0, 0, 0, 0);
+    rootLayout->setContentsMargins(1, 1, 1, 1);
     rootLayout->setSpacing(0);
 
     // 1. Top Custom Title Bar (31px)
@@ -135,6 +209,9 @@ void MainWindow::setupUi() {
     m_videoWidget->setEngine(m_engine.get());
     m_videoWidget->installEventFilter(this);
     middleLayout->addWidget(m_videoWidget, 1);
+
+    m_idleLogoOverlay = new IdleLogoOverlay(m_videoWidget);
+    m_idleLogoOverlay->setGeometry(m_videoWidget->rect());
 
     m_playPauseOverlay = new PlayPauseOverlayWidget(m_videoWidget);
     m_playPauseOverlay->setGeometry(m_videoWidget->rect());
@@ -183,6 +260,10 @@ void MainWindow::connectSignals() {
     connect(m_titleBar, &TitleBarWidget::maximizeRestoreClicked, this, [this]() {
         if (isMaximized()) showNormal();
         else showMaximized();
+    });
+    connect(m_titleBar, &TitleBarWidget::fullscreenClicked, this, [this]() {
+        if (isFullScreen()) showNormal();
+        else showFullScreen();
     });
     connect(m_titleBar, &TitleBarWidget::closeClicked, this, &MainWindow::close);
     connect(m_titleBar, &TitleBarWidget::pinClicked, this, &MainWindow::toggleAlwaysOnTop);
@@ -240,7 +321,10 @@ void MainWindow::connectSignals() {
     connect(m_playlistDrawer, &PlaylistDrawer::closeRequested, this, [this]() {
         if (m_playlistDrawer && m_playlistDrawer->isVisible()) {
             m_playlistDrawer->setVisible(false);
-            resize(std::max(723, width() - m_playlistDrawer->width()), height());
+            if (m_controlBar) m_controlBar->setPlaylistOpen(false);
+            if (!isMaximized() && !isFullScreen()) {
+                resize(std::max(723, width() - m_playlistDrawer->width()), height());
+            }
         }
     });
 
@@ -281,6 +365,9 @@ void MainWindow::connectSignals() {
     m_engine->addOnStateChanged([this](PlaybackState state) {
         QMetaObject::invokeMethod(this, [this, state]() {
             m_controlBar->setPlaying(state == PlaybackState::Playing);
+            if (m_idleLogoOverlay) {
+                m_idleLogoOverlay->setVisible(state == PlaybackState::Stopped);
+            }
         }, Qt::QueuedConnection);
     });
 
@@ -304,7 +391,11 @@ void MainWindow::connectSignals() {
         if (m_controlBar) m_controlBar->applyTheme(model);
         if (m_playlistDrawer) m_playlistDrawer->applyTheme(model);
         if (centralWidget()) {
-            centralWidget()->setStyleSheet(QString("background: %1;").arg(model.palette.windowBackground.name()));
+            QString borderHex = model.palette.borderColor.isValid() ? model.palette.borderColor.name() : "#2c2c32";
+            centralWidget()->setStyleSheet(QString("#JonakiCentralRoot { background: %1; border: 1px solid %2; }").arg(model.palette.windowBackground.name(), borderHex));
+        }
+        if (auto* idleLogo = static_cast<IdleLogoOverlay*>(m_idleLogoOverlay)) {
+            idleLogo->setThemeColors(model.palette.windowBackground, model.palette.primaryText, model.palette.accentColor);
         }
         if (m_playPauseOverlay) {
             m_playPauseOverlay->setSkinModel(ThemeManager::instance().activeModel());
@@ -322,7 +413,11 @@ void MainWindow::connectSignals() {
         if (m_controlBar) m_controlBar->applyTheme(*active);
         if (m_playlistDrawer) m_playlistDrawer->applyTheme(*active);
         if (centralWidget()) {
-            centralWidget()->setStyleSheet(QString("background: %1;").arg(active->palette.windowBackground.name()));
+            QString borderHex = active->palette.borderColor.isValid() ? active->palette.borderColor.name() : "#2c2c32";
+            centralWidget()->setStyleSheet(QString("#JonakiCentralRoot { background: %1; border: 1px solid %2; }").arg(active->palette.windowBackground.name(), borderHex));
+        }
+        if (auto* idleLogo = static_cast<IdleLogoOverlay*>(m_idleLogoOverlay)) {
+            idleLogo->setThemeColors(active->palette.windowBackground, active->palette.primaryText, active->palette.accentColor);
         }
     }
 }
@@ -859,10 +954,19 @@ void MainWindow::setFullscreenControlsVisible(bool visible) {
 void MainWindow::changeEvent(QEvent* event) {
     QMainWindow::changeEvent(event);
     if (event->type() == QEvent::WindowStateChange) {
+        if (m_titleBar) {
+            m_titleBar->setMaximized(isMaximized());
+        }
         if (isFullScreen()) {
+            if (auto* cw = centralWidget()) {
+                if (auto* lay = cw->layout()) lay->setContentsMargins(0, 0, 0, 0);
+            }
             setFullscreenControlsVisible(true);
             resetFullscreenIdleTimer();
         } else {
+            if (auto* cw = centralWidget()) {
+                if (auto* lay = cw->layout()) lay->setContentsMargins(1, 1, 1, 1);
+            }
             if (m_fullscreenIdleTimer) m_fullscreenIdleTimer->stop();
             setFullscreenControlsVisible(true);
         }
@@ -898,16 +1002,30 @@ void MainWindow::changeEvent(QEvent* event) {
 }
 
 void MainWindow::toggleAlwaysOnTop() {
-    bool onTop = (windowFlags() & Qt::WindowStaysOnTopHint);
+    m_alwaysOnTop = !m_alwaysOnTop;
+#ifdef Q_OS_WIN
+    HWND hwnd = reinterpret_cast<HWND>(winId());
+    if (hwnd) {
+        // Use native SetWindowPos to toggle WS_EX_TOPMOST in-place with zero HWND recreation/flicker
+        SetWindowPos(hwnd,
+                     m_alwaysOnTop ? HWND_TOPMOST : HWND_NOTOPMOST,
+                     0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+#else
     bool wasFullScreen = isFullScreen();
     bool wasMaximized = isMaximized();
-    setWindowFlag(Qt::WindowStaysOnTopHint, !onTop);
+    setWindowFlag(Qt::WindowStaysOnTopHint, m_alwaysOnTop);
     if (wasFullScreen) showFullScreen();
     else if (wasMaximized) showMaximized();
     else show();
+#endif
 
+    if (m_titleBar) {
+        m_titleBar->setPinned(m_alwaysOnTop);
+    }
     if (m_engine) {
-        m_engine->showOsdMessage(!onTop ? "Always on Top: Enabled" : "Always on Top: Disabled");
+        m_engine->showOsdMessage(m_alwaysOnTop ? "Always on Top: Enabled" : "Always on Top: Disabled");
     }
 }
 
@@ -988,8 +1106,9 @@ void MainWindow::showPlaybackInfoOsd() {
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == m_videoWidget && event->type() == QEvent::Resize && m_playPauseOverlay) {
-        m_playPauseOverlay->setGeometry(m_videoWidget->rect());
+    if (watched == m_videoWidget && event->type() == QEvent::Resize) {
+        if (m_idleLogoOverlay) m_idleLogoOverlay->setGeometry(m_videoWidget->rect());
+        if (m_playPauseOverlay) m_playPauseOverlay->setGeometry(m_videoWidget->rect());
     }
     return QMainWindow::eventFilter(watched, event);
 }
@@ -998,6 +1117,7 @@ void MainWindow::togglePlaylist() {
     if (m_playlistDrawer) {
         bool vis = !m_playlistDrawer->isVisible();
         m_playlistDrawer->setVisible(vis);
+        if (m_controlBar) m_controlBar->setPlaylistOpen(vis);
         if (!isMaximized() && !isFullScreen()) {
             if (vis) {
                 resize(width() + m_playlistDrawer->width(), height());

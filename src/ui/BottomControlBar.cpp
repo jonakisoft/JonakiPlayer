@@ -4,7 +4,8 @@
 #include <QPainter>
 #include <QMouseEvent>
 #include <QStyle>
-#include <QStyleOptionSlider>
+#include <algorithm>
+#include <cmath>
 
 namespace Jonaki {
 
@@ -19,6 +20,13 @@ static QString formatTime(double seconds) {
         return QString::asprintf("%02d:%02d:%02d", h, m, s);
     }
     return QString::asprintf("%02d:%02d", m, s);
+}
+
+static int sliderValueForX(const QSlider* slider, int xPos) {
+    const int margin = 6;
+    const int span = std::max(1, slider->width() - margin * 2);
+    const double ratio = std::clamp(static_cast<double>(xPos - margin) / static_cast<double>(span), 0.0, 1.0);
+    return slider->minimum() + static_cast<int>(std::round(ratio * (slider->maximum() - slider->minimum())));
 }
 
 BottomControlBar::BottomControlBar(QWidget* parent)
@@ -41,53 +49,36 @@ void BottomControlBar::setupSeekRow() {
     m_seekRow->setFixedHeight(22);
 
     auto* layout = new QHBoxLayout(m_seekRow);
-    layout->setContentsMargins(8, 0, 8, 0);
-    layout->setSpacing(6);
+    layout->setContentsMargins(10, 0, 10, 0);
+    layout->setSpacing(8);
 
-    // Timeline seekbar
+    // Custom vector-painted timeline seekbar
     m_seekSlider = new QSlider(Qt::Horizontal, m_seekRow);
     m_seekSlider->setRange(0, 1000);
-    m_seekSlider->setStyleSheet(
-        "QSlider::groove:horizontal { height: 4px; background: #2d2d30; border-radius: 2px; } "
-        "QSlider::sub-page:horizontal { background: #f0b414; border-radius: 2px; } "
-        "QSlider::handle:horizontal { background: #d0d0d5; border: 1px solid #646468; width: 10px; margin: -3px 0; border-radius: 3px; } "
-        "QSlider::handle:horizontal:hover { background: #ffffff; }"
-    );
+    m_seekSlider->setFixedHeight(18);
+    m_seekSlider->setCursor(Qt::PointingHandCursor);
+    m_seekSlider->setAttribute(Qt::WA_Hover, true);
     m_seekSlider->installEventFilter(this);
-    connect(m_seekSlider, &QSlider::sliderMoved, this, [this](int pos) {
-        m_userSeeking = true;
-        emit seekMoved(pos);
-    });
-    connect(m_seekSlider, &QSlider::sliderReleased, this, [this]() {
-        m_userSeeking = false;
-        emit seekMoved(m_seekSlider->value());
-    });
     layout->addWidget(m_seekSlider, 1);
 
-    // Mute Button (13x10)
+    // Monochrome Vector Mute Toggle
     m_btnMute = new SkinButton("🔊", m_seekRow);
     m_btnMute->setCommandMapping("CMD_MUTE", {"ID_AUDIO_MUTE", "CMD_AUDIO_MUTE"});
-    m_btnMute->setFixedSize(18, 16);
-    m_btnMute->setStyleSheet(
-        "QPushButton { background: transparent; color: #a0a0a0; border: none; font-size: 10px; } "
-        "QPushButton:hover { color: #ffffff; }"
-    );
+    m_btnMute->setFixedSize(22, 18);
+    m_btnMute->setCheckable(true);
+    m_btnMute->setToolTip("Mute / Unmute (M)");
     connect(m_btnMute, &QPushButton::clicked, this, &BottomControlBar::muteToggled);
     layout->addWidget(m_btnMute);
 
-    // Volume Slider (70x10, 0-100% normal + up to 200% boost)
+    // Custom vector-painted Volume Slider (0-200%)
     m_volumeSlider = new QSlider(Qt::Horizontal, m_seekRow);
     m_volumeSlider->setRange(0, 200);
     m_volumeSlider->setValue(100);
-    m_volumeSlider->setFixedWidth(70);
-    m_volumeSlider->setStyleSheet(
-        "QSlider::groove:horizontal { height: 4px; background: #2d2d30; border-radius: 2px; } "
-        "QSlider::sub-page:horizontal { background: #f0b414; border-radius: 2px; } "
-        "QSlider::handle:horizontal { background: #c8c8cd; width: 8px; margin: -2px 0; border-radius: 2px; } "
-        "QSlider::handle:horizontal:hover { background: #ffffff; }"
-    );
+    m_volumeSlider->setFixedSize(74, 18);
+    m_volumeSlider->setCursor(Qt::PointingHandCursor);
+    m_volumeSlider->setAttribute(Qt::WA_Hover, true);
+    m_volumeSlider->setToolTip("Volume (0-200%)");
     m_volumeSlider->installEventFilter(this);
-    connect(m_volumeSlider, &QSlider::sliderMoved, this, &BottomControlBar::volumeMoved);
     layout->addWidget(m_volumeSlider);
 }
 
@@ -96,68 +87,66 @@ void BottomControlBar::setupButtonRow() {
     m_buttonRow->setFixedHeight(40);
 
     auto* layout = new QHBoxLayout(m_buttonRow);
-    layout->setContentsMargins(6, 0, 8, 0);
-    layout->setSpacing(4);
+    layout->setContentsMargins(6, 2, 8, 2);
+    layout->setSpacing(2);
 
-    auto makeBtn = [](const QString& text, const std::string& cmd, const std::vector<std::string>& aliases = {}, int w = 41, int h = 36) {
+    auto makeBtn = [](const QString& text, const std::string& cmd, const std::vector<std::string>& aliases, const QString& tip, int w = 38, int h = 34) {
         auto* btn = new SkinButton(text);
         btn->setCommandMapping(cmd, aliases);
         btn->setFixedSize(w, h);
-        btn->setStyleSheet(
-            "QPushButton { background: transparent; color: #d0d0d0; border: none; font-size: 13px; font-weight: bold; border-radius: 3px; } "
-            "QPushButton:hover { background: #323236; color: #ffffff; } "
-            "QPushButton:pressed { background: #18181a; }"
-        );
+        btn->setToolTip(tip);
+        btn->setCursor(Qt::PointingHandCursor);
         return btn;
     };
 
-    m_btnPlay = makeBtn("▶", "CMD_PLAY", {"CMD_MEDIA_PLAY"});
+    m_btnPlay = makeBtn("▶", "CMD_PLAY", {"CMD_MEDIA_PLAY"}, "Play (Space)");
     connect(m_btnPlay, &QPushButton::clicked, this, &BottomControlBar::playClicked);
     layout->addWidget(m_btnPlay);
 
-    m_btnPause = makeBtn("❚❚", "CMD_PAUSE", {"CMD_MEDIA_PAUSE"});
+    m_btnPause = makeBtn("❚❚", "CMD_PAUSE", {"CMD_MEDIA_PAUSE"}, "Pause (Space)");
     m_btnPause->setVisible(false);
     connect(m_btnPause, &QPushButton::clicked, this, &BottomControlBar::pauseClicked);
     layout->addWidget(m_btnPause);
 
-    m_btnStop = makeBtn("■", "CMD_STOP", {"CMD_MEDIA_STOP", "CMD_MEDIA_CLOSE"});
+    m_btnStop = makeBtn("■", "CMD_STOP", {"CMD_MEDIA_STOP", "CMD_MEDIA_CLOSE"}, "Stop (Ctrl+Space)");
     connect(m_btnStop, &QPushButton::clicked, this, &BottomControlBar::stopClicked);
     layout->addWidget(m_btnStop);
 
-    m_btnPrev = makeBtn("⏮", "CMD_PREV", {"ID_PROCESS_PREV", "ID_PLAYBACK_5SEC_BACK"});
+    m_btnPrev = makeBtn("⏮", "CMD_PREV", {"ID_PROCESS_PREV", "ID_PLAYBACK_5SEC_BACK"}, "Previous Track (PgUp)");
     connect(m_btnPrev, &QPushButton::clicked, this, &BottomControlBar::prevClicked);
     layout->addWidget(m_btnPrev);
 
-    m_btnNext = makeBtn("⏭", "CMD_NEXT", {"ID_PROCESS_NEXT", "ID_PLAYBACK_5SEC_FORW"});
+    m_btnNext = makeBtn("⏭", "CMD_NEXT", {"ID_PROCESS_NEXT", "ID_PLAYBACK_5SEC_FORW"}, "Next Track (PgDn)");
     connect(m_btnNext, &QPushButton::clicked, this, &BottomControlBar::nextClicked);
     layout->addWidget(m_btnNext);
 
-    m_btnOpen = makeBtn("📂", "CMD_OPEN", {"ID_BASE_OPEN", "ID_OPEN_FILE"});
+    m_btnOpen = makeBtn("⏏", "CMD_OPEN", {"ID_BASE_OPEN", "ID_OPEN_FILE"}, "Open File(s) (Ctrl+O)");
     connect(m_btnOpen, &QPushButton::clicked, this, &BottomControlBar::openFileClicked);
     layout->addWidget(m_btnOpen);
 
     // Time Indicators
-    layout->addSpacing(8);
+    layout->addSpacing(10);
     m_lblCurrentTime = new QLabel("00:00:00", m_buttonRow);
-    m_lblCurrentTime->setStyleSheet("color: #dcdcdc; font-family: Tahoma; font-size: 11px;");
+    m_lblCurrentTime->setStyleSheet("color: #e2e2e6; font-family: 'Segoe UI', sans-serif; font-size: 9pt; background: transparent;");
     layout->addWidget(m_lblCurrentTime);
 
     auto* sep = new QLabel("/", m_buttonRow);
-    sep->setStyleSheet("color: #707070; font-family: Tahoma; font-size: 11px;");
+    sep->setStyleSheet("color: #6c6c72; font-family: 'Segoe UI', sans-serif; font-size: 9pt; padding: 0 3px; background: transparent;");
     layout->addWidget(sep);
 
     m_lblTotalTime = new QLabel("00:00:00", m_buttonRow);
-    m_lblTotalTime->setStyleSheet("color: #909090; font-family: Tahoma; font-size: 11px;");
+    m_lblTotalTime->setStyleSheet("color: #8c8c92; font-family: 'Segoe UI', sans-serif; font-size: 9pt; background: transparent;");
     layout->addWidget(m_lblTotalTime);
 
     layout->addStretch(1);
 
-    // Right drawers: Playlist & Control box
-    m_btnControlBox = makeBtn("🎛", "CMD_CONTROL_BOX", {"CMD_CONTROL_PANEL", "CMD_PREFERENCES"}, 26, 26);
+    // Right drawers: Control Box (Gear) & Playlist (Hamburger)
+    m_btnControlBox = makeBtn("⚙", "CMD_CONTROL_BOX", {"CMD_CONTROL_PANEL", "CMD_PREFERENCES"}, "Video / Audio Preferences (F7)", 32, 30);
     connect(m_btnControlBox, &QPushButton::clicked, this, &BottomControlBar::controlBoxClicked);
     layout->addWidget(m_btnControlBox);
 
-    m_btnPlaylist = makeBtn("☰", "CMD_PLAYLIST", {"CMD_PLAYLIST_TAB_SELECT", "CMD_ATTACH_PLAYLIST"}, 26, 26);
+    m_btnPlaylist = makeBtn("☰", "CMD_PLAYLIST", {"CMD_PLAYLIST_TAB_SELECT", "CMD_ATTACH_PLAYLIST"}, "Playlist Drawer (F8)", 32, 30);
+    m_btnPlaylist->setCheckable(true);
     connect(m_btnPlaylist, &QPushButton::clicked, this, &BottomControlBar::playlistClicked);
     layout->addWidget(m_btnPlaylist);
 }
@@ -176,6 +165,7 @@ void BottomControlBar::setPosition(double currentSec, double totalSec) {
         m_seekSlider->blockSignals(true);
         m_seekSlider->setValue(pos);
         m_seekSlider->blockSignals(false);
+        m_seekSlider->update();
     }
 }
 
@@ -184,12 +174,21 @@ void BottomControlBar::setVolume(int vol) {
         m_volumeSlider->blockSignals(true);
         m_volumeSlider->setValue(vol);
         m_volumeSlider->blockSignals(false);
+        m_volumeSlider->update();
     }
 }
 
 void BottomControlBar::setMuted(bool muted) {
     if (m_btnMute) {
-        m_btnMute->setText(muted ? "🔇" : "🔊");
+        m_btnMute->setChecked(muted);
+        m_btnMute->update();
+    }
+}
+
+void BottomControlBar::setPlaylistOpen(bool open) {
+    if (m_btnPlaylist) {
+        m_btnPlaylist->setChecked(open);
+        m_btnPlaylist->update();
     }
 }
 
@@ -198,6 +197,7 @@ void BottomControlBar::setLoopPoints(double aSec, double bSec, double totalSec) 
     m_loopBSec = bSec;
     m_totalDurationSec = totalSec;
     update();
+    if (m_seekSlider) m_seekSlider->update();
 }
 
 void BottomControlBar::applyTheme(const SkinThemeModel& model) {
@@ -206,61 +206,7 @@ void BottomControlBar::applyTheme(const SkinThemeModel& model) {
     int totalH = (model.windowChrome.bottomControlHeight > 0) ? model.windowChrome.bottomControlHeight : 62;
     setFixedHeight(totalH);
 
-    // Style Seek Slider
-    if (m_seekSlider) {
-        QString trackCol = m_palette.seekbarTrack.isValid() ? m_palette.seekbarTrack.name() : "#2d2d30";
-        QString progCol = m_palette.seekbarProgress.isValid() ? m_palette.seekbarProgress.name() : "#f0b414";
-        QString handleCol = m_palette.seekbarHandle.isValid() ? m_palette.seekbarHandle.name() : "#d0d0d5";
-        QString borderCol = m_palette.borderColor.isValid() ? m_palette.borderColor.name() : "#646468";
-
-        m_seekSlider->setStyleSheet(QString(
-            "QSlider::groove:horizontal { height: 4px; background: %1; border-radius: 2px; } "
-            "QSlider::sub-page:horizontal { background: %2; border-radius: 2px; } "
-            "QSlider::handle:horizontal { background: %3; border: 1px solid %4; width: 10px; margin: -3px 0; border-radius: 3px; } "
-            "QSlider::handle:horizontal:hover { background: #ffffff; }"
-        ).arg(trackCol, progCol, handleCol, borderCol));
-    }
-
-    // Style Volume Slider
-    if (m_volumeSlider) {
-        QString trackCol = m_palette.seekbarTrack.isValid() ? m_palette.seekbarTrack.name() : "#2d2d30";
-        QString progCol = m_palette.seekbarProgress.isValid() ? m_palette.seekbarProgress.name() : "#f0b414";
-        QString handleCol = m_palette.seekbarHandle.isValid() ? m_palette.seekbarHandle.name() : "#c8c8cd";
-
-        m_volumeSlider->setStyleSheet(QString(
-            "QSlider::groove:horizontal { height: 4px; background: %1; border-radius: 2px; } "
-            "QSlider::sub-page:horizontal { background: %2; border-radius: 2px; } "
-            "QSlider::handle:horizontal { background: %3; width: 8px; margin: -2px 0; border-radius: 2px; } "
-            "QSlider::handle:horizontal:hover { background: #ffffff; }"
-        ).arg(trackCol, progCol, handleCol));
-    }
-
-    // Style Transport Buttons
-    QString btnTextCol = m_palette.buttonText.isValid() ? m_palette.buttonText.name() : "#d0d0d0";
-    QString btnHoverBg = m_palette.buttonHoverBackground.isValid() ? m_palette.buttonHoverBackground.name() : "#323236";
-    QString btnHoverText = m_palette.buttonHoverText.isValid() ? m_palette.buttonHoverText.name() : "#ffffff";
-    QString btnPressBg = m_palette.buttonPressedBackground.isValid() ? m_palette.buttonPressedBackground.name() : "#18181a";
-
-    QString btnStyle = QString(
-        "QPushButton { background: transparent; color: %1; border: none; font-size: 13px; font-weight: bold; border-radius: 3px; } "
-        "QPushButton:hover { background: %2; color: %3; } "
-        "QPushButton:pressed { background: %4; }"
-    ).arg(btnTextCol, btnHoverBg, btnHoverText, btnPressBg);
-
-    QList<QPushButton*> btns = {m_btnPlay, m_btnPause, m_btnStop, m_btnPrev, m_btnNext, m_btnOpen, m_btnControlBox, m_btnPlaylist};
-    for (auto* b : btns) {
-        if (b) b->setStyleSheet(btnStyle);
-    }
-
-    if (m_btnMute) {
-        QString muteCol = m_palette.secondaryText.isValid() ? m_palette.secondaryText.name() : "#a0a0a0";
-        m_btnMute->setStyleSheet(QString(
-            "QPushButton { background: transparent; color: %1; border: none; font-size: 10px; } "
-            "QPushButton:hover { color: #ffffff; }"
-        ).arg(muteCol));
-    }
-
-    // Apply model sprite frames to all SkinButtons
+    // Apply model sprite frames & palette to all SkinButtons
     QList<SkinButton*> skinBtns = {m_btnPlay, m_btnPause, m_btnStop, m_btnPrev, m_btnNext, m_btnOpen, m_btnControlBox, m_btnPlaylist, m_btnMute};
     for (auto* b : skinBtns) {
         if (b) b->applyTheme(model);
@@ -268,14 +214,16 @@ void BottomControlBar::applyTheme(const SkinThemeModel& model) {
 
     // Style Time Labels
     if (m_lblCurrentTime) {
-        QString curTextCol = m_palette.primaryText.isValid() ? m_palette.primaryText.name() : "#dcdcdc";
-        m_lblCurrentTime->setStyleSheet(QString("color: %1; font-family: Tahoma; font-size: 11px;").arg(curTextCol));
+        QString curTextCol = m_palette.primaryText.isValid() ? m_palette.primaryText.name() : "#e2e2e6";
+        m_lblCurrentTime->setStyleSheet(QString("color: %1; font-family: 'Segoe UI', sans-serif; font-size: 9pt; background: transparent;").arg(curTextCol));
     }
     if (m_lblTotalTime) {
-        QString totTextCol = m_palette.secondaryText.isValid() ? m_palette.secondaryText.name() : "#909090";
-        m_lblTotalTime->setStyleSheet(QString("color: %1; font-family: Tahoma; font-size: 11px;").arg(totTextCol));
+        QString totTextCol = m_palette.secondaryText.isValid() ? m_palette.secondaryText.name() : "#8c8c92";
+        m_lblTotalTime->setStyleSheet(QString("color: %1; font-family: 'Segoe UI', sans-serif; font-size: 9pt; background: transparent;").arg(totTextCol));
     }
 
+    if (m_seekSlider) m_seekSlider->update();
+    if (m_volumeSlider) m_volumeSlider->update();
     update();
 }
 
@@ -283,61 +231,122 @@ void BottomControlBar::paintEvent(QPaintEvent* event) {
     Q_UNUSED(event);
     QPainter p(this);
 
-    // Draw 22px seek rail row background
-    QColor seekRowBg = m_palette.bottomBarBackground.isValid() ? m_palette.bottomBarBackground.lighter(115) : QColor(32, 32, 34);
-    QColor borderCol = m_palette.borderColor.isValid() ? m_palette.borderColor : QColor(45, 45, 48);
+    QColor btnRowBg = m_palette.bottomBarBackground.isValid() ? m_palette.bottomBarBackground : QColor(24, 24, 28);
+    QColor seekRowBg = btnRowBg.lightness() > 140 ? btnRowBg.darker(104) : btnRowBg.lighter(118);
+    QColor borderCol = m_palette.borderColor.isValid() ? m_palette.borderColor : QColor(42, 42, 48);
 
     p.fillRect(0, 0, width(), 22, seekRowBg);
+    p.fillRect(0, 22, width(), height() - 22, btnRowBg);
+
     p.setPen(borderCol);
     p.drawLine(0, 0, width(), 0);
-
-    // Draw A-B loop timeline markers on the seek rail if active
-    if (m_seekSlider && m_totalDurationSec > 0.0) {
-        QRect sliderGeo = m_seekSlider->geometry();
-        int railLeft = m_seekRow->x() + sliderGeo.x() + 5;
-        int railWidth = sliderGeo.width() - 10;
-        int railY = m_seekRow->y() + sliderGeo.y();
-
-        if (m_loopASec >= 0.0 && m_loopASec <= m_totalDurationSec) {
-            int markerAX = railLeft + static_cast<int>((m_loopASec / m_totalDurationSec) * railWidth);
-            p.setPen(QPen(QColor(0, 200, 255), 2)); // Cyan for Point A
-            p.drawLine(markerAX, railY + 2, markerAX, railY + 18);
-            p.fillRect(markerAX - 2, railY + 1, 5, 4, QColor(0, 200, 255));
-        }
-
-        if (m_loopBSec >= 0.0 && m_loopBSec <= m_totalDurationSec) {
-            int markerBX = railLeft + static_cast<int>((m_loopBSec / m_totalDurationSec) * railWidth);
-            p.setPen(QPen(QColor(255, 80, 80), 2)); // Red/Orange for Point B
-            p.drawLine(markerBX, railY + 2, markerBX, railY + 18);
-            p.fillRect(markerBX - 2, railY + 15, 5, 4, QColor(255, 80, 80));
-        }
-    }
-
-    // Draw buttons row background
-    QColor btnRowBg = m_palette.bottomBarBackground.isValid() ? m_palette.bottomBarBackground : QColor(24, 24, 26);
-    p.fillRect(0, 22, width(), height() - 22, btnRowBg);
-    p.setPen(borderCol);
     p.drawLine(0, 22, width(), 22);
 }
 
 bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
-    if ((watched == m_seekSlider || watched == m_volumeSlider) && event->type() == QEvent::MouseButtonPress) {
-        auto* mouseEv = static_cast<QMouseEvent*>(event);
+    if (watched == m_seekSlider || watched == m_volumeSlider) {
         auto* slider = static_cast<QSlider*>(watched);
-        if (mouseEv->button() == Qt::LeftButton && slider->width() > 0) {
-            QStyleOptionSlider opt;
-            opt.initFrom(slider);
-            QRect sr = slider->style()->subControlRect(QStyle::CC_Slider, &opt, QStyle::SC_SliderHandle, slider);
-            QRect gr = slider->style()->subControlRect(QStyle::CC_Slider, &opt, QStyle::SC_SliderGroove, slider);
-            int span = std::max(1, gr.width() - sr.width());
-            int pos = mouseEv->position().toPoint().x() - gr.x() - sr.width() / 2;
-            int val = QStyle::sliderValueFromPosition(slider->minimum(), slider->maximum(), pos, span);
-            slider->setValue(val);
-            if (slider == m_seekSlider) {
-                emit seekMoved(val);
-            } else {
-                emit volumeMoved(val);
+        const bool isSeek = (slider == m_seekSlider);
+
+        if (event->type() == QEvent::Enter) {
+            if (isSeek) m_seekHovered = true;
+            else m_volHovered = true;
+            slider->update();
+        } else if (event->type() == QEvent::Leave) {
+            if (isSeek) m_seekHovered = false;
+            else m_volHovered = false;
+            slider->update();
+        } else if (event->type() == QEvent::MouseButtonPress) {
+            auto* me = static_cast<QMouseEvent*>(event);
+            if (me->button() == Qt::LeftButton) {
+                int val = sliderValueForX(slider, me->position().toPoint().x());
+                slider->setValue(val);
+                if (isSeek) {
+                    m_seekDragging = true;
+                    m_userSeeking = true;
+                    emit seekMoved(val);
+                } else {
+                    m_volDragging = true;
+                    emit volumeMoved(val);
+                }
+                slider->update();
+                return true;
             }
+        } else if (event->type() == QEvent::MouseMove) {
+            auto* me = static_cast<QMouseEvent*>(event);
+            if ((isSeek && m_seekDragging) || (!isSeek && m_volDragging)) {
+                int val = sliderValueForX(slider, me->position().toPoint().x());
+                slider->setValue(val);
+                if (isSeek) emit seekMoved(val);
+                else emit volumeMoved(val);
+                slider->update();
+                return true;
+            }
+        } else if (event->type() == QEvent::MouseButtonRelease) {
+            auto* me = static_cast<QMouseEvent*>(event);
+            if (me->button() == Qt::LeftButton) {
+                if (isSeek && m_seekDragging) {
+                    int val = sliderValueForX(slider, me->position().toPoint().x());
+                    slider->setValue(val);
+                    m_seekDragging = false;
+                    m_userSeeking = false;
+                    emit seekMoved(val);
+                    slider->update();
+                    return true;
+                }
+                if (!isSeek && m_volDragging) {
+                    m_volDragging = false;
+                    slider->update();
+                    return true;
+                }
+            }
+        } else if (event->type() == QEvent::Paint) {
+            QPainter p(slider);
+            p.setRenderHint(QPainter::Antialiasing, true);
+
+            const bool hovered = isSeek ? (m_seekHovered || m_seekDragging) : (m_volHovered || m_volDragging);
+            const qreal margin = 6.0;
+            const qreal span = std::max(1.0, slider->width() - margin * 2.0);
+            const qreal cy = slider->height() * 0.5;
+            const qreal trackH = hovered ? 4.0 : 3.0;
+            const qreal rangeSpan = std::max(1, slider->maximum() - slider->minimum());
+            const qreal frac = std::clamp(static_cast<double>(slider->value() - slider->minimum()) / rangeSpan, 0.0, 1.0);
+            const qreal knobX = margin + frac * span;
+
+            QColor trackCol = m_palette.seekbarTrack.isValid() ? m_palette.seekbarTrack : QColor(48, 48, 54);
+            QColor progCol = m_palette.seekbarProgress.isValid() ? m_palette.seekbarProgress : QColor(240, 180, 20);
+            QColor handleCol = m_palette.seekbarHandle.isValid() ? m_palette.seekbarHandle : QColor(240, 240, 244);
+
+            // Track background
+            p.setPen(Qt::NoPen);
+            p.setBrush(trackCol);
+            p.drawRoundedRect(QRectF(margin, cy - trackH * 0.5, span, trackH), trackH * 0.5, trackH * 0.5);
+
+            // Progress fill
+            if (frac > 0.0) {
+                p.setBrush(progCol);
+                p.drawRoundedRect(QRectF(margin, cy - trackH * 0.5, knobX - margin, trackH), trackH * 0.5, trackH * 0.5);
+            }
+
+            // A-B repeat ticks on seekbar
+            if (isSeek && m_totalDurationSec > 0.0) {
+                if (m_loopASec >= 0.0 && m_loopASec <= m_totalDurationSec) {
+                    qreal ax = margin + (m_loopASec / m_totalDurationSec) * span;
+                    p.setBrush(QColor(0, 210, 255));
+                    p.drawRoundedRect(QRectF(ax - 1.2, cy - 5.0, 2.4, 10.0), 1.0, 1.0);
+                }
+                if (m_loopBSec >= 0.0 && m_loopBSec <= m_totalDurationSec) {
+                    qreal bx = margin + (m_loopBSec / m_totalDurationSec) * span;
+                    p.setBrush(QColor(255, 85, 85));
+                    p.drawRoundedRect(QRectF(bx - 1.2, cy - 5.0, 2.4, 10.0), 1.0, 1.0);
+                }
+            }
+
+            // Crisp circular thumb knob
+            const qreal r = hovered ? 5.2 : 4.2;
+            p.setPen(QPen(QColor(0, 0, 0, 110), 1.0));
+            p.setBrush(handleCol);
+            p.drawEllipse(QPointF(knobX, cy), r, r);
             return true;
         }
     }

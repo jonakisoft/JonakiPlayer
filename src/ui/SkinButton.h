@@ -37,6 +37,7 @@ public:
     void setCustomHoverBackground(const QColor& color) { m_customHoverBg = color; }
     void setCustomPressedBackground(const QColor& color) { m_customPressedBg = color; }
     void setDrawHoverBackground(bool enable) { m_drawHoverBackground = enable; }
+    void setSharpHoverRect(bool sharp) { m_sharpHoverRect = sharp; }
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -44,17 +45,25 @@ protected:
     void leaveEvent(QEvent* event) override;
 
 private:
+    bool paintVectorGlyph(QPainter& p, InteractionState state) const;
+
     std::string m_primaryCmd;
     std::vector<std::string> m_aliases;
 
     bool m_hasSprites{false};
+    bool m_useVectorTheme{false};
     bool m_isHovered{false};
     bool m_drawHoverBackground{true};
+    bool m_sharpHoverRect{false};
 
     QColor m_hoverBg;
     QColor m_pressedBg;
     QColor m_customHoverBg;
     QColor m_customPressedBg;
+    QColor m_vecNormal{QColor(216, 216, 222)};
+    QColor m_vecHover{Qt::white};
+    QColor m_vecPressed{QColor(240, 180, 20)};
+    QColor m_vecAccent{QColor(240, 180, 20)};
 
     QPixmap m_pixNormal;
     QPixmap m_pixHover;

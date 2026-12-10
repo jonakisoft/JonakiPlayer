@@ -40,6 +40,7 @@ public:
     void openUrlDialog();
     void togglePlaylist();
     void toggleAlwaysOnTop();
+    bool isAlwaysOnTop() const { return m_alwaysOnTop; }
     void cycleAudioTrack();
     void cycleSubtitleTrack();
     void showPlaybackInfoOsd();
@@ -74,6 +75,7 @@ private:
 
     TitleBarWidget* m_titleBar = nullptr;
     VideoOpenGLWidget* m_videoWidget = nullptr;
+    QWidget* m_idleLogoOverlay = nullptr;
     PlayPauseOverlayWidget* m_playPauseOverlay = nullptr;
     BottomControlBar* m_controlBar = nullptr;
 
@@ -85,6 +87,7 @@ private:
     QTimer* m_singleClickTimer = nullptr;
     bool m_pausedByMinimize = false;
     bool m_pausedByFocusLost = false;
+    bool m_alwaysOnTop = false;
 };
 
 } // namespace Jonaki

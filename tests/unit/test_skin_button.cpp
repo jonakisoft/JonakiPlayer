@@ -167,7 +167,8 @@ void SkinButtonTest::testLiveTitleBarButtonsHaveSprites() {
 
     // Main menu button in native theme does not define sprite in theme.json; must use fallback
     QVERIFY2(bar.menuButton() != nullptr, "Title bar must have menuButton");
-    QCOMPARE(bar.menuButton()->text(), QString("Jonaki ▼"));
+    QVERIFY2(bar.fullscreenButton() != nullptr, "Title bar must have fullscreenButton");
+    QCOMPARE(bar.menuButton()->text(), QString("Jonaki  ⌄"));
 }
 
 void SkinButtonTest::testLiveBottomControlBarButtonsHaveSprites() {

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- **Stay-on-Top In-Place HWND Update (Zero Flicker)**: Replaced `QWidget::setWindowFlag(Qt::WindowStaysOnTopHint)` on Windows with in-place `SetWindowPos(hwnd, HWND_TOPMOST / HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)`, eliminating native `HWND` destruction/recreation and second-window flash on Pin / `Ctrl+T`.
+- **Title Bar Chrome & HiDPI Vector Icons**: Replaced blurry 1x raster/emoji button fallbacks in `default_dark`, `classic_navy`, and `clean_light` themes with crisp anti-aliased `QPainter` vector glyphs in `SkinButton`, added a dedicated 5th Fullscreen caption button in `TitleBarWidget`, synchronized Pin/Maximize state visual feedback, and modernized typography to `Segoe UI`.
+- **Sliders, Idle Overlay & Hairline Frame**: Replaced bulky CSS sliders in `BottomControlBar` with custom-painted round-knob seek/volume tracks (with A-B markers and clean click/drag scrubbing), added `IdleLogoOverlay` to `MainWindow` when stopped, and added a 1px frameless window outer border.
+
 ## [0.1.1] - 2026-12-10
 
 ### Fixed

@@ -580,14 +580,20 @@ void AppVisualRegressionTest::testMainWindowShortcutsAndWiring() {
     QCoreApplication::sendEvent(&w, &evAudReset);
     QCOMPARE(w.engine()->getAudioDelay(), 0.0);
 
-    // 5. Ctrl+T Always-on-Top toggle
-    QVERIFY(!(w.windowFlags() & Qt::WindowStaysOnTopHint));
+    // 5. Ctrl+T Always-on-Top toggle (in-place SetWindowPos without HWND recreation)
+    QVERIFY(!w.isAlwaysOnTop());
+    QVERIFY(w.titleBar() != nullptr && w.titleBar()->fullscreenButton() != nullptr);
+    WId initialWinId = w.effectiveWinId();
     QKeyEvent evPinOn(QEvent::KeyPress, Qt::Key_T, Qt::ControlModifier);
     QCoreApplication::sendEvent(&w, &evPinOn);
-    QVERIFY(w.windowFlags() & Qt::WindowStaysOnTopHint);
+    QVERIFY(w.isAlwaysOnTop());
+    QVERIFY(w.titleBar()->pinButton()->isChecked());
+    QCOMPARE(w.effectiveWinId(), initialWinId);
     QKeyEvent evPinOff(QEvent::KeyPress, Qt::Key_T, Qt::ControlModifier);
     QCoreApplication::sendEvent(&w, &evPinOff);
-    QVERIFY(!(w.windowFlags() & Qt::WindowStaysOnTopHint));
+    QVERIFY(!w.isAlwaysOnTop());
+    QVERIFY(!w.titleBar()->pinButton()->isChecked());
+    QCOMPARE(w.effectiveWinId(), initialWinId);
 
     // 6. Context menu PotPlayer parity entries
     auto menu = ContextMenuBuilder::buildMenu(&w);

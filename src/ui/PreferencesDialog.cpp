@@ -326,12 +326,13 @@ void PreferencesDialog::applyTheme(const SkinThemeModel& model) {
     const QString btnHoverBg = (pal.buttonHoverBackground.isValid() && pal.buttonHoverBackground != Qt::transparent) ? pal.buttonHoverBackground.name() : pal.windowBackground.lighter(140).name();
 
     setStyleSheet(QString(
-        "QDialog { background: %1; color: %2; } "
+        "QDialog { background: %1; color: %2; font-family: 'Segoe UI', sans-serif; font-size: 9pt; } "
         "QLabel, QCheckBox { color: %2; } "
-        "QTreeWidget { background: %3; color: %2; border: 1px solid %4; border-radius: 4px; padding: 4px; } "
+        "QTreeWidget { background: %3; color: %2; border: 1px solid %4; border-radius: 4px; padding: 4px; outline: 0; } "
+        "QTreeWidget::item { padding: 3px 4px; } "
         "QTreeWidget::item:selected { background: %5; color: %6; } "
         "QTreeWidget::item:hover:!selected { background: %7; } "
-        "QGroupBox { font-weight: bold; color: %2; border: 1px solid %4; border-radius: 4px; margin-top: 10px; padding-top: 12px; } "
+        "QGroupBox { font-weight: 600; color: %2; border: 1px solid %4; border-radius: 4px; margin-top: 10px; padding-top: 12px; } "
         "QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 8px; padding: 0 4px; color: %2; } "
         "QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox, QFontComboBox { background: %3; color: %2; border: 1px solid %4; border-radius: 3px; padding: 3px 6px; min-height: 20px; } "
         "QComboBox QAbstractItemView { background: %3; color: %2; border: 1px solid %4; selection-background-color: %5; selection-color: %6; } "
