@@ -59,17 +59,16 @@ bool SingleInstanceGuard::tryAcquire(const QStringList& arguments) {
     QLocalSocket socket;
     socket.connectToServer(m_serverName);
     if (socket.waitForConnected(500)) {
-        // Connected to primary instance! Forward arguments.
+        // Connected to primary instance! Forward arguments with an explicit end marker.
         QByteArray payload;
         for (const QString& arg : arguments) {
             payload.append(arg.toUtf8());
             payload.append('\n');
         }
-        if (!payload.isEmpty()) {
-            socket.write(payload);
-            socket.waitForBytesWritten(1000);
-        }
-        // Wait for server acknowledgment or timeout
+        payload.append("__JONAKI_IPC_END__\n");
+        socket.write(payload);
+        socket.waitForBytesWritten(1000);
+        // Wait for immediate server acknowledgment before disconnecting
         socket.waitForReadyRead(500);
         socket.disconnectFromServer();
         if (socket.state() == QLocalSocket::ConnectedState) {
@@ -102,38 +101,50 @@ void SingleInstanceGuard::handleNewConnection() {
     if (!socket) return;
 
     auto buffer = std::make_shared<QByteArray>();
-    auto processBuffer = [this, socket, buffer]() {
-        if (!buffer->isEmpty()) {
-            QString payload = QString::fromUtf8(*buffer);
-            buffer->clear();
-            QStringList args = payload.split('\n', Qt::KeepEmptyParts);
-            if (!args.isEmpty() && args.last().isEmpty()) {
-                args.removeLast();
-            }
+    auto handled = std::make_shared<bool>(false);
+    auto processBuffer = [this, socket, buffer, handled](bool forceFlush) {
+        if (*handled) return;
+        const QByteArray endMarker = "__JONAKI_IPC_END__\n";
+        int markerIdx = buffer->indexOf(endMarker);
+        if (markerIdx < 0 && !forceFlush) {
+            return;
+        }
+
+        *handled = true;
+        QByteArray frame = (markerIdx >= 0) ? buffer->left(markerIdx) : *buffer;
+        buffer->clear();
+
+        QString payload = QString::fromUtf8(frame);
+        QStringList args = payload.split('\n', Qt::KeepEmptyParts);
+        if (!args.isEmpty() && args.last().isEmpty()) {
+            args.removeLast();
+        }
+        if (markerIdx >= 0 || !args.isEmpty()) {
             emit argumentsReceived(args);
-            if (socket->state() == QLocalSocket::ConnectedState) {
-                socket->write("ACK\n");
-                socket->flush();
-            }
+        }
+        if (socket->state() == QLocalSocket::ConnectedState) {
+            socket->write("ACK\n");
+            socket->flush();
         }
     };
 
-    // If bytes or disconnect happened synchronously (e.g. in same thread or fast peer)
     if (socket->bytesAvailable() > 0) {
         buffer->append(socket->readAll());
+        processBuffer(false);
     }
 
-    connect(socket, &QLocalSocket::readyRead, this, [socket, buffer]() {
+    connect(socket, &QLocalSocket::readyRead, this, [socket, buffer, processBuffer]() {
         buffer->append(socket->readAll());
+        processBuffer(false);
     });
 
     connect(socket, &QLocalSocket::disconnected, this, [socket, processBuffer]() {
-        processBuffer();
+        processBuffer(true);
         socket->deleteLater();
     });
 
     if (socket->state() == QLocalSocket::UnconnectedState) {
-        processBuffer();
+        processBuffer(true);
         socket->deleteLater();
     }
 }

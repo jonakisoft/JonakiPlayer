@@ -28,7 +28,7 @@ bool MpvPlaybackEngine::initialize() {
     m_mpv = mpv_create();
     if (!m_mpv) {
         Logger::error("Failed to create libmpv instance.");
-        if (m_onError) m_onError(PlaybackError::DecoderInitializationFailed, "Failed to create mpv context");
+        notifyError(PlaybackError::DecoderInitializationFailed, "Failed to create mpv context");
         return false;
     }
 
@@ -66,7 +66,7 @@ bool MpvPlaybackEngine::initialize() {
     if (status < 0) {
         std::string errStr = mpv_error_string(status);
         Logger::error("Failed to initialize libmpv engine: " + errStr);
-        if (m_onError) m_onError(PlaybackError::DecoderInitializationFailed, errStr);
+        notifyError(PlaybackError::DecoderInitializationFailed, errStr);
         mpv_destroy(m_mpv);
         m_mpv = nullptr;
         return false;
@@ -178,10 +178,13 @@ void MpvPlaybackEngine::shutdown() {
     }
 
     // Detach all user callbacks to guarantee no invocations on dead listener objects
-    m_onStateChanged = nullptr;
-    m_onTimeChanged = nullptr;
-    m_onTrackListChanged = nullptr;
-    m_onError = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(m_callbackMutex);
+        m_stateChangedListeners.clear();
+        m_timeChangedListeners.clear();
+        m_onTrackListChanged = nullptr;
+        m_onError = nullptr;
+    }
 
     Logger::info("libmpv engine shut down cleanly.");
 }
@@ -210,10 +213,12 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
 
     switch (event->event_id) {
         case MPV_EVENT_START_FILE: {
-            std::lock_guard<std::mutex> lock(m_stateMutex);
-            m_state = PlaybackState::Playing;
-            if (!m_shuttingDown.load(std::memory_order_acquire) && m_onStateChanged) {
-                m_onStateChanged(m_state);
+            {
+                std::lock_guard<std::mutex> lock(m_stateMutex);
+                m_state = PlaybackState::Playing;
+            }
+            if (!m_shuttingDown.load(std::memory_order_acquire)) {
+                notifyStateChanged(PlaybackState::Playing);
             }
             break;
         }
@@ -284,11 +289,9 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
                 }
                 Logger::error("Playback end with error (" + std::to_string(errorCode) + "): " + errStr +
                               " [classification=" + std::to_string(static_cast<int>(errorType)) + "]");
-                if (!m_shuttingDown.load(std::memory_order_acquire) && m_onError) {
-                    m_onError(errorType, errStr);
-                }
-                if (!m_shuttingDown.load(std::memory_order_acquire) && m_onStateChanged) {
-                    m_onStateChanged(PlaybackState::Stopped);
+                if (!m_shuttingDown.load(std::memory_order_acquire)) {
+                    notifyError(errorType, errStr);
+                    notifyStateChanged(PlaybackState::Stopped);
                 }
                 break;
             }
@@ -309,12 +312,12 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
                     std::string msg = "Premature EOF: media ended unexpectedly at " +
                                       std::to_string(cur) + "s of " + std::to_string(dur) + "s";
                     Logger::warning(msg);
-                    if (!m_shuttingDown.load(std::memory_order_acquire) && m_onError) {
-                        m_onError(PlaybackError::PrematureEof, msg);
+                    if (!m_shuttingDown.load(std::memory_order_acquire)) {
+                        notifyError(PlaybackError::PrematureEof, msg);
                     }
                 }
-                if (!m_shuttingDown.load(std::memory_order_acquire) && m_onStateChanged) {
-                    m_onStateChanged(PlaybackState::Stopped);
+                if (!m_shuttingDown.load(std::memory_order_acquire)) {
+                    notifyStateChanged(PlaybackState::Stopped);
                 }
                 break;
             }
@@ -325,8 +328,8 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
                 m_state = PlaybackState::Stopped;
                 m_currentTime = 0.0;
             }
-            if (!m_shuttingDown.load(std::memory_order_acquire) && m_onStateChanged) {
-                m_onStateChanged(PlaybackState::Stopped);
+            if (!m_shuttingDown.load(std::memory_order_acquire)) {
+                notifyStateChanged(PlaybackState::Stopped);
             }
             break;
         }
@@ -371,7 +374,7 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
                         m_currentTime = t;
                         d = m_duration;
                     }
-                    if (m_onTimeChanged) m_onTimeChanged(t, d);
+                    notifyTimeChanged(t, d);
                 }
             } else if (std::strcmp(prop->name, "duration") == 0) {
                 if (prop->format == MPV_FORMAT_DOUBLE) {
@@ -382,7 +385,7 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
                         m_duration = d;
                         t = m_currentTime;
                     }
-                    if (m_onTimeChanged) m_onTimeChanged(t, d);
+                    notifyTimeChanged(t, d);
                 }
             } else if (std::strcmp(prop->name, "pause") == 0) {
                 if (prop->format == MPV_FORMAT_FLAG) {
@@ -392,7 +395,7 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
                         std::lock_guard<std::mutex> lock(m_stateMutex);
                         m_state = newState;
                     }
-                    if (m_onStateChanged) m_onStateChanged(newState);
+                    notifyStateChanged(newState);
                 }
             } else if (std::strcmp(prop->name, "track-list") == 0) {
                 updateTracks();
@@ -501,7 +504,12 @@ void MpvPlaybackEngine::updateTracks() {
                 m_tracks = newTracks;
             }
             Logger::info("Tracks updated, total: " + std::to_string(newTracks.size()));
-            if (m_onTrackListChanged) m_onTrackListChanged(newTracks);
+            TrackListChangedCallback trackCb;
+            {
+                std::lock_guard<std::mutex> lock(m_callbackMutex);
+                trackCb = m_onTrackListChanged;
+            }
+            if (trackCb) trackCb(newTracks);
         }
         mpv_free_node_contents(&node);
     }
@@ -541,7 +549,7 @@ bool MpvPlaybackEngine::loadMedia(const std::string& pathOrUrl) {
     if (err < 0) {
         std::string errStr = mpv_error_string(err);
         Logger::error("Failed to load media file: " + errStr);
-        if (m_onError) m_onError(PlaybackError::FileNotFound, errStr);
+        notifyError(PlaybackError::FileNotFound, errStr);
         return false;
     }
 #endif
@@ -553,7 +561,7 @@ bool MpvPlaybackEngine::loadMedia(const std::string& pathOrUrl) {
         m_duration = 0.0;
     }
 
-    if (m_onStateChanged) m_onStateChanged(PlaybackState::Playing);
+    notifyStateChanged(PlaybackState::Playing);
     return true;
 }
 
@@ -568,7 +576,7 @@ void MpvPlaybackEngine::play() {
         std::lock_guard<std::mutex> lock(m_stateMutex);
         m_state = PlaybackState::Playing;
     }
-    if (m_onStateChanged) m_onStateChanged(PlaybackState::Playing);
+    notifyStateChanged(PlaybackState::Playing);
 }
 
 void MpvPlaybackEngine::pause() {
@@ -582,7 +590,7 @@ void MpvPlaybackEngine::pause() {
         std::lock_guard<std::mutex> lock(m_stateMutex);
         m_state = PlaybackState::Paused;
     }
-    if (m_onStateChanged) m_onStateChanged(PlaybackState::Paused);
+    notifyStateChanged(PlaybackState::Paused);
 }
 
 void MpvPlaybackEngine::togglePlayPause() {
@@ -615,7 +623,7 @@ void MpvPlaybackEngine::stop() {
         m_loopB = -1.0;
         m_loopActive = false;
     }
-    if (m_onStateChanged) m_onStateChanged(PlaybackState::Stopped);
+    notifyStateChanged(PlaybackState::Stopped);
 }
 
 void MpvPlaybackEngine::seek(double seconds, bool exact) {
@@ -1426,6 +1434,113 @@ PlaybackTelemetry MpvPlaybackEngine::getTelemetry() const {
 #endif
 
     return t;
+}
+
+void MpvPlaybackEngine::setOnStateChanged(StateChangedCallback cb) {
+    std::lock_guard<std::mutex> lock(m_callbackMutex);
+    m_stateChangedListeners.clear();
+    if (cb) {
+        m_stateChangedListeners.push_back(std::move(cb));
+    }
+}
+
+void MpvPlaybackEngine::addOnStateChanged(StateChangedCallback cb) {
+    if (!cb) return;
+    std::lock_guard<std::mutex> lock(m_callbackMutex);
+    m_stateChangedListeners.push_back(std::move(cb));
+}
+
+void MpvPlaybackEngine::setOnTimeChanged(TimeChangedCallback cb) {
+    std::lock_guard<std::mutex> lock(m_callbackMutex);
+    m_timeChangedListeners.clear();
+    if (cb) {
+        m_timeChangedListeners.push_back(std::move(cb));
+    }
+}
+
+void MpvPlaybackEngine::addOnTimeChanged(TimeChangedCallback cb) {
+    if (!cb) return;
+    std::lock_guard<std::mutex> lock(m_callbackMutex);
+    m_timeChangedListeners.push_back(std::move(cb));
+}
+
+void MpvPlaybackEngine::setOnTrackListChanged(TrackListChangedCallback cb) {
+    std::lock_guard<std::mutex> lock(m_callbackMutex);
+    m_onTrackListChanged = std::move(cb);
+}
+
+void MpvPlaybackEngine::setOnError(ErrorCallback cb) {
+    std::lock_guard<std::mutex> lock(m_callbackMutex);
+    m_onError = std::move(cb);
+}
+
+void MpvPlaybackEngine::setVideoColor(int brightness, int contrast, int saturation, int hue) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    double b = std::clamp(brightness, -100, 100);
+    double c = std::clamp(contrast, -100, 100);
+    double s = std::clamp(saturation, -100, 100);
+    double h = std::clamp(hue, -100, 100);
+    mpv_set_property_async(m_mpv, 0, "brightness", MPV_FORMAT_DOUBLE, &b);
+    mpv_set_property_async(m_mpv, 0, "contrast", MPV_FORMAT_DOUBLE, &c);
+    mpv_set_property_async(m_mpv, 0, "saturation", MPV_FORMAT_DOUBLE, &s);
+    mpv_set_property_async(m_mpv, 0, "hue", MPV_FORMAT_DOUBLE, &h);
+#else
+    (void)brightness; (void)contrast; (void)saturation; (void)hue;
+#endif
+}
+
+void MpvPlaybackEngine::setSubtitleStyle(const std::string& fontName, int fontSize, const std::string& fontColor, int borderSize) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    if (!fontName.empty()) {
+        mpv_set_property_string(m_mpv, "sub-font", fontName.c_str());
+    }
+    if (fontSize > 0) {
+        double sz = static_cast<double>(std::clamp(fontSize, 8, 128));
+        mpv_set_property_async(m_mpv, 0, "sub-font-size", MPV_FORMAT_DOUBLE, &sz);
+    }
+    if (!fontColor.empty()) {
+        mpv_set_property_string(m_mpv, "sub-color", fontColor.c_str());
+    }
+    if (borderSize >= 0) {
+        double bs = static_cast<double>(std::clamp(borderSize, 0, 20));
+        mpv_set_property_async(m_mpv, 0, "sub-border-size", MPV_FORMAT_DOUBLE, &bs);
+    }
+#else
+    (void)fontName; (void)fontSize; (void)fontColor; (void)borderSize;
+#endif
+}
+
+void MpvPlaybackEngine::notifyStateChanged(PlaybackState state) {
+    std::vector<StateChangedCallback> listeners;
+    {
+        std::lock_guard<std::mutex> lock(m_callbackMutex);
+        listeners = m_stateChangedListeners;
+    }
+    for (const auto& cb : listeners) {
+        if (cb) cb(state);
+    }
+}
+
+void MpvPlaybackEngine::notifyTimeChanged(double currentTime, double duration) {
+    std::vector<TimeChangedCallback> listeners;
+    {
+        std::lock_guard<std::mutex> lock(m_callbackMutex);
+        listeners = m_timeChangedListeners;
+    }
+    for (const auto& cb : listeners) {
+        if (cb) cb(currentTime, duration);
+    }
+}
+
+void MpvPlaybackEngine::notifyError(PlaybackError error, const std::string& message) {
+    ErrorCallback cb;
+    {
+        std::lock_guard<std::mutex> lock(m_callbackMutex);
+        cb = m_onError;
+    }
+    if (cb) cb(error, message);
 }
 
 } // namespace Jonaki

@@ -295,7 +295,7 @@ bool JonakiApplication::init(int* exitCode) {
             }
             // Also install a fallback loop observer
             QString loopTarget = mediaToOpen;
-            m_mainWindow->engine()->setOnStateChanged([this, loopTarget](PlaybackState st) {
+            m_mainWindow->engine()->addOnStateChanged([this, loopTarget](PlaybackState st) {
                 if (st == PlaybackState::Stopped && m_loopMedia && !loopTarget.isEmpty()) {
                     QTimer::singleShot(50, [this, loopTarget]() {
                         if (m_mainWindow && m_mainWindow->engine()) {

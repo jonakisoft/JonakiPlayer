@@ -37,10 +37,12 @@ private slots:
     void testThemeDiscoveryWithoutHardcodedPath();
     void testUserThemesDiscovery();
 
-    // 4. Single-Instance IPC
+    // 4. Single-Instance IPC & Persistence
     void testSingleInstancePrimaryAndSecondary();
+    void testSingleInstanceEmptyArgsForwarding();
     void testSingleInstanceStaleSocketRecovery();
     void testSingleInstanceBypassRules();
+    void testThemePersistenceUsesAppPaths();
 };
 
 void ReleaseReadinessTest::initTestCase() {
@@ -298,6 +300,54 @@ void ReleaseReadinessTest::testSingleInstanceBypassRules() {
     } else {
         qunsetenv("QT_QPA_PLATFORM");
     }
+}
+
+void ReleaseReadinessTest::testSingleInstanceEmptyArgsForwarding() {
+    QString testServerName = QString("Jonaki_Test_Empty_%1_%2")
+                                 .arg(QCoreApplication::applicationPid())
+                                 .arg(QDateTime::currentMSecsSinceEpoch());
+
+    SingleInstanceGuard primary(testServerName);
+    QVERIFY(primary.tryAcquire(QStringList{}));
+    QSignalSpy spy(&primary, &SingleInstanceGuard::argumentsReceived);
+
+    std::atomic<bool> secondaryAcquired{true};
+    QThread* thread = QThread::create([&]() {
+        SingleInstanceGuard secondary(testServerName);
+        secondaryAcquired = secondary.tryAcquire(QStringList{});
+    });
+    thread->start();
+
+    QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 2000);
+    thread->wait();
+    delete thread;
+
+    QCOMPARE(secondaryAcquired.load(), false);
+    QCOMPARE(spy.takeFirst().at(0).toStringList(), QStringList{});
+    primary.release();
+}
+
+void ReleaseReadinessTest::testThemePersistenceUsesAppPaths() {
+    QTemporaryDir tempAppDir;
+    QVERIFY(tempAppDir.isValid());
+    QFile flagFile(tempAppDir.filePath("portable.flag"));
+    QVERIFY(flagFile.open(QIODevice::WriteOnly));
+    flagFile.close();
+
+    AppPaths::setAppDirOverride(tempAppDir.path());
+    ThemeManager& tm = ThemeManager::instance();
+    tm.scanThemes();
+    QString err;
+    QVERIFY2(tm.applyTheme("classic_navy", &err), qPrintable(err));
+    QVERIFY(QFile::exists(AppPaths::configFilePath()));
+
+    auto& sm = SettingsManager::instance();
+    sm.resetToDefaults();
+    QVERIFY(sm.loadFromFile(AppPaths::configFilePath().toStdString()));
+    QCOMPARE(QString::fromStdString(sm.getString("General", "Theme", "")), QString("classic_navy"));
+
+    tm.applyTheme("default_dark");
+    AppPaths::clearAppDirOverride();
 }
 
 QTEST_MAIN(ReleaseReadinessTest)

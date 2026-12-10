@@ -161,6 +161,14 @@ public:
     virtual void setAspectRatio(const std::string& ratio) = 0; // e.g., "default", "16:9", "4:3"
     virtual std::string getAspectRatio() const = 0;
 
+    // --- Video Color & Subtitle Styling ---
+    virtual void setVideoColor(int brightness, int contrast, int saturation, int hue) {
+        (void)brightness; (void)contrast; (void)saturation; (void)hue;
+    }
+    virtual void setSubtitleStyle(const std::string& fontName, int fontSize, const std::string& fontColor, int borderSize) {
+        (void)fontName; (void)fontSize; (void)fontColor; (void)borderSize;
+    }
+
     // --- Hardware Decoding Introspection & Configuration ---
     virtual void setHwdecProfile(const std::string& profile) = 0; // "auto-safe", "d3d11va", "d3d11va-copy", "dxva2", "dxva2-copy", "no"
     virtual std::string getRequestedHwdecProfile() const = 0;
@@ -199,7 +207,9 @@ public:
     using ErrorCallback = std::function<void(PlaybackError error, const std::string& message)>;
 
     virtual void setOnStateChanged(StateChangedCallback cb) = 0;
+    virtual void addOnStateChanged(StateChangedCallback cb) { setOnStateChanged(std::move(cb)); }
     virtual void setOnTimeChanged(TimeChangedCallback cb) = 0;
+    virtual void addOnTimeChanged(TimeChangedCallback cb) { setOnTimeChanged(std::move(cb)); }
     virtual void setOnTrackListChanged(TrackListChangedCallback cb) = 0;
     virtual void setOnError(ErrorCallback cb) = 0;
 };

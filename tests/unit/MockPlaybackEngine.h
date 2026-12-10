@@ -40,18 +40,18 @@ public:
         m_state = PlaybackState::Playing;
         m_duration = 120.0;
         m_currentTime = 0.0;
-        if (m_onStateChanged) m_onStateChanged(m_state);
+        notifyStateChanged(m_state);
         return true;
     }
 
     void play() override {
         m_state = PlaybackState::Playing;
-        if (m_onStateChanged) m_onStateChanged(m_state);
+        notifyStateChanged(m_state);
     }
 
     void pause() override {
         m_state = PlaybackState::Paused;
-        if (m_onStateChanged) m_onStateChanged(m_state);
+        notifyStateChanged(m_state);
     }
 
     void togglePlayPause() override {
@@ -65,7 +65,7 @@ public:
     void stop() override {
         m_state = PlaybackState::Stopped;
         m_currentTime = 0.0;
-        if (m_onStateChanged) m_onStateChanged(m_state);
+        notifyStateChanged(m_state);
     }
 
     void seek(double seconds, bool exact = false) override {
@@ -73,7 +73,7 @@ public:
         m_currentTime = seconds;
         if (m_currentTime > m_duration) m_currentTime = m_duration;
         if (m_currentTime < 0.0) m_currentTime = 0.0;
-        if (m_onTimeChanged) m_onTimeChanged(m_currentTime, m_duration);
+        notifyTimeChanged(m_currentTime, m_duration);
     }
 
     void seekRelative(double seconds) override {
@@ -198,8 +198,20 @@ public:
     const std::string& lastCapturedPath() const { return m_lastCapturedPath; }
     CaptureMode lastCaptureMode() const { return m_lastCaptureMode; }
 
-    void setOnStateChanged(StateChangedCallback cb) override { m_onStateChanged = std::move(cb); }
-    void setOnTimeChanged(TimeChangedCallback cb) override { m_onTimeChanged = std::move(cb); }
+    void setOnStateChanged(StateChangedCallback cb) override {
+        m_stateChangedListeners.clear();
+        if (cb) m_stateChangedListeners.push_back(std::move(cb));
+    }
+    void addOnStateChanged(StateChangedCallback cb) override {
+        if (cb) m_stateChangedListeners.push_back(std::move(cb));
+    }
+    void setOnTimeChanged(TimeChangedCallback cb) override {
+        m_timeChangedListeners.clear();
+        if (cb) m_timeChangedListeners.push_back(std::move(cb));
+    }
+    void addOnTimeChanged(TimeChangedCallback cb) override {
+        if (cb) m_timeChangedListeners.push_back(std::move(cb));
+    }
     void setOnTrackListChanged(TrackListChangedCallback cb) override { m_onTrackListChanged = std::move(cb); }
     void setOnError(ErrorCallback cb) override { m_onError = std::move(cb); }
 
@@ -232,8 +244,19 @@ private:
     bool m_loopActive = false;
     PlaybackTelemetry m_telemetry;
 
-    StateChangedCallback m_onStateChanged;
-    TimeChangedCallback m_onTimeChanged;
+    void notifyStateChanged(PlaybackState s) {
+        for (const auto& cb : m_stateChangedListeners) {
+            if (cb) cb(s);
+        }
+    }
+    void notifyTimeChanged(double t, double d) {
+        for (const auto& cb : m_timeChangedListeners) {
+            if (cb) cb(t, d);
+        }
+    }
+
+    std::vector<StateChangedCallback> m_stateChangedListeners;
+    std::vector<TimeChangedCallback> m_timeChangedListeners;
     TrackListChangedCallback m_onTrackListChanged;
     ErrorCallback m_onError;
 };

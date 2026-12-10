@@ -86,6 +86,8 @@ public:
     std::string getDeinterlacing() const override;
     void setAspectRatio(const std::string& ratio) override;
     std::string getAspectRatio() const override;
+    void setVideoColor(int brightness, int contrast, int saturation, int hue) override;
+    void setSubtitleStyle(const std::string& fontName, int fontSize, const std::string& fontColor, int borderSize) override;
     // --- Hardware Decoding Introspection & Configuration ---
     void setHwdecProfile(const std::string& profile) override;
     std::string getRequestedHwdecProfile() const override;
@@ -117,10 +119,12 @@ public:
     PlaybackTelemetry getTelemetry() const override;
 
     // --- Callbacks ---
-    void setOnStateChanged(StateChangedCallback cb) override { m_onStateChanged = std::move(cb); }
-    void setOnTimeChanged(TimeChangedCallback cb) override { m_onTimeChanged = std::move(cb); }
-    void setOnTrackListChanged(TrackListChangedCallback cb) override { m_onTrackListChanged = std::move(cb); }
-    void setOnError(ErrorCallback cb) override { m_onError = std::move(cb); }
+    void setOnStateChanged(StateChangedCallback cb) override;
+    void addOnStateChanged(StateChangedCallback cb) override;
+    void setOnTimeChanged(TimeChangedCallback cb) override;
+    void addOnTimeChanged(TimeChangedCallback cb) override;
+    void setOnTrackListChanged(TrackListChangedCallback cb) override;
+    void setOnError(ErrorCallback cb) override;
 
     // Direct access to underlying mpv_handle for rendering contexts
 #if defined(HAVE_MPV)
@@ -132,6 +136,9 @@ private:
     void handleMpvEvent(void* eventPtr);
     void updateTracks();
     void applyAudioFilters();
+    void notifyStateChanged(PlaybackState state);
+    void notifyTimeChanged(double currentTime, double duration);
+    void notifyError(PlaybackError error, const std::string& message);
 
 #if defined(HAVE_MPV)
     mpv_handle* m_mpv = nullptr;
@@ -186,8 +193,9 @@ private:
     mutable std::mutex m_captureMutex;
     std::unordered_map<uint64_t, PendingCapture> m_pendingCaptures;
 
-    StateChangedCallback m_onStateChanged;
-    TimeChangedCallback m_onTimeChanged;
+    mutable std::mutex m_callbackMutex;
+    std::vector<StateChangedCallback> m_stateChangedListeners;
+    std::vector<TimeChangedCallback> m_timeChangedListeners;
     TrackListChangedCallback m_onTrackListChanged;
     ErrorCallback m_onError;
 };

@@ -183,6 +183,7 @@ bool SettingsManager::getBool(const std::string& section, const std::string& key
 int SettingsManager::getInt(const std::string& section, const std::string& key, int defaultValue) const {
     auto val = getValue(section, key, defaultValue);
     if (std::holds_alternative<int>(val)) return std::get<int>(val);
+    if (std::holds_alternative<bool>(val)) return std::get<bool>(val) ? 1 : 0;
     if (std::holds_alternative<double>(val)) return static_cast<int>(std::get<double>(val));
     return defaultValue;
 }
@@ -191,6 +192,7 @@ double SettingsManager::getDouble(const std::string& section, const std::string&
     auto val = getValue(section, key, defaultValue);
     if (std::holds_alternative<double>(val)) return std::get<double>(val);
     if (std::holds_alternative<int>(val)) return static_cast<double>(std::get<int>(val));
+    if (std::holds_alternative<bool>(val)) return std::get<bool>(val) ? 1.0 : 0.0;
     return defaultValue;
 }
 

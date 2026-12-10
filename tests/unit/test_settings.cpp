@@ -58,6 +58,26 @@ private slots:
 
         QFile::remove(tempPath);
     }
+
+    void testZeroAndOneIntRoundTrip() {
+        auto& mgr = Jonaki::SettingsManager::instance();
+        QString tempPath = QDir::temp().filePath("jonaki_settings_int_bool_test.ini");
+        std::string stdPath = tempPath.toStdString();
+
+        mgr.setInt("Playback", "RepeatMode", 1);
+        mgr.setInt("Window", "OnTop", 0);
+        QVERIFY(mgr.saveToFile(stdPath));
+
+        mgr.resetToDefaults();
+        mgr.setInt("Playback", "RepeatMode", 2);
+        mgr.setInt("Window", "OnTop", 2);
+
+        QVERIFY(mgr.loadFromFile(stdPath));
+        QCOMPARE(mgr.getInt("Playback", "RepeatMode", -1), 1);
+        QCOMPARE(mgr.getInt("Window", "OnTop", -1), 0);
+
+        QFile::remove(tempPath);
+    }
 };
 
 QTEST_MAIN(TestSettings)

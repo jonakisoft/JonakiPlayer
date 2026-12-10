@@ -202,9 +202,10 @@ bool ThemeManager::applyTheme(const QString& themeId, QString* errorMessage) {
     SkinRenderer::instance().setThemeModel(m_activeModel);
     applyApplicationPalette(*m_activeModel);
 
-    // 4. Persist to settings
+    // 4. Persist to centralized settings path
+    AppPaths::appDataDir();
     SettingsManager::instance().setString("General", "Theme", themeId.toStdString());
-    SettingsManager::instance().saveToFile("jonaki_settings.ini");
+    SettingsManager::instance().saveToFile(AppPaths::configFilePath().toStdString());
 
     Logger::info("ThemeManager: Activated theme '" + themeId.toStdString() + "' (" + manifest->name.toStdString() + ")");
 
