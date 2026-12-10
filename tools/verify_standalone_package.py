@@ -148,7 +148,11 @@ def verify_portable_zip(zip_path: Path, evidence_dir: Path | None = None) -> Non
         print("Testing portable --version on sanitized PATH...")
         res = subprocess.run([str(exe_path), "--version"], env=env, capture_output=True, text=True, timeout=10)
         assert res.returncode == 0, f"--version failed with code {res.returncode}: {res.stderr}"
-        assert "JonakiPlayer" in res.stdout and "0.1.0" in res.stdout, f"Unexpected --version output: {res.stdout}"
+        import re
+        cmake_txt = (PROJECT_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+        m_ver = re.search(r"project\s*\(\s*JonakiPlayer\s+VERSION\s+([0-9.]+)", cmake_txt)
+        expected_ver = m_ver.group(1) if m_ver else "0.1.1"
+        assert "JonakiPlayer" in res.stdout and expected_ver in res.stdout, f"Unexpected --version output: {res.stdout}"
         print(f"  PASS: --version returned: {res.stdout.strip()}")
 
         # Test B: Offscreen run with screen capture (saved to temporary test directory by default)

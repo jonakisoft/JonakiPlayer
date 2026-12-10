@@ -6,6 +6,7 @@
 #include "../playback/IPlaybackEngine.h"
 #include "../playlist/PlaylistController.h"
 #include "../theme/ThemeManager.h"
+#include "core/Constants.h"
 #include <QFileDialog>
 #include <QInputDialog>
 #include <QMessageBox>
@@ -411,7 +412,9 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
         parentWindow->openPreferencesDialog();
     });
     menu->addAction("About JonakiPlayer...\tF1", [parentWindow]() {
-        QMessageBox::about(parentWindow, "About JonakiPlayer", "JonakiPlayer v0.1.0\nClean-Room PotPlayer Reimplementation\nC++20, Qt 6, libmpv");
+        QMessageBox::about(parentWindow, "About JonakiPlayer",
+                           QString("JonakiPlayer v%1\nClean-Room PotPlayer Reimplementation\nC++20, Qt 6, libmpv")
+                               .arg(QString::fromUtf8(APP_VERSION.data())));
     });
 
     menu->addSeparator();

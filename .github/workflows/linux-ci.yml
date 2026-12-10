@@ -275,7 +275,7 @@ jobs:
           echo "Executing: $APPIMAGE_FILE --appimage-extract-and-run --version"
           OUTPUT=$("$APPIMAGE_FILE" --appimage-extract-and-run --version)
           echo "AppImage --version output: $OUTPUT"
-          echo "$OUTPUT" | grep -q "0.1.0"
+          echo "$OUTPUT" | grep -q "0.1.1"
           echo "AppImage smoke verification PASS."
 
       - name: Upload Linux AppImage Artifact

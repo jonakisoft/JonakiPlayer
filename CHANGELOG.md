@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.1.1] - 2026-12-10
+
+### Fixed
+- **Windows GUI Subsystem (`WIN32_EXECUTABLE`)**: Eliminated stray console window on GUI launch while preserving `--version` and `--help` output when attached to a console or piped.
+- **Embedded OpenGL Video Output (`vo=libmpv`)**: Configured `MpvPlaybackEngine` for embedded `mpv_render_context` presentation inside `VideoOpenGLWidget`, eliminating the separate `mpv` window and black viewport.
+- **High-DPI Frameless Windowing**: Scaled `WM_NCHITTEST` border margins by DPI, disabled resize borders while maximized/fullscreen, used cursor global-to-local coordinates for title-bar drag, and added 12px `WM_WINDOWPOSCHANGING` monitor work-area edge snapping (`SnapToEdge`).
+- **OpenGL & Controls Stability**: Added `QOpenGLContext::aboutToBeDestroyed` teardown handling, click-to-seek and click-to-volume slider groove events, `PauseOnMinimize` / `PauseOnFocusLost` lifecycle handling, and startup settings persistence fixes (`JonakiPlayer.ini` path unification and bool string coercion).
+
+### Added
+- **Playlist End-of-File Auto-Advance**: Connected `eof-reached` / `END_FILE` events cleanly to `PlaylistController::playNext()` (`Sequential`, `RepeatOne`, `RepeatAll`, `Shuffle`) and synchronized `PlaylistDrawer` order state.
+- **PotPlayer Menus, Track Switching & Shortcuts (`REV-020`)**: Added `Audio Track` (`Alt+A`), `Subtitle Track` (`Alt+L`), `Video Rotation`, `Repeat / Playback Order`, `Always on Top` (`Ctrl+T`), `Jump to Beginning` (`Backspace`), `Show Playback Info` (`Tab`), and fixed `Shift+?` (`Qt::Key_Question`) audio sync reset.
+- **Subtitle & Audio Settings Wiring**: Connected `AutoLoadSameName`, `SearchSubfolders` (`subs/`, `subtitles/`), `LanguagePriority`, `DelayStep`, `VerticalMargin` (`sub-pos`), `AutoRotate`, and `dynaudnorm` peak/gain parameters.
+- **PotPlayer CLI Parity**: Added `/new`, `/add`, `/filedlg`, `/urldlg`, `/sub=`, `/seek=`, and `-h`/`--help` support.
+
 ## [0.1.0] - 2026-11-23
 
 ### Added

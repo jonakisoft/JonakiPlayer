@@ -20,9 +20,13 @@ def main():
     xml_root = tree.getroot()
     assert xml_root.tag == "component", f"Expected component tag, got {xml_root.tag}"
     assert xml_root.find("id").text == "org.jonakiplayer.JonakiPlayer"
+    import re
+    cmake_txt = (PROJECT_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+    m_ver = re.search(r"project\s*\(\s*JonakiPlayer\s+VERSION\s+([0-9.]+)", cmake_txt)
+    expected_ver = m_ver.group(1) if m_ver else "0.1.1"
     rel = xml_root.find("releases").find("release")
     ver = rel.attrib.get("version")
-    assert ver == "0.1.0", f"Expected 0.1.0, got {ver}"
+    assert ver == expected_ver, f"Expected {expected_ver}, got {ver}"
     print(f"PASS: AppStream XML parse and version '{ver}' verified.")
 
     # 2. Desktop Entry
