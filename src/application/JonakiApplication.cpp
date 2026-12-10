@@ -193,9 +193,7 @@ void JonakiApplication::handleForwardedArguments(const QStringList& arguments) {
 
     for (const QString& arg : arguments) {
         if (!arg.startsWith('-') && !arg.isEmpty()) {
-            if (m_mainWindow->engine()) {
-                m_mainWindow->engine()->loadMedia(arg.toStdString());
-            }
+            m_mainWindow->openMediaPath(arg);
             break;
         }
     }
@@ -307,7 +305,7 @@ bool JonakiApplication::init(int* exitCode) {
         }
 
         if (!mediaToOpen.isEmpty()) {
-            m_mainWindow->engine()->loadMedia(mediaToOpen.toStdString());
+            m_mainWindow->openMediaPath(mediaToOpen);
         }
     }
 

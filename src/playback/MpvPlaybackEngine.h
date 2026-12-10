@@ -26,6 +26,7 @@ public:
     ~MpvPlaybackEngine() override;
 
     // --- Lifecycle ---
+    void setEmbeddedVideoOutput(bool embedded) { m_embeddedVideoOutput = embedded; }
     bool initialize() override;
     void shutdown() override;
     bool isInitialized() const override;
@@ -145,6 +146,7 @@ private:
 #endif
 
     std::atomic<bool> m_initialized{false};
+    bool m_embeddedVideoOutput{false};
     std::atomic<bool> m_running{false};
     std::atomic<bool> m_shuttingDown{false};
     std::atomic<bool> m_stopRequested{false};

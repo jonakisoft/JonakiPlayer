@@ -1,4 +1,5 @@
 #include "FramelessWindowHelper.h"
+#include <QCursor>
 
 #if defined(Q_OS_WIN)
 #include <windows.h>
@@ -26,37 +27,47 @@ bool FramelessWindowHelper::handleNativeEvent(const QByteArray& eventType, void*
 
         switch (msg->message) {
             case WM_NCHITTEST: {
-                POINT pt = { GET_X_LPARAM(msg->lParam), GET_Y_LPARAM(msg->lParam) };
-                RECT winRect;
-                GetWindowRect(msg->hwnd, &winRect);
+                if (m_window->isFullScreen()) {
+                    return false;
+                }
 
-                int x = pt.x - winRect.left;
-                int y = pt.y - winRect.top;
-                int w = winRect.right - winRect.left;
-                int h = winRect.bottom - winRect.top;
+                if (!m_window->isMaximized()) {
+                    POINT pt = { GET_X_LPARAM(msg->lParam), GET_Y_LPARAM(msg->lParam) };
+                    RECT winRect;
+                    GetWindowRect(msg->hwnd, &winRect);
 
-                bool left = (x < m_borderWidth);
-                bool right = (x >= w - m_borderWidth);
-                bool top = (y < m_borderWidth);
-                bool bottom = (y >= h - m_borderWidth);
+                    const qreal dpr = m_window->devicePixelRatioF();
+                    const int border = static_cast<int>(m_borderWidth * dpr);
 
-                if (top && left) { *result = HTTOPLEFT; return true; }
-                if (top && right) { *result = HTTOPRIGHT; return true; }
-                if (bottom && left) { *result = HTBOTTOMLEFT; return true; }
-                if (bottom && right) { *result = HTBOTTOMRIGHT; return true; }
-                if (left) { *result = HTLEFT; return true; }
-                if (right) { *result = HTRIGHT; return true; }
-                if (top) { *result = HTTOP; return true; }
-                if (bottom) { *result = HTBOTTOM; return true; }
+                    int x = pt.x - winRect.left;
+                    int y = pt.y - winRect.top;
+                    int w = winRect.right - winRect.left;
+                    int h = winRect.bottom - winRect.top;
 
-                // Check title bar region (31px height)
-                if (m_titleBar && y < m_titleBar->height()) {
-                    QPoint localPt = m_window->mapFromGlobal(QPoint(pt.x, pt.y));
-                    QWidget* child = m_window->childAt(localPt);
-                    // If hovering directly over title bar container (not interactive child button)
-                    if (child == m_titleBar || (child && child->property("isTitleBarDraggable").toBool())) {
-                        *result = HTCAPTION;
-                        return true;
+                    bool left = (x < border);
+                    bool right = (x >= w - border);
+                    bool top = (y < border);
+                    bool bottom = (y >= h - border);
+
+                    if (top && left) { *result = HTTOPLEFT; return true; }
+                    if (top && right) { *result = HTTOPRIGHT; return true; }
+                    if (bottom && left) { *result = HTBOTTOMLEFT; return true; }
+                    if (bottom && right) { *result = HTBOTTOMRIGHT; return true; }
+                    if (left) { *result = HTLEFT; return true; }
+                    if (right) { *result = HTRIGHT; return true; }
+                    if (top) { *result = HTTOP; return true; }
+                    if (bottom) { *result = HTBOTTOM; return true; }
+                }
+
+                // Check title bar region using DPI-correct logical coordinates
+                if (m_titleBar) {
+                    QPoint localPt = m_window->mapFromGlobal(QCursor::pos());
+                    if (localPt.y() >= 0 && localPt.y() < m_titleBar->height()) {
+                        QWidget* child = m_window->childAt(localPt);
+                        if (child == m_titleBar || (child && child->property("isTitleBarDraggable").toBool())) {
+                            *result = HTCAPTION;
+                            return true;
+                        }
                     }
                 }
                 break;

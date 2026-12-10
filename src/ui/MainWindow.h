@@ -35,6 +35,7 @@ public:
 
     IPlaybackEngine* engine() const;
     void openFileDialog();
+    void openMediaPath(const QString& pathOrUrl);
     void openPreferencesDialog(int categoryIndex = 0, int subPageIndex = 0);
     void openUrlDialog();
     void togglePlaylist();

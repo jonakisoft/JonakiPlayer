@@ -35,6 +35,9 @@ bool MpvPlaybackEngine::initialize() {
     // Configure core options
     mpv_set_option_string(m_mpv, "terminal", "no");
     mpv_set_option_string(m_mpv, "msg-level", "all=warn");
+    if (m_embeddedVideoOutput) {
+        mpv_set_option_string(m_mpv, "vo", "libmpv");
+    }
     mpv_set_option_string(m_mpv, "keep-open", "always");
     mpv_set_option_string(m_mpv, "hwdec", "auto-safe");
     mpv_set_option_string(m_mpv, "audio-pitch-correction", "yes");
@@ -887,11 +890,15 @@ void MpvPlaybackEngine::applyAudioFilters() {
 void MpvPlaybackEngine::setEqualizerBand(int bandIndex, double gainDb) {
     if (bandIndex < 0 || bandIndex >= 10) return;
     double clamped = std::clamp(gainDb, -12.0, 12.0);
+    bool enabled = false;
     {
         std::lock_guard<std::mutex> lock(m_stateMutex);
         m_equalizerBands[bandIndex] = clamped;
+        enabled = m_equalizerEnabled;
     }
-    applyAudioFilters();
+    if (enabled) {
+        applyAudioFilters();
+    }
 }
 
 double MpvPlaybackEngine::getEqualizerBand(int bandIndex) const {

@@ -2,6 +2,9 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPainter>
+#include <QMouseEvent>
+#include <QStyle>
+#include <QStyleOptionSlider>
 
 namespace Jonaki {
 
@@ -50,6 +53,7 @@ void BottomControlBar::setupSeekRow() {
         "QSlider::handle:horizontal { background: #d0d0d5; border: 1px solid #646468; width: 10px; margin: -3px 0; border-radius: 3px; } "
         "QSlider::handle:horizontal:hover { background: #ffffff; }"
     );
+    m_seekSlider->installEventFilter(this);
     connect(m_seekSlider, &QSlider::sliderMoved, this, [this](int pos) {
         m_userSeeking = true;
         emit seekMoved(pos);
@@ -82,6 +86,7 @@ void BottomControlBar::setupSeekRow() {
         "QSlider::handle:horizontal { background: #c8c8cd; width: 8px; margin: -2px 0; border-radius: 2px; } "
         "QSlider::handle:horizontal:hover { background: #ffffff; }"
     );
+    m_volumeSlider->installEventFilter(this);
     connect(m_volumeSlider, &QSlider::sliderMoved, this, &BottomControlBar::volumeMoved);
     layout->addWidget(m_volumeSlider);
 }
@@ -313,6 +318,30 @@ void BottomControlBar::paintEvent(QPaintEvent* event) {
     p.fillRect(0, 22, width(), height() - 22, btnRowBg);
     p.setPen(borderCol);
     p.drawLine(0, 22, width(), 22);
+}
+
+bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
+    if ((watched == m_seekSlider || watched == m_volumeSlider) && event->type() == QEvent::MouseButtonPress) {
+        auto* mouseEv = static_cast<QMouseEvent*>(event);
+        auto* slider = static_cast<QSlider*>(watched);
+        if (mouseEv->button() == Qt::LeftButton && slider->width() > 0) {
+            QStyleOptionSlider opt;
+            opt.initFrom(slider);
+            QRect sr = slider->style()->subControlRect(QStyle::CC_Slider, &opt, QStyle::SC_SliderHandle, slider);
+            QRect gr = slider->style()->subControlRect(QStyle::CC_Slider, &opt, QStyle::SC_SliderGroove, slider);
+            int span = std::max(1, gr.width() - sr.width());
+            int pos = mouseEv->position().toPoint().x() - gr.x() - sr.width() / 2;
+            int val = QStyle::sliderValueFromPosition(slider->minimum(), slider->maximum(), pos, span);
+            slider->setValue(val);
+            if (slider == m_seekSlider) {
+                emit seekMoved(val);
+            } else {
+                emit volumeMoved(val);
+            }
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 } // namespace Jonaki

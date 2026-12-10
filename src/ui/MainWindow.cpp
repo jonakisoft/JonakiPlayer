@@ -91,6 +91,7 @@ IPlaybackEngine* MainWindow::engine() const {
 
 void MainWindow::setupEngine() {
     m_engine = std::make_unique<MpvPlaybackEngine>();
+    m_engine->setEmbeddedVideoOutput(true);
     if (!m_engine->initialize()) {
         Logger::error("Failed to initialize MpvPlaybackEngine in MainWindow.");
     }
@@ -227,17 +228,18 @@ void MainWindow::connectSignals() {
     connect(m_controlBar, &BottomControlBar::nextClicked, this, [this]() {
         if (m_playlistController) m_playlistController->playNext();
     });
-    connect(m_controlBar, &BottomControlBar::playlistClicked, this, [this]() {
-        if (m_playlistDrawer) {
-            bool visible = !m_playlistDrawer->isVisible();
-            m_playlistDrawer->setVisible(visible);
-            if (visible) {
-                resize(width() + m_playlistDrawer->width(), height());
-            } else {
-                resize(std::max(723, width() - m_playlistDrawer->width()), height());
-            }
-        }
-    });
+    connect(m_controlBar, &BottomControlBar::playlistClicked, this, &MainWindow::togglePlaylist);
+
+    connect(m_playlistController.get(), &PlaylistController::currentItemChanged, this,
+            [this](int, const PlaylistItem* item) {
+                if (item && m_titleBar) {
+                    QString title = QString::fromStdString(item->title);
+                    if (title.isEmpty()) {
+                        title = QFileInfo(QString::fromStdString(item->filePath)).fileName();
+                    }
+                    m_titleBar->setTitleText(title + " - JonakiPlayer");
+                }
+            });
 
     connect(m_playlistDrawer, &PlaylistDrawer::closeRequested, this, [this]() {
         if (m_playlistDrawer && m_playlistDrawer->isVisible()) {
@@ -696,11 +698,17 @@ void MainWindow::openFileDialog() {
         "Open Media or Playlist",
         "",
         "Media & Playlists (*.mp4 *.mkv *.avi *.mov *.wmv *.flv *.webm *.ts *.m2ts *.mp3 *.flac *.wav *.aac *.ogg *.m4a *.opus *.dpl *.m3u *.m3u8);;All Files (*.*)");
-    if (file.isEmpty()) return;
+    if (!file.isEmpty()) {
+        openMediaPath(file);
+    }
+}
 
-    QString ext = QFileInfo(file).suffix().toLower();
+void MainWindow::openMediaPath(const QString& pathOrUrl) {
+    if (pathOrUrl.isEmpty()) return;
+
+    QString ext = QFileInfo(pathOrUrl).suffix().toLower();
     if ((ext == "dpl" || ext == "m3u" || ext == "m3u8") && m_playlistController) {
-        m_playlistController->addPath(file);
+        m_playlistController->addPath(pathOrUrl);
         if (m_playlistController->model()->rowCount() > 0) {
             m_playlistController->playIndex(0);
         }
@@ -708,16 +716,28 @@ void MainWindow::openFileDialog() {
     }
 
     if (m_playlistController) {
-        m_playlistController->addPath(file);
-        int idx = m_playlistController->model()->rowCount() - 1;
-        if (idx >= 0) {
-            m_playlistController->playIndex(idx);
+        int beforeCount = m_playlistController->model()->rowCount();
+        m_playlistController->addPath(pathOrUrl);
+        int afterCount = m_playlistController->model()->rowCount();
+        if (afterCount > beforeCount) {
+            m_playlistController->playIndex(afterCount - 1);
+        } else if (m_engine) {
+            m_engine->loadMedia(pathOrUrl.toStdString());
         }
     } else if (m_engine) {
-        m_engine->loadMedia(file.toStdString());
+        m_engine->loadMedia(pathOrUrl.toStdString());
     }
-    if (m_subtitleManager) {
-        m_subtitleManager->autoLoadMatchingSubtitles(file.toStdString());
+
+    if (m_subtitleManager && !UrlValidator::isValidMediaUrl(pathOrUrl)) {
+        m_subtitleManager->autoLoadMatchingSubtitles(pathOrUrl.toStdString());
+    }
+    if (m_titleBar) {
+        QString label = UrlValidator::isValidMediaUrl(pathOrUrl)
+                            ? UrlValidator::sanitizeForLogging(pathOrUrl)
+                            : QFileInfo(pathOrUrl).fileName();
+        if (!label.isEmpty()) {
+            m_titleBar->setTitleText(label + " - JonakiPlayer");
+        }
     }
 }
 
@@ -832,10 +852,12 @@ void MainWindow::togglePlaylist() {
     if (m_playlistDrawer) {
         bool vis = !m_playlistDrawer->isVisible();
         m_playlistDrawer->setVisible(vis);
-        if (vis) {
-            resize(width() + m_playlistDrawer->width(), height());
-        } else {
-            resize(std::max(723, width() - m_playlistDrawer->width()), height());
+        if (!isMaximized() && !isFullScreen()) {
+            if (vis) {
+                resize(width() + m_playlistDrawer->width(), height());
+            } else {
+                resize(std::max(723, width() - m_playlistDrawer->width()), height());
+            }
         }
     }
 }

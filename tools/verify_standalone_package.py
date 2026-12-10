@@ -157,7 +157,7 @@ def verify_portable_zip(zip_path: Path, evidence_dir: Path | None = None) -> Non
             evidence_png.unlink()
 
         print(f"Testing portable offscreen run -> {evidence_png}...")
-        cmd = [str(exe_path), "-platform", "offscreen", "--capture", str(evidence_png)]
+        cmd = [str(exe_path), "-platform", "offscreen", "--new-instance", "--capture", str(evidence_png)]
         res = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=30)
         assert res.returncode == 0, f"Offscreen run failed with code {res.returncode}: {res.stderr}"
         assert evidence_png.exists() and evidence_png.stat().st_size > 0, "Screenshot capture failed or is empty"
@@ -217,7 +217,7 @@ def verify_installer_lifecycle(setup_exe: Path, evidence_dir: Path | None = None
             inst_evidence_png.unlink()
 
         print("Testing installed execution on sanitized PATH...")
-        cmd = [str(installed_exe), "-platform", "offscreen", "--capture", str(inst_evidence_png)]
+        cmd = [str(installed_exe), "-platform", "offscreen", "--new-instance", "--capture", str(inst_evidence_png)]
         res = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=30)
         assert res.returncode == 0, f"Installed execution failed with code {res.returncode}: {res.stderr}"
 

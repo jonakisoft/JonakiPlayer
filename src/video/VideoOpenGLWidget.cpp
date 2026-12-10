@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QMouseEvent>
 #include <QWheelEvent>
+#include <QtMath>
 
 namespace Jonaki {
 
@@ -86,6 +87,10 @@ void VideoOpenGLWidget::initializeGL() {
             Logger::error("Failed to create mpv OpenGL render context: " + std::string(mpv_error_string(err)));
         } else {
             mpv_render_context_set_update_callback(m_mpvGL, onMpvUpdate, m_callbackGate.get());
+            if (context()) {
+                connect(context(), &QOpenGLContext::aboutToBeDestroyed, this,
+                        &VideoOpenGLWidget::cleanupRenderContext, Qt::DirectConnection);
+            }
             Logger::info("mpv OpenGL render context initialized successfully.");
         }
     }
@@ -100,8 +105,9 @@ void VideoOpenGLWidget::resizeGL(int w, int h) {
 void VideoOpenGLWidget::paintGL() {
 #if defined(HAVE_MPV)
     if (m_mpvGL && m_renderAllowed.load(std::memory_order_acquire)) {
-        int w = width() * devicePixelRatio();
-        int h = height() * devicePixelRatio();
+        int w = qRound(width() * devicePixelRatioF());
+        int h = qRound(height() * devicePixelRatioF());
+        if (w <= 0 || h <= 0) return;
 
         GLint defaultFbo = defaultFramebufferObject();
         mpv_opengl_fbo fbo{defaultFbo, w, h, 0};
