@@ -1,6 +1,7 @@
 #include <QTest>
 #include <QDir>
 #include <QFile>
+#include <QTemporaryDir>
 #include <QCoreApplication>
 
 #include "playlist/DplPlaylistParser.h"
@@ -161,6 +162,41 @@ private slots:
         // RecentUrls should now CONTAIN feed2 because StoreEnteredUrlsOnly is FALSE
         QString recents2 = QString::fromStdString(SettingsManager::instance().getString("Network", "RecentUrls", ""));
         QVERIFY(recents2.contains("https://stream.playlist.org/feed2.m3u8"));
+    }
+
+    void testM3uParsingAndMultiListenerResume() {
+        QTemporaryDir tmpDir;
+        QVERIFY(tmpDir.isValid());
+        QString m3uPath = tmpDir.filePath("sample.m3u8");
+        QFile f(m3uPath);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+        f.write("#EXTM3U\n#EXTINF:90,Track Alpha\nsubdir/alpha.mp4\nhttps://example.org/live.m3u8\n");
+        f.close();
+
+        MockPlaybackEngine engine;
+        QVERIFY(engine.initialize());
+        PlaylistController controller(&engine);
+
+        // Register a second state listener (like MainWindow does) and ensure PlaylistController still saves resume pos
+        bool externalListenerCalled = false;
+        engine.addOnStateChanged([&](PlaybackState st) {
+            if (st == PlaybackState::Stopped) externalListenerCalled = true;
+        });
+
+        QVERIFY(controller.loadM3u(m3uPath));
+        QCOMPARE(controller.model()->rowCount(), 2);
+        QCOMPARE(QString::fromStdString(controller.model()->getItem(0)->title), QString("Track Alpha"));
+        QVERIFY(QString::fromStdString(controller.model()->getItem(0)->filePath).endsWith("subdir/alpha.mp4"));
+
+        QVERIFY(controller.playIndex(0));
+        engine.seek(35.0, true);
+        engine.stop();
+        QVERIFY(externalListenerCalled);
+
+        int64_t savedPos = 0;
+        int64_t savedDur = 0;
+        QVERIFY(ResumeStore::instance().getPosition(controller.model()->getItem(0)->filePath, savedPos, savedDur));
+        QCOMPARE(savedPos, static_cast<int64_t>(35000));
     }
 };
 

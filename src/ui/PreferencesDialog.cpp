@@ -7,6 +7,7 @@
 #include "preferences/FilterControlPreferencesPage.h"
 #include "../settings/SettingsManager.h"
 #include "../theme/ThemeManager.h"
+#include "../core/AppPaths.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QSplitter>
@@ -255,7 +256,8 @@ void PreferencesDialog::applySettings() {
     m_filterPage->saveTo(m_tx);
 
     m_tx.commit();
-    SettingsManager::instance().saveToFile("jonaki_settings.ini");
+    AppPaths::appDataDir();
+    SettingsManager::instance().saveToFile(AppPaths::configFilePath().toStdString());
 
     std::string themeId = SettingsManager::instance().getString("General", "Theme", "default_dark");
     ThemeManager::instance().applyTheme(QString::fromStdString(themeId));
@@ -289,7 +291,7 @@ void PreferencesDialog::exportSettings() {
     QString path = QFileDialog::getSaveFileName(
         this,
         "Export Preferences to INI",
-        "jonaki_settings.ini",
+        "JonakiPlayer.ini",
         "Configuration Files (*.ini);;All Files (*)"
     );
 
@@ -312,26 +314,33 @@ void PreferencesDialog::exportSettings() {
 
 void PreferencesDialog::applyTheme(const SkinThemeModel& model) {
     const auto& pal = model.palette;
+    const QString winBg = pal.windowBackground.name();
+    const QString fg = pal.primaryText.name();
+    const QString inputBg = pal.playlistBackground.isValid() ? pal.playlistBackground.name() : winBg;
+    const QString border = pal.borderColor.name();
+    const QString selBg = pal.playlistItemSelected.isValid() ? pal.playlistItemSelected.name() : pal.accentColor.name();
+    const QString hoverText = pal.buttonHoverText.name();
+    const QString hoverRow = pal.playlistItemHover.isValid() ? pal.playlistItemHover.name() : pal.windowBackground.lighter(115).name();
+    const QString btnBg = (pal.buttonBackground.isValid() && pal.buttonBackground != Qt::transparent) ? pal.buttonBackground.name() : pal.windowBackground.lighter(120).name();
+    const QString btnFg = pal.buttonText.name();
+    const QString btnHoverBg = (pal.buttonHoverBackground.isValid() && pal.buttonHoverBackground != Qt::transparent) ? pal.buttonHoverBackground.name() : pal.windowBackground.lighter(140).name();
+
     setStyleSheet(QString(
         "QDialog { background: %1; color: %2; } "
+        "QLabel, QCheckBox { color: %2; } "
         "QTreeWidget { background: %3; color: %2; border: 1px solid %4; border-radius: 4px; padding: 4px; } "
         "QTreeWidget::item:selected { background: %5; color: %6; } "
         "QTreeWidget::item:hover:!selected { background: %7; } "
-        "QGroupBox { font-weight: bold; border: 1px solid %4; border-radius: 4px; margin-top: 10px; padding-top: 12px; } "
+        "QGroupBox { font-weight: bold; color: %2; border: 1px solid %4; border-radius: 4px; margin-top: 10px; padding-top: 12px; } "
         "QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 8px; padding: 0 4px; color: %2; } "
-        "QPushButton { background: %8; color: %9; border: 1px solid %4; border-radius: 3px; padding: 4px 14px; min-width: 60px; } "
-        "QPushButton:hover { background: %10; color: %11; } "
+        "QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox, QFontComboBox { background: %3; color: %2; border: 1px solid %4; border-radius: 3px; padding: 3px 6px; min-height: 20px; } "
+        "QComboBox QAbstractItemView { background: %3; color: %2; border: 1px solid %4; selection-background-color: %5; selection-color: %6; } "
+        "QTableWidget { background: %3; color: %2; border: 1px solid %4; gridline-color: %4; } "
+        "QHeaderView::section { background: %8; color: %9; border: 1px solid %4; padding: 4px; } "
+        "QPushButton { background: %8; color: %9; border: 1px solid %4; border-radius: 3px; padding: 4px 10px; min-width: 60px; } "
+        "QPushButton:hover { background: %10; color: %6; } "
         "QPushButton:disabled { color: #606065; border-color: #38383c; } "
-    ).arg(pal.windowBackground.name(), pal.primaryText.name(),
-         pal.playlistBackground.isValid() ? pal.playlistBackground.name() : pal.windowBackground.name(),
-         pal.borderColor.name(),
-         pal.playlistItemSelected.isValid() ? pal.playlistItemSelected.name() : pal.accentColor.name(),
-         pal.buttonHoverText.name(),
-         pal.playlistItemHover.isValid() ? pal.playlistItemHover.name() : pal.windowBackground.lighter(115).name(),
-         (pal.buttonBackground.isValid() && pal.buttonBackground != Qt::transparent) ? pal.buttonBackground.name() : pal.windowBackground.lighter(120).name(),
-         pal.buttonText.name(),
-         (pal.buttonHoverBackground.isValid() && pal.buttonHoverBackground != Qt::transparent) ? pal.buttonHoverBackground.name() : pal.windowBackground.lighter(140).name(),
-         pal.buttonHoverText.name()));
+    ).arg(winBg, fg, inputBg, border, selBg, hoverText, hoverRow, btnBg, btnFg, btnHoverBg));
 }
 
 } // namespace Jonaki

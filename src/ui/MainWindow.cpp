@@ -7,6 +7,7 @@
 #include "PreferencesDialog.h"
 #include "OpenUrlDialog.h"
 #include "FrameCaptureHelper.h"
+#include "PlayPauseOverlayWidget.h"
 #include "../theme/ThemeManager.h"
 #include "../network/UrlValidator.h"
 #include <QLineEdit>
@@ -39,6 +40,9 @@
 #include <QKeyEvent>
 #include <QContextMenuEvent>
 #include <QMessageBox>
+#include <QTimer>
+#include <QApplication>
+#include <QEvent>
 
 namespace Jonaki {
 
@@ -51,9 +55,16 @@ MainWindow::MainWindow(QWidget* parent)
     if (!ThemeManager::instance().isInitialized()) {
         ThemeManager::instance().initialize();
     }
+    if (m_playPauseOverlay) {
+        m_playPauseOverlay->setSkinModel(ThemeManager::instance().activeModel());
+    }
+    applyPersistedSettings();
 }
 
 MainWindow::~MainWindow() {
+    if (m_fullscreenIdleTimer) m_fullscreenIdleTimer->stop();
+    if (m_singleClickTimer) m_singleClickTimer->stop();
+    if (m_playPauseOverlay) m_playPauseOverlay->stopAndHide();
     if (m_engine) {
         m_engine->setOnStateChanged(nullptr);
         m_engine->setOnTimeChanged(nullptr);
@@ -121,7 +132,28 @@ void MainWindow::setupUi() {
 
     m_videoWidget = new VideoOpenGLWidget(middleContainer);
     m_videoWidget->setEngine(m_engine.get());
+    m_videoWidget->installEventFilter(this);
     middleLayout->addWidget(m_videoWidget, 1);
+
+    m_playPauseOverlay = new PlayPauseOverlayWidget(m_videoWidget);
+    m_playPauseOverlay->setGeometry(m_videoWidget->rect());
+
+    m_fullscreenIdleTimer = new QTimer(this);
+    m_fullscreenIdleTimer->setSingleShot(true);
+    m_fullscreenIdleTimer->setInterval(2500);
+    connect(m_fullscreenIdleTimer, &QTimer::timeout, this, [this]() {
+        if (isFullScreen()) {
+            setFullscreenControlsVisible(false);
+        }
+    });
+
+    m_singleClickTimer = new QTimer(this);
+    m_singleClickTimer->setSingleShot(true);
+    m_singleClickTimer->setInterval(QApplication::doubleClickInterval());
+    connect(m_singleClickTimer, &QTimer::timeout, this, [this]() {
+        std::string action = SettingsManager::instance().getString("Mouse", "LeftSingleClick", "Play/Pause");
+        triggerMouseAction(action);
+    });
 
     m_playlistDrawer = new PlaylistDrawer(m_playlistController.get(), middleContainer);
     m_playlistDrawer->setVisible(false); // Collapsed by default, toggled via F8 or bottom button
@@ -161,21 +193,18 @@ void MainWindow::connectSignals() {
     // Control bar signals
     connect(m_controlBar, &BottomControlBar::playClicked, this, [this]() {
         m_engine->play();
+        if (m_playPauseOverlay) m_playPauseOverlay->triggerPlay();
     });
     connect(m_controlBar, &BottomControlBar::pauseClicked, this, [this]() {
         m_engine->pause();
+        if (m_playPauseOverlay) m_playPauseOverlay->triggerPause();
     });
     connect(m_controlBar, &BottomControlBar::stopClicked, this, [this]() {
         m_engine->stop();
     });
-    connect(m_controlBar, &BottomControlBar::openFileClicked, this, [this]() {
-        QString file = QFileDialog::getOpenFileName(this, "Open Media File");
-        if (!file.isEmpty()) {
-            m_engine->loadMedia(file.toStdString());
-            if (m_subtitleManager) {
-                m_subtitleManager->autoLoadMatchingSubtitles(file.toStdString());
-            }
-        }
+    connect(m_controlBar, &BottomControlBar::openFileClicked, this, &MainWindow::openFileDialog);
+    connect(m_controlBar, &BottomControlBar::controlBoxClicked, this, [this]() {
+        openPreferencesDialog(2, 2);
     });
     connect(m_controlBar, &BottomControlBar::seekMoved, this, [this](int pos) {
         double duration = m_engine->getDuration();
@@ -217,14 +246,47 @@ void MainWindow::connectSignals() {
         }
     });
 
-    // Engine callbacks
-    m_engine->setOnStateChanged([this](PlaybackState state) {
+    // Video viewport mouse interactions & fullscreen idle detection
+    connect(m_videoWidget, &VideoOpenGLWidget::leftClicked, this, [this]() {
+        if (m_singleClickTimer) {
+            m_singleClickTimer->start();
+        }
+    });
+    connect(m_videoWidget, &VideoOpenGLWidget::leftDoubleClicked, this, [this]() {
+        if (m_singleClickTimer) {
+            m_singleClickTimer->stop();
+        }
+        std::string action = SettingsManager::instance().getString("Mouse", "LeftDoubleClick", "Fullscreen");
+        triggerMouseAction(action);
+    });
+    connect(m_videoWidget, &VideoOpenGLWidget::wheelScrolled, this, [this](int deltaY) {
+        std::string wheelAction = SettingsManager::instance().getString("Mouse", "WheelAction", "Volume");
+        int steps = (deltaY > 0) ? 1 : -1;
+        if (wheelAction == "Volume") {
+            int vol = std::clamp(m_engine->getVolume() + steps * 5, 0, 200);
+            m_engine->setVolume(vol);
+            if (m_controlBar) m_controlBar->setVolume(vol);
+            m_engine->showOsdMessage("Volume: " + std::to_string(vol) + "%");
+        } else if (wheelAction == "Seek (5 sec)") {
+            int jump = SettingsManager::instance().getInt("Playback", "ShortJumpSec", 5);
+            m_engine->seekRelative(static_cast<double>(steps * jump));
+        }
+    });
+    connect(m_videoWidget, &VideoOpenGLWidget::mouseMoved, this, [this]() {
+        if (isFullScreen()) {
+            setFullscreenControlsVisible(true);
+            resetFullscreenIdleTimer();
+        }
+    });
+
+    // Engine callbacks (multi-listener so PlaylistController & --loop are never overwritten)
+    m_engine->addOnStateChanged([this](PlaybackState state) {
         QMetaObject::invokeMethod(this, [this, state]() {
             m_controlBar->setPlaying(state == PlaybackState::Playing);
         }, Qt::QueuedConnection);
     });
 
-    m_engine->setOnTimeChanged([this](double cur, double dur) {
+    m_engine->addOnTimeChanged([this](double cur, double dur) {
         QMetaObject::invokeMethod(this, [this, cur, dur]() {
             m_controlBar->setPosition(cur, dur);
         }, Qt::QueuedConnection);
@@ -246,6 +308,9 @@ void MainWindow::connectSignals() {
         if (centralWidget()) {
             centralWidget()->setStyleSheet(QString("background: %1;").arg(model.palette.windowBackground.name()));
         }
+        if (m_playPauseOverlay) {
+            m_playPauseOverlay->setSkinModel(ThemeManager::instance().activeModel());
+        }
         if (m_engine) {
             std::string osdCol = model.palette.osdText.isValid() ? model.palette.osdText.name().toStdString() : "#ffffff";
             std::string borderCol = model.palette.borderColor.isValid() ? model.palette.borderColor.name().toStdString() : "#000000";
@@ -265,37 +330,98 @@ void MainWindow::connectSignals() {
 }
 
 void MainWindow::setupShortcuts() {
-    // Shortcuts handled via keyPressEvent
+    // Initialize central ActionManager catalog for keybinding lookup & menu parity
+    (void)ActionManager::instance().getAllActions();
 }
 
 void MainWindow::keyPressEvent(QKeyEvent* event) {
+    const Qt::KeyboardModifiers mods = event->modifiers();
     switch (event->key()) {
         case Qt::Key_Space:
-            m_engine->togglePlayPause();
+            if (mods & Qt::ControlModifier) {
+                if (m_engine) m_engine->stop();
+            } else {
+                togglePlayPauseWithOverlay();
+            }
+            break;
+        case Qt::Key_S:
+            if ((mods & Qt::ControlModifier) && (mods & Qt::AltModifier)) {
+                if (m_engine) m_engine->stop();
+            }
             break;
         case Qt::Key_F:
-            m_engine->stepFrame(1);
+            if (m_engine) m_engine->stepFrame(1);
             break;
         case Qt::Key_D:
-            m_engine->stepFrame(-1);
+            if (m_engine) m_engine->stepFrame(-1);
             break;
-        case Qt::Key_Right:
-            m_engine->seekRelative(5.0);
+        case Qt::Key_Right: {
+            int sec = SettingsManager::instance().getInt("Playback", "ShortJumpSec", 5);
+            if (mods & Qt::ControlModifier) {
+                sec = SettingsManager::instance().getInt("Playback", "MediumJumpSec", 30);
+            } else if (mods & Qt::ShiftModifier) {
+                sec = SettingsManager::instance().getInt("Playback", "LongJumpSec", 60);
+            }
+            if (m_engine) {
+                m_engine->seekRelative(static_cast<double>(sec));
+                m_engine->showOsdMessage("Seek +" + std::to_string(sec) + "s");
+            }
             break;
-        case Qt::Key_Left:
-            m_engine->seekRelative(-5.0);
+        }
+        case Qt::Key_Left: {
+            int sec = SettingsManager::instance().getInt("Playback", "ShortJumpSec", 5);
+            if (mods & Qt::ControlModifier) {
+                sec = SettingsManager::instance().getInt("Playback", "MediumJumpSec", 30);
+            } else if (mods & Qt::ShiftModifier) {
+                sec = SettingsManager::instance().getInt("Playback", "LongJumpSec", 60);
+            }
+            if (m_engine) {
+                m_engine->seekRelative(-static_cast<double>(sec));
+                m_engine->showOsdMessage("Seek -" + std::to_string(sec) + "s");
+            }
             break;
+        }
         case Qt::Key_Up:
-            m_engine->setVolume(std::min(100, m_engine->getVolume() + 5));
-            m_controlBar->setVolume(m_engine->getVolume());
+            if (m_engine) {
+                int vol = std::min(200, m_engine->getVolume() + 5);
+                m_engine->setVolume(vol);
+                if (m_controlBar) m_controlBar->setVolume(vol);
+                m_engine->showOsdMessage("Volume: " + std::to_string(vol) + "%");
+            }
             break;
         case Qt::Key_Down:
-            m_engine->setVolume(std::max(0, m_engine->getVolume() - 5));
-            m_controlBar->setVolume(m_engine->getVolume());
+            if (m_engine) {
+                int vol = std::max(0, m_engine->getVolume() - 5);
+                m_engine->setVolume(vol);
+                if (m_controlBar) m_controlBar->setVolume(vol);
+                m_engine->showOsdMessage("Volume: " + std::to_string(vol) + "%");
+            }
             break;
         case Qt::Key_M:
-            m_engine->setMute(!m_engine->isMute());
-            m_controlBar->setMuted(m_engine->isMute());
+            if (m_engine) {
+                bool muted = !m_engine->isMute();
+                m_engine->setMute(muted);
+                if (m_controlBar) m_controlBar->setMuted(muted);
+                m_engine->showOsdMessage(muted ? "Audio: Muted" : "Audio: Unmuted");
+            }
+            break;
+        case Qt::Key_X:
+            if (m_engine && mods == Qt::NoModifier) {
+                double s = std::max(0.2, m_engine->getSpeed() - 0.1);
+                m_engine->setSpeed(s);
+                std::ostringstream ss;
+                ss << std::fixed << std::setprecision(1) << "Speed: " << s << "x";
+                m_engine->showOsdMessage(ss.str());
+            }
+            break;
+        case Qt::Key_Z:
+            if (m_engine && mods == Qt::NoModifier) {
+                m_engine->setSpeed(1.0);
+                m_engine->showOsdMessage("Speed: 1.0x");
+            }
+            break;
+        case Qt::Key_F7:
+            openPreferencesDialog(2, 2);
             break;
         case Qt::Key_F8:
             togglePlaylist();
@@ -367,7 +493,7 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
             }
             break;
         case Qt::Key_C:
-            if (event->modifiers() & Qt::ControlModifier) {
+            if (mods & Qt::ControlModifier) {
                 QWidget* focused = focusWidget();
                 if (focused && (qobject_cast<QLineEdit*>(focused) ||
                                 qobject_cast<QTextEdit*>(focused) ||
@@ -375,11 +501,17 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
                     QMainWindow::keyPressEvent(event);
                     return;
                 }
-                if (event->modifiers() & Qt::AltModifier) {
+                if (mods & Qt::AltModifier) {
                     FrameCaptureHelper::captureToClipboard(m_engine.get(), CaptureMode::Subtitles, this);
                 } else {
                     FrameCaptureHelper::captureToClipboard(m_engine.get(), CaptureMode::Video, this);
                 }
+            } else if (m_engine && mods == Qt::NoModifier) {
+                double s = std::min(3.0, m_engine->getSpeed() + 0.1);
+                m_engine->setSpeed(s);
+                std::ostringstream ss;
+                ss << std::fixed << std::setprecision(1) << "Speed: " << s << "x";
+                m_engine->showOsdMessage(ss.str());
             }
             break;
         case Qt::Key_N:
@@ -431,12 +563,14 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
             }
             break;
         case Qt::Key_O:
-            if (event->modifiers() & Qt::AltModifier) {
+            if (mods & Qt::AltModifier) {
                 QString file = QFileDialog::getOpenFileName(this, "Open Subtitle File", "", "Subtitles (*.srt *.ass *.ssa *.vtt *.sub *.smi)");
                 if (!file.isEmpty() && m_engine) {
                     m_engine->loadExternalSubtitle(file.toStdString());
                     m_engine->showOsdMessage("Subtitle loaded: " + QFileInfo(file).fileName().toStdString());
                 }
+            } else if (mods & Qt::ControlModifier) {
+                openFileDialog();
             }
             break;
         case Qt::Key_BracketLeft: // '['
@@ -465,8 +599,20 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
                 m_controlBar->setLoopPoints(m_engine->getLoopPointA(), m_engine->getLoopPointB(), m_engine->getDuration());
             }
             break;
+        case Qt::Key_F1:
+            QMessageBox::about(this, "About JonakiPlayer",
+                               "JonakiPlayer v" + QString::fromUtf8(APP_VERSION.data()) +
+                               "\nClean-Room PotPlayer Reimplementation\nC++20, Qt 6, libmpv");
+            break;
         case Qt::Key_F5:
             openPreferencesDialog();
+            break;
+        case Qt::Key_Escape:
+            if (isFullScreen()) {
+                showNormal();
+            } else {
+                QMainWindow::keyPressEvent(event);
+            }
             break;
         case Qt::Key_Return:
         case Qt::Key_Enter:
@@ -539,19 +685,147 @@ void MainWindow::openPreferencesDialog(int categoryIndex, int subPageIndex) {
     PreferencesDialog dlg(this);
     dlg.selectCategoryAndSubPage(categoryIndex, subPageIndex);
     connect(&dlg, &PreferencesDialog::settingsApplied, this, [this]() {
-        auto& sm = SettingsManager::instance();
-        if (m_engine) {
-            m_engine->setAspectRatio(sm.getString("Video", "AspectRatio", "Default"));
-            m_engine->setDeinterlacing(sm.getString("Video", "DeinterlaceMode", "off"));
-            m_engine->setHwdecProfile(sm.getString("Video", "HwDec", "auto-safe"));
-            m_engine->setAudioNormalization(sm.getBool("Audio", "Normalization", false));
-            m_engine->setEqualizerEnabled(sm.getBool("Audio", "EqualizerEnabled", false));
-        }
-        if (m_subtitleManager) {
-            m_subtitleManager->setVisibility(sm.getBool("Subtitles", "ShowSubtitles", true));
-        }
+        applyPersistedSettings();
     });
     dlg.exec();
+}
+
+void MainWindow::openFileDialog() {
+    QString file = QFileDialog::getOpenFileName(
+        this,
+        "Open Media or Playlist",
+        "",
+        "Media & Playlists (*.mp4 *.mkv *.avi *.mov *.wmv *.flv *.webm *.ts *.m2ts *.mp3 *.flac *.wav *.aac *.ogg *.m4a *.opus *.dpl *.m3u *.m3u8);;All Files (*.*)");
+    if (file.isEmpty()) return;
+
+    QString ext = QFileInfo(file).suffix().toLower();
+    if ((ext == "dpl" || ext == "m3u" || ext == "m3u8") && m_playlistController) {
+        m_playlistController->addPath(file);
+        if (m_playlistController->model()->rowCount() > 0) {
+            m_playlistController->playIndex(0);
+        }
+        return;
+    }
+
+    if (m_playlistController) {
+        m_playlistController->addPath(file);
+        int idx = m_playlistController->model()->rowCount() - 1;
+        if (idx >= 0) {
+            m_playlistController->playIndex(idx);
+        }
+    } else if (m_engine) {
+        m_engine->loadMedia(file.toStdString());
+    }
+    if (m_subtitleManager) {
+        m_subtitleManager->autoLoadMatchingSubtitles(file.toStdString());
+    }
+}
+
+void MainWindow::applyPersistedSettings() {
+    auto& sm = SettingsManager::instance();
+    if (m_engine) {
+        m_engine->setAspectRatio(sm.getString("Video", "AspectRatio", "Default"));
+        m_engine->setDeinterlacing(sm.getString("Video", "DeinterlaceMode", "off"));
+        m_engine->setHwdecProfile(sm.getString("Video", "HwDec", "auto-safe"));
+        m_engine->setAudioNormalization(sm.getBool("Audio", "Normalization", false));
+
+        std::string bandsStr = sm.getString("Audio", "EqualizerBands", "0;0;0;0;0;0;0;0;0;0");
+        std::stringstream ss(bandsStr);
+        std::string token;
+        int bandIdx = 0;
+        while (std::getline(ss, token, ';') && bandIdx < 10) {
+            try {
+                m_engine->setEqualizerBand(bandIdx, std::stod(token));
+            } catch (...) {
+                m_engine->setEqualizerBand(bandIdx, 0.0);
+            }
+            ++bandIdx;
+        }
+        m_engine->setEqualizerEnabled(sm.getBool("Audio", "EqualizerEnabled", false));
+        m_engine->setAudioDelay(sm.getDouble("Audio", "AudioDelay", 0.0));
+
+        int brightness = sm.getInt("Video", "Brightness", 0);
+        int contrast = sm.getInt("Video", "Contrast", 0);
+        int satRaw = sm.getInt("Video", "Saturation", 66);
+        int saturation = (satRaw <= 66) ? ((satRaw - 66) * 100 / 66) : ((satRaw - 66) * 100 / 34);
+        int hue = sm.getInt("Video", "Hue", 0);
+        m_engine->setVideoColor(brightness, contrast, saturation, hue);
+
+        int defVol = std::clamp(sm.getInt("Startup", "DefaultVolume", sm.getInt("Playback", "Volume", 100)), 0, 200);
+        if (m_engine->getState() == PlaybackState::Stopped) {
+            m_engine->setVolume(defVol);
+            if (m_controlBar) m_controlBar->setVolume(defVol);
+        }
+
+        m_engine->setSubtitleStyle(
+            sm.getString("Subtitles", "FontName", "sans-serif"),
+            sm.getInt("Subtitles", "FontSize", 24),
+            sm.getString("Subtitles", "FontColor", "#FFFFFFFF"),
+            sm.getInt("Subtitles", "BorderSize", 2));
+    }
+    if (m_subtitleManager) {
+        m_subtitleManager->setVisibility(sm.getBool("Subtitles", "ShowSubtitles", true));
+    }
+    if (m_playlistController) {
+        int rep = sm.getInt("Playback", "RepeatMode", 0);
+        if (rep == 1) m_playlistController->setPlaybackOrder(PlaybackOrder::RepeatOne);
+        else if (rep == 2) m_playlistController->setPlaybackOrder(PlaybackOrder::RepeatAll);
+        else m_playlistController->setPlaybackOrder(PlaybackOrder::Sequential);
+    }
+}
+
+void MainWindow::togglePlayPauseWithOverlay() {
+    if (!m_engine) return;
+    PlaybackState before = m_engine->getState();
+    m_engine->togglePlayPause();
+    if (m_playPauseOverlay) {
+        if (before == PlaybackState::Playing) m_playPauseOverlay->triggerPause();
+        else m_playPauseOverlay->triggerPlay();
+    }
+}
+
+void MainWindow::triggerMouseAction(const std::string& actionName) {
+    if (actionName == "Play/Pause") {
+        togglePlayPauseWithOverlay();
+    } else if (actionName == "Fullscreen") {
+        if (isFullScreen()) showNormal();
+        else showFullScreen();
+    }
+}
+
+void MainWindow::resetFullscreenIdleTimer() {
+    if (m_fullscreenIdleTimer && isFullScreen()) {
+        m_fullscreenIdleTimer->start();
+    }
+}
+
+void MainWindow::setFullscreenControlsVisible(bool visible) {
+    if (m_titleBar) m_titleBar->setVisible(visible);
+    if (m_controlBar) m_controlBar->setVisible(visible);
+    if (m_videoWidget) {
+        if (visible) m_videoWidget->unsetCursor();
+        else m_videoWidget->setCursor(Qt::BlankCursor);
+    }
+}
+
+void MainWindow::changeEvent(QEvent* event) {
+    QMainWindow::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange) {
+        if (isFullScreen()) {
+            setFullscreenControlsVisible(true);
+            resetFullscreenIdleTimer();
+        } else {
+            if (m_fullscreenIdleTimer) m_fullscreenIdleTimer->stop();
+            setFullscreenControlsVisible(true);
+        }
+    }
+}
+
+bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == m_videoWidget && event->type() == QEvent::Resize && m_playPauseOverlay) {
+        m_playPauseOverlay->setGeometry(m_videoWidget->rect());
+    }
+    return QMainWindow::eventFilter(watched, event);
 }
 
 void MainWindow::togglePlaylist() {
@@ -567,6 +841,9 @@ void MainWindow::togglePlaylist() {
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
+    if (m_fullscreenIdleTimer) m_fullscreenIdleTimer->stop();
+    if (m_singleClickTimer) m_singleClickTimer->stop();
+    if (m_playPauseOverlay) m_playPauseOverlay->stopAndHide();
     if (m_engine) {
         m_engine->setOnStateChanged(nullptr);
         m_engine->setOnTimeChanged(nullptr);

@@ -3,6 +3,7 @@
 #include "../../theme/ThemeManager.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
+#include <QGridLayout>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QTableWidget>
@@ -197,7 +198,7 @@ void GeneralPreferencesPage::setupUi() {
     auto* l6 = new QVBoxLayout(page6);
     l6->setContentsMargins(0, 0, 0, 0);
 
-    auto* grp6 = new QGroupBox("Skin & Visual Theme Configuration", page6);
+    auto* grp6 = new QGroupBox("Skin && Visual Theme Configuration", page6);
     auto* f6 = new QFormLayout(grp6);
     f6->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
     f6->setContentsMargins(12, 14, 12, 12);
@@ -244,9 +245,9 @@ void GeneralPreferencesPage::setupUi() {
     m_lblThemeError->setStyleSheet("color: #ff5555; font-weight: bold; font-size: 11px; padding: 4px; background: rgba(255, 50, 50, 0.1); border: 1px solid #ff5555; border-radius: 3px;");
     m_lblThemeError->setVisible(false);
 
-    // Button Row for Theme Operations
-    auto* btnRowLayout = new QHBoxLayout();
-    btnRowLayout->setSpacing(6);
+    // Button Grid for Theme Operations (2x2 to prevent clipping at 751x564)
+    auto* btnGridLayout = new QGridLayout();
+    btnGridLayout->setSpacing(6);
 
     m_btnApplyThemeNow = new QPushButton("Apply Theme Now", grp6);
     m_btnApplyThemeNow->setObjectName("btnApplyThemeNow");
@@ -260,24 +261,23 @@ void GeneralPreferencesPage::setupUi() {
     m_btnImportTheme = new QPushButton("Import Theme / Skin...", grp6);
     m_btnImportTheme->setObjectName("btnImportTheme");
 
-    btnRowLayout->addWidget(m_btnApplyThemeNow);
-    btnRowLayout->addWidget(m_btnResetDefault);
-    btnRowLayout->addWidget(m_btnRefreshThemes);
-    btnRowLayout->addWidget(m_btnImportTheme);
-    btnRowLayout->addStretch();
+    btnGridLayout->addWidget(m_btnApplyThemeNow, 0, 0);
+    btnGridLayout->addWidget(m_btnResetDefault, 0, 1);
+    btnGridLayout->addWidget(m_btnRefreshThemes, 1, 0);
+    btnGridLayout->addWidget(m_btnImportTheme, 1, 1);
 
-    m_chkDarkMode = new QCheckBox("Enforce system dark palette on menus & dialogs", grp6);
+    m_chkDarkMode = new QCheckBox("Enforce system dark palette on menus && dialogs", grp6);
     m_chkDarkMode->setObjectName("chkDarkMode");
 
     f6->addRow("Theme Selection:", m_cmbActiveSkin);
     f6->addRow("Active Status:", m_lblActiveStatus);
     f6->addRow("Theme Name:", m_lblThemeName);
     f6->addRow("Theme ID:", m_lblThemeId);
-    f6->addRow("Author & Version:", m_lblThemeAuthorVersion);
+    f6->addRow("Author && Version:", m_lblThemeAuthorVersion);
     f6->addRow("Compatibility:", m_lblThemeCompatibility);
     f6->addRow("Description:", m_lblThemeDescription);
     f6->addRow("Preview:", m_lblThemePreview);
-    f6->addRow("Actions:", btnRowLayout);
+    f6->addRow("Actions:", btnGridLayout);
     f6->addRow("", m_lblThemeError);
     f6->addRow("", m_chkDarkMode);
 

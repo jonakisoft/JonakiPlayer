@@ -10,7 +10,7 @@ class MainWindow;
 
 /**
  * @brief Builds and populates the clean-room PotPlayer context menu tree
- * from parsed reference hierarchy data (menu_hierarchy.json).
+ * matching the implemented playback, audio, video, subtitle, and playlist actions.
  */
 class ContextMenuBuilder {
 public:

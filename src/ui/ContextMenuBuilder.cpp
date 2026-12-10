@@ -1,8 +1,10 @@
 #include "ContextMenuBuilder.h"
 #include "MainWindow.h"
+#include "BottomControlBar.h"
 #include "FrameCaptureHelper.h"
 #include "OpenUrlDialog.h"
 #include "../playback/IPlaybackEngine.h"
+#include "../playlist/PlaylistController.h"
 #include "../theme/ThemeManager.h"
 #include <QFileDialog>
 #include <QInputDialog>
@@ -33,9 +35,15 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
     // 1. Open Submenu
     auto* openMenu = menu->addMenu("Open");
     openMenu->addAction("Open File(s)...\tCtrl+O", [parentWindow]() {
-        QString file = QFileDialog::getOpenFileName(parentWindow, "Open Media File");
-        if (!file.isEmpty()) {
-            parentWindow->engine()->loadMedia(file.toStdString());
+        parentWindow->openFileDialog();
+    });
+    openMenu->addAction("Open Folder...\tF2", [parentWindow]() {
+        QString dir = QFileDialog::getExistingDirectory(parentWindow, "Open Media Folder");
+        if (!dir.isEmpty() && parentWindow->playlistController()) {
+            parentWindow->playlistController()->addPath(dir);
+            if (parentWindow->playlistController()->model()->rowCount() > 0) {
+                parentWindow->playlistController()->playIndex(0);
+            }
         }
     });
     openMenu->addAction("Open URL...\tCtrl+U", [parentWindow]() {
@@ -62,24 +70,62 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
     playMenu->addSeparator();
     playMenu->addAction("Speed: 1.0x (Normal)\tZ", [parentWindow]() {
         parentWindow->engine()->setSpeed(1.0);
+        parentWindow->engine()->showOsdMessage("Speed: 1.0x");
     });
-    playMenu->addAction("Speed: Faster (0.1x)\tC", [parentWindow]() {
-        parentWindow->engine()->setSpeed(parentWindow->engine()->getSpeed() + 0.1);
+    playMenu->addAction("Speed: Faster (+0.1x)\tC", [parentWindow]() {
+        double s = std::min(3.0, parentWindow->engine()->getSpeed() + 0.1);
+        parentWindow->engine()->setSpeed(s);
     });
-    playMenu->addAction("Speed: Slower (0.1x)\tX", [parentWindow]() {
-        parentWindow->engine()->setSpeed(std::max(0.2, parentWindow->engine()->getSpeed() - 0.1));
+    playMenu->addAction("Speed: Slower (-0.1x)\tX", [parentWindow]() {
+        double s = std::max(0.2, parentWindow->engine()->getSpeed() - 0.1);
+        parentWindow->engine()->setSpeed(s);
+    });
+    playMenu->addSeparator();
+    auto* abMenu = playMenu->addMenu("A-B Repeat");
+    abMenu->addAction("Set Start Point (A)\t[", [parentWindow]() {
+        parentWindow->engine()->setLoopPointA(parentWindow->engine()->getCurrentTime());
+        if (parentWindow->controlBar()) {
+            parentWindow->controlBar()->setLoopPoints(
+                parentWindow->engine()->getLoopPointA(),
+                parentWindow->engine()->getLoopPointB(),
+                parentWindow->engine()->getDuration());
+        }
+    });
+    abMenu->addAction("Set End Point (B)\t]", [parentWindow]() {
+        parentWindow->engine()->setLoopPointB(parentWindow->engine()->getCurrentTime());
+        if (parentWindow->controlBar()) {
+            parentWindow->controlBar()->setLoopPoints(
+                parentWindow->engine()->getLoopPointA(),
+                parentWindow->engine()->getLoopPointB(),
+                parentWindow->engine()->getDuration());
+        }
+    });
+    abMenu->addAction("Toggle / Clear A-B Loop\t\\", [parentWindow]() {
+        parentWindow->engine()->toggleLoop();
+        if (parentWindow->controlBar()) {
+            parentWindow->controlBar()->setLoopPoints(
+                parentWindow->engine()->getLoopPointA(),
+                parentWindow->engine()->getLoopPointB(),
+                parentWindow->engine()->getDuration());
+        }
     });
 
     // 3. Audio Submenu
     auto* audioMenu = menu->addMenu("Audio");
     audioMenu->addAction("Volume Up (+5%)\tUp", [parentWindow]() {
-        parentWindow->engine()->setVolume(std::min(100, parentWindow->engine()->getVolume() + 5));
+        int vol = std::min(200, parentWindow->engine()->getVolume() + 5);
+        parentWindow->engine()->setVolume(vol);
+        if (parentWindow->controlBar()) parentWindow->controlBar()->setVolume(vol);
     });
     audioMenu->addAction("Volume Down (-5%)\tDown", [parentWindow]() {
-        parentWindow->engine()->setVolume(std::max(0, parentWindow->engine()->getVolume() - 5));
+        int vol = std::max(0, parentWindow->engine()->getVolume() - 5);
+        parentWindow->engine()->setVolume(vol);
+        if (parentWindow->controlBar()) parentWindow->controlBar()->setVolume(vol);
     });
     audioMenu->addAction("Mute / Unmute\tM", [parentWindow]() {
-        parentWindow->engine()->setMute(!parentWindow->engine()->isMute());
+        bool m = !parentWindow->engine()->isMute();
+        parentWindow->engine()->setMute(m);
+        if (parentWindow->controlBar()) parentWindow->controlBar()->setMuted(m);
     });
     audioMenu->addSeparator();
     audioMenu->addAction("Use Equalizer\tShift+E", [parentWindow]() {
@@ -242,7 +288,13 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
 
     menu->addSeparator();
 
-    // 6. Window Controls
+    // 6. Window & Tools
+    menu->addAction("Playlist Drawer\tF8", [parentWindow]() {
+        parentWindow->togglePlaylist();
+    });
+    menu->addAction("Control Box...\tF7", [parentWindow]() {
+        parentWindow->openPreferencesDialog(2, 2);
+    });
     menu->addAction("Toggle Fullscreen\tEnter", [parentWindow]() {
         if (parentWindow->isFullScreen()) parentWindow->showNormal();
         else parentWindow->showFullScreen();

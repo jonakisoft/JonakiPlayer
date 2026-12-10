@@ -71,9 +71,9 @@ void BottomControlBar::setupSeekRow() {
     connect(m_btnMute, &QPushButton::clicked, this, &BottomControlBar::muteToggled);
     layout->addWidget(m_btnMute);
 
-    // Volume Slider (70x10)
+    // Volume Slider (70x10, 0-100% normal + up to 200% boost)
     m_volumeSlider = new QSlider(Qt::Horizontal, m_seekRow);
-    m_volumeSlider->setRange(0, 100);
+    m_volumeSlider->setRange(0, 200);
     m_volumeSlider->setValue(100);
     m_volumeSlider->setFixedWidth(70);
     m_volumeSlider->setStyleSheet(

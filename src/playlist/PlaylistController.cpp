@@ -7,6 +7,9 @@
 
 #include <QDirIterator>
 #include <QFileInfo>
+#include <QFile>
+#include <QTextStream>
+#include <QDir>
 #include <random>
 
 namespace Jonaki {
@@ -19,25 +22,38 @@ PlaylistController::PlaylistController(IPlaybackEngine* engine, QObject* parent)
 void PlaylistController::syncWithEngine() {
     if (!m_engine) return;
 
-    // Track state transitions to auto-advance at end-of-file
-    m_engine->setOnStateChanged([this](PlaybackState state) {
+    m_engine->addOnTimeChanged([this](double cur, double dur) {
+        if (cur > 0.0) m_lastObservedTime = cur;
+        if (dur > 0.0) m_lastObservedDuration = dur;
+    });
+
+    // Track state transitions to save/clear resume position on stop/EOF
+    m_engine->addOnStateChanged([this](PlaybackState state) {
         if (state == PlaybackState::Stopped) {
-            // Save position if stopped mid-playback
             const PlaylistItem* item = m_model.getItem(m_currentIndex);
             if (item) {
                 double curTime = m_engine->getCurrentTime();
                 double dur = m_engine->getDuration();
-                if (curTime > 5.0 && (dur - curTime) > 10.0) {
+                if (curTime <= 0.0) curTime = m_lastObservedTime;
+                if (dur <= 0.0) dur = m_lastObservedDuration;
+
+                double minThreshold = static_cast<double>(SettingsManager::instance().getInt("Playback", "MinResumeThresholdSec", 10));
+                bool remember = UrlValidator::isValidMediaUrl(QString::fromStdString(item->filePath))
+                                    ? false
+                                    : SettingsManager::instance().getBool("Playback", "RememberVideoPositions", true);
+
+                if (remember && curTime > 5.0 && (dur <= 0.0 || (dur - curTime) > minThreshold)) {
                     ResumeStore::instance().savePosition(
                         item->filePath,
                         static_cast<int64_t>(curTime * 1000),
                         static_cast<int64_t>(dur * 1000)
                     );
-                } else if (curTime > 0.0 && (dur - curTime) <= 10.0) {
-                    // Played to the end -> clear resume position
+                } else if (curTime > 0.0 && dur > 0.0 && (dur - curTime) <= minThreshold) {
                     ResumeStore::instance().clearPosition(item->filePath);
                 }
             }
+            m_lastObservedTime = 0.0;
+            m_lastObservedDuration = 0.0;
         }
     });
 }
@@ -52,8 +68,21 @@ bool PlaylistController::isSupportedMediaFile(const QString& path) const {
 }
 
 void PlaylistController::addPath(const QString& path) {
+    if (UrlValidator::isValidMediaUrl(path)) {
+        PlaylistItem item;
+        item.id = m_model.rowCount() + 1;
+        item.filePath = path.toStdString();
+        item.title = UrlValidator::sanitizeForLogging(path).toStdString();
+        m_model.addItem(item);
+        return;
+    }
     QFileInfo fi(path);
-    if (fi.isDir()) {
+    QString ext = fi.suffix().toLower();
+    if (ext == "dpl") {
+        loadDpl(path);
+    } else if (ext == "m3u" || ext == "m3u8") {
+        loadM3u(path);
+    } else if (fi.isDir()) {
         addDirectoryRecursive(path);
     } else if (isSupportedMediaFile(path)) {
         PlaylistItem item;
@@ -69,8 +98,21 @@ void PlaylistController::addPaths(const QStringList& paths) {
     batch.reserve(paths.size());
     int currentTotal = m_model.rowCount();
     for (const auto& p : paths) {
+        if (UrlValidator::isValidMediaUrl(p)) {
+            PlaylistItem item;
+            item.id = ++currentTotal;
+            item.filePath = p.toStdString();
+            item.title = UrlValidator::sanitizeForLogging(p).toStdString();
+            batch.push_back(std::move(item));
+            continue;
+        }
         QFileInfo fi(p);
-        if (fi.isDir()) {
+        QString ext = fi.suffix().toLower();
+        if (ext == "dpl") {
+            loadDpl(p);
+        } else if (ext == "m3u" || ext == "m3u8") {
+            loadM3u(p);
+        } else if (fi.isDir()) {
             addDirectoryRecursive(p);
         } else if (isSupportedMediaFile(p)) {
             PlaylistItem item;
@@ -126,9 +168,12 @@ bool PlaylistController::playIndex(int index) {
         }
 
         // Check for saved resume position
+        m_lastObservedTime = 0.0;
+        m_lastObservedDuration = 0.0;
+        bool autoResume = SettingsManager::instance().getBool("Playback", "AutoResume", true);
         int64_t resumePosMs = 0;
         int64_t durMs = 0;
-        if (ResumeStore::instance().getPosition(item->filePath, resumePosMs, durMs) && resumePosMs > 5000) {
+        if (autoResume && ResumeStore::instance().getPosition(item->filePath, resumePosMs, durMs) && resumePosMs > 5000) {
             double seekTargetSec = resumePosMs / 1000.0;
             Logger::info("Restoring resume position: " + std::to_string(seekTargetSec) + "s for " + UrlValidator::sanitizeForLogging(pathStr).toStdString());
             m_engine->seek(seekTargetSec, true);
@@ -217,6 +262,61 @@ bool PlaylistController::saveDpl(const QString& filePath) {
     }
 
     return DplPlaylistParser::serializeToFile(filePath.toStdString(), data);
+}
+
+bool PlaylistController::loadM3u(const QString& filePath) {
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return false;
+    }
+
+    QFileInfo m3uInfo(filePath);
+    QDir baseDir = m3uInfo.dir();
+    QTextStream in(&file);
+    std::vector<PlaylistItem> items;
+    QString pendingTitle;
+    int64_t pendingDurationMs = 0;
+    int nextId = 1;
+
+    while (!in.atEnd()) {
+        QString line = in.readLine().trimmed();
+        if (line.isEmpty()) continue;
+        if (line.startsWith("#EXTINF:", Qt::CaseInsensitive)) {
+            int commaIdx = line.indexOf(',');
+            QString durPart = (commaIdx >= 0) ? line.mid(8, commaIdx - 8).trimmed() : line.mid(8).trimmed();
+            bool ok = false;
+            double durSec = durPart.section(' ', 0, 0).toDouble(&ok);
+            pendingDurationMs = (ok && durSec > 0.0) ? static_cast<int64_t>(durSec * 1000.0) : 0;
+            pendingTitle = (commaIdx >= 0) ? line.mid(commaIdx + 1).trimmed() : QString();
+            continue;
+        }
+        if (line.startsWith('#')) {
+            continue;
+        }
+
+        QString resolvedPath = line;
+        if (!UrlValidator::isValidMediaUrl(line) && !QFileInfo(line).isAbsolute()) {
+            resolvedPath = QDir::cleanPath(baseDir.filePath(line));
+        }
+
+        PlaylistItem item;
+        item.id = nextId++;
+        item.filePath = resolvedPath.toStdString();
+        item.title = !pendingTitle.isEmpty()
+                         ? pendingTitle.toStdString()
+                         : QFileInfo(resolvedPath).completeBaseName().toStdString();
+        item.durationMs = pendingDurationMs;
+        items.push_back(std::move(item));
+        pendingTitle.clear();
+        pendingDurationMs = 0;
+    }
+
+    if (items.empty()) {
+        return false;
+    }
+    m_model.setItems(items);
+    m_currentIndex = 0;
+    return true;
 }
 
 } // namespace Jonaki

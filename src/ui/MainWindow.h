@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QTimer>
 #include <memory>
 
 namespace Jonaki {
@@ -14,6 +15,7 @@ class FramelessWindowHelper;
 class PlaylistController;
 class PlaylistDrawer;
 class SubtitleManager;
+class PlayPauseOverlayWidget;
 
 /**
  * @brief Main window for JonakiPlayer.
@@ -22,7 +24,7 @@ class SubtitleManager;
  * - 31px custom frameless title bar
  * - OpenGL video surface with mpv rendering
  * - 62px bottom control bar (22px seekbar + 40px buttons)
- * - Complete context menu hierarchy & keyboard shortcuts
+ * - Context menu, keyboard shortcuts, mouse gestures, and overlay feedback
  */
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -32,6 +34,7 @@ public:
     ~MainWindow() override;
 
     IPlaybackEngine* engine() const;
+    void openFileDialog();
     void openPreferencesDialog(int categoryIndex = 0, int subPageIndex = 0);
     void openUrlDialog();
     void togglePlaylist();
@@ -42,6 +45,8 @@ public:
 
 protected:
     void closeEvent(QCloseEvent* event) override;
+    void changeEvent(QEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -53,18 +58,26 @@ private:
     void setupEngine();
     void setupShortcuts();
     void connectSignals();
+    void applyPersistedSettings();
+    void togglePlayPauseWithOverlay();
+    void triggerMouseAction(const std::string& actionName);
+    void resetFullscreenIdleTimer();
+    void setFullscreenControlsVisible(bool visible);
 
     std::unique_ptr<MpvPlaybackEngine> m_engine;
     std::unique_ptr<FramelessWindowHelper> m_framelessHelper;
 
     TitleBarWidget* m_titleBar = nullptr;
     VideoOpenGLWidget* m_videoWidget = nullptr;
+    PlayPauseOverlayWidget* m_playPauseOverlay = nullptr;
     BottomControlBar* m_controlBar = nullptr;
 
     std::unique_ptr<PlaylistController> m_playlistController;
     PlaylistDrawer* m_playlistDrawer = nullptr;
 
     std::unique_ptr<SubtitleManager> m_subtitleManager;
+    QTimer* m_fullscreenIdleTimer = nullptr;
+    QTimer* m_singleClickTimer = nullptr;
 };
 
 } // namespace Jonaki

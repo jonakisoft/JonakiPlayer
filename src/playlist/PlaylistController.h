@@ -46,6 +46,7 @@ public:
     // Persistence
     bool loadDpl(const QString& filePath);
     bool saveDpl(const QString& filePath);
+    bool loadM3u(const QString& filePath);
 
 signals:
     void currentItemChanged(int index, const PlaylistItem* item);
@@ -61,6 +62,8 @@ private:
     PlaybackOrder m_order = PlaybackOrder::Sequential;
 
     QString m_activeDplPath;
+    double m_lastObservedTime = 0.0;
+    double m_lastObservedDuration = 0.0;
 };
 
 } // namespace Jonaki

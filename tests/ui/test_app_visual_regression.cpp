@@ -5,6 +5,7 @@
 #include <QBuffer>
 #include <QTemporaryDir>
 #include <QEnterEvent>
+#include <QKeyEvent>
 #include <memory>
 #include <zlib.h>
 
@@ -36,6 +37,7 @@ private slots:
     void testPlayPauseOverlayThemed();
     void testLiveControlBarSpriteFidelity();
     void testSyntheticDsfToLiveWindowPipeline();
+    void testMainWindowShortcutsAndWiring();
 };
 
 void AppVisualRegressionTest::initTestCase() {
@@ -540,6 +542,33 @@ void AppVisualRegressionTest::testSyntheticDsfToLiveWindowPipeline() {
     QImage revertPlayImg = playBtn->grab().toImage();
     QColor revertPlayColor = revertPlayImg.pixelColor(playBtn->width() / 2, playBtn->height() / 2);
     QVERIFY2(revertPlayColor != QColor(15, 65, 120), "Theme switch must refresh sprite cache and remove synthetic DSF colors");
+
+    w.hide();
+}
+
+void AppVisualRegressionTest::testMainWindowShortcutsAndWiring() {
+    MainWindow w;
+    w.show();
+    QCoreApplication::processEvents();
+
+    // 1. PlayPauseOverlayWidget is attached over VideoOpenGLWidget
+    auto* overlay = w.findChild<PlayPauseOverlayWidget*>();
+    QVERIFY(overlay != nullptr);
+
+    // 2. Speed hotkeys (C / X / Z)
+    QKeyEvent evFast(QEvent::KeyPress, Qt::Key_C, Qt::NoModifier);
+    QCoreApplication::sendEvent(&w, &evFast);
+    QVERIFY(w.engine()->getSpeed() > 1.05);
+
+    QKeyEvent evReset(QEvent::KeyPress, Qt::Key_Z, Qt::NoModifier);
+    QCoreApplication::sendEvent(&w, &evReset);
+    QCOMPARE(w.engine()->getSpeed(), 1.0);
+
+    // 3. Volume boost above 100% via Up key and control bar slider range
+    w.engine()->setVolume(100);
+    QKeyEvent evVolUp(QEvent::KeyPress, Qt::Key_Up, Qt::NoModifier);
+    QCoreApplication::sendEvent(&w, &evVolUp);
+    QCOMPARE(w.engine()->getVolume(), 105);
 
     w.hide();
 }

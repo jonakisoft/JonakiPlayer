@@ -434,6 +434,7 @@ add_executable(AppVisualRegressionTest
     ../src/playlist/DplPlaylistParser.cpp
     ../src/playlist/ResumeStore.cpp
     ../src/subtitles/SubtitleManager.cpp
+    ../src/input/ActionManager.cpp
     ../src/network/UrlValidator.cpp
     ../src/playback/MpvPlaybackEngine.cpp
     ../src/theme/ThemeManifest.cpp
@@ -602,6 +603,7 @@ add_executable(SubsystemHardeningTest
     ../src/playlist/ResumeStore.cpp
     ../src/playback/MpvPlaybackEngine.cpp
     ../src/subtitles/SubtitleManager.cpp
+    ../src/input/ActionManager.cpp
     ../src/network/UrlValidator.cpp
     ../src/theme/ThemeManager.cpp
     ../src/core/AppPaths.cpp

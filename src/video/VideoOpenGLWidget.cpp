@@ -3,6 +3,8 @@
 #include "../core/Logger.h"
 #include <QOpenGLContext>
 #include <QCoreApplication>
+#include <QMouseEvent>
+#include <QWheelEvent>
 
 namespace Jonaki {
 
@@ -16,6 +18,7 @@ static void* get_proc_address_mpv(void* ctx, const char* name) {
 VideoOpenGLWidget::VideoOpenGLWidget(QWidget* parent)
     : QOpenGLWidget(parent) {
     setUpdateBehavior(QOpenGLWidget::NoPartialUpdate);
+    setMouseTracking(true);
 }
 
 VideoOpenGLWidget::~VideoOpenGLWidget() {
@@ -145,6 +148,33 @@ void VideoOpenGLWidget::handleMpvUpdate() {
     if (m_renderAllowed.load(std::memory_order_acquire)) {
         update();
     }
+}
+
+void VideoOpenGLWidget::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton) {
+        emit leftClicked();
+    }
+    QOpenGLWidget::mousePressEvent(event);
+}
+
+void VideoOpenGLWidget::mouseDoubleClickEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton) {
+        emit leftDoubleClicked();
+    }
+    QOpenGLWidget::mouseDoubleClickEvent(event);
+}
+
+void VideoOpenGLWidget::wheelEvent(QWheelEvent* event) {
+    int deltaY = event->angleDelta().y();
+    if (deltaY != 0) {
+        emit wheelScrolled(deltaY);
+    }
+    event->accept();
+}
+
+void VideoOpenGLWidget::mouseMoveEvent(QMouseEvent* event) {
+    emit mouseMoved();
+    QOpenGLWidget::mouseMoveEvent(event);
 }
 
 } // namespace Jonaki

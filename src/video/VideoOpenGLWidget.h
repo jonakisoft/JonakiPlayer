@@ -46,10 +46,20 @@ public:
     void setEngine(MpvPlaybackEngine* engine);
     void cleanupRenderContext();
 
+signals:
+    void leftClicked();
+    void leftDoubleClicked();
+    void wheelScrolled(int angleDeltaY);
+    void mouseMoved();
+
 protected:
     void initializeGL() override;
     void resizeGL(int w, int h) override;
     void paintGL() override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void wheelEvent(QWheelEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
 
 private:
     static void onMpvUpdate(void* ctx);
