@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10T12:22:00+06:00
+updated: 2026-12-13T15:10:00+06:00
 ---
 
 # Project State
@@ -9,7 +9,7 @@ updated: 2026-12-10T12:22:00+06:00
 **Milestone:** Milestone M10 — Packaging & Cross-Platform Release Engineering (COMPLETED)
 **Phase:** Phase 10 - Packaging & Cross-Platform Release
 **Wave:** Wave 10.5 — Release Documentation, Final Local Verification & M10 Closure (COMPLETED)
-**Status:** milestone-completed (Milestone M10 completed; REV-020 PotPlayer parity verification and runtime/UI/CLI alignment verified via 23/23 CTest, live desktop capture, and standalone package verification)
+**Status:** milestone-completed (Milestone M10 completed; v0.1.2 PotPlayer Gap Audit & Phases A–D parity remediation implemented and verified via 23/23 CTest, validators, and Windows packaging)
 **Plan:** Milestone M10 Implementation Plan
 
 ## Last Action
@@ -37,8 +37,8 @@ updated: 2026-12-10T12:22:00+06:00
 
 ## Next Steps
 
-1. Inspect remote GitHub Actions CI workflow runs after pushing post-M10 remediation commit(s).
-2. Complete environment-gated external checks (native Linux Wayland/X11 desktop validation and 2-hour continuous soak test).
+1. Inspect remote GitHub Actions CI workflow runs after pushing v0.1.2 PotPlayer gap-parity commit(s).
+2. Complete environment-gated Phase E external checks (native Linux Wayland/X11 desktop validation and 2-hour continuous soak test).
 
 ## Active Decisions
 

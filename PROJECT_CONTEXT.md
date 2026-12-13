@@ -1,7 +1,7 @@
 # PROJECT_CONTEXT.md — Primary Project Context
 
-> **Last Updated:** 2026-12-10  
-> **Status:** Milestone M10 (Packaging & Cross-Platform Release Engineering) COMPLETED & Post-M10 Audit Remediation Applied
+> **Last Updated:** 2026-12-13  
+> **Status:** Milestone M10 COMPLETED + v0.1.2 PotPlayer Gap Audit & Phases A–D Remediation Verified (`23/23` CTest Targets Passing)
 
 ---
 
@@ -62,8 +62,12 @@ JonakiPlayer is an autonomous, clean-room, cross-platform reimplementation of **
 
 ## 5. Active Work & Next Actions
 
-1. Milestones M0–M10 are complete; post-M10 REA & PotPlayer parity audit (`REV-020`) fixes are verified locally via 23/23 CTest, live desktop video/subtitle capture, and standalone packaging verification (EOF playlist auto-advance, Audio/Subtitle track menus & `Alt+A`/`Alt+L`, `Ctrl+T` Always-on-Top, `Shift+?` sync reset, `Tab` info OSD, `Backspace` jump-to-start, `WM_WINDOWPOSCHANGING` edge snap, `PauseOnMinimize`/`PauseOnFocusLost`, Subtitle subfolder/delay-step/vertical-margin settings, `dynaudnorm` params, Video Rotation, and `/new`/`/add`/`/seek=`/`/sub=`/`/filedlg`/`/urldlg`/`--help` CLI compatibility).
-2. External release gates remaining: Linux native Wayland/X11 desktop validation, remote GitHub Actions CI run inspection, and 2-hour continuous soak test.
+1. Milestones M0–M10 are complete; post-M10 PotPlayer gap audit (`docs/feature-parity/potplayer-gap-audit-and-improvement-plan.md`) and Phases A–D remediation (v0.1.2) are implemented and verified locally via `23/23` CTest (100% pass), CLI smoke checks, Linux asset & workflow validators, and Windows staging:
+   - **Phase A (Preference Wiring & Sync):** Shared EQ presets (`AudioPresets.h`), unified saturation scaling (`VideoColorUtils.h`), live `m_lblActiveHwdec` readout, startup window size/position restore, tooltip toggle, `JumpKeyframe`, `PreventScreenSaver`, `AutoAddSimilarFiles`, `RepeatMode` two-way sync, OSD codec/time toggles, `NetworkCacheKb`, `MultiThreadDecoding`, `ColorRange`, and persistent `.dsf` skin extraction (`<appDataDir>/skins/`).
+   - **Phase B (Core Features):** Seekbar chapter ticks & `demuxer-cache-duration` buffer bar, FFmpeg hover thumbnails (`ThumbnailExtractor`), Jump-to-Time (`G`), Media/System Info dialog (`Ctrl+F1`), secondary subtitles (`secondary-sid`), subtitle reload (`Ctrl+Alt+Y`), extended `CaptionStyle`, audio output device enumeration/routing, S/PDIF passthrough, and `Load External Audio...` (`audio-add`).
+   - **Phase C (Playlist, Hotkeys & CLI):** Multi-tab persistent `.dpl` playlist albums, duration column, multi-select `Del`, `.m3u` export, sort modes, editable 65+ action `ActionManager` + `[Hotkeys]` INI persistence, Win32 `WM_APPCOMMAND` media keys, and `/current`, `/insert`, `/autoplay`, `/sort`, `/randomize`, `/clipboard`, `/folderdlg`, `/aud=`, `/user_agent=`, `/referer=`, `/headers=`, `/title=`, `/volume=`, `-` (`stdin`) CLI options.
+   - **Phase D (Shaders, Transforms, Capture & Bookmarks):** Six clean-room GLSL shaders (`resources/shaders/`), `S` shader cycling, H/V flip & stretch, sequential capture (`Ctrl+G`), `stream-record`, `.pbf` bookmarks (`BookmarkManager`), Subtitle Browser (`Alt+E`), opacity/tray/Desktop Mode, and expanded context menus.
+2. External release gates remaining (Phase E): Linux native Wayland/X11 desktop validation, remote GitHub Actions CI run inspection, and 2-hour continuous soak test.
 
 ---
 

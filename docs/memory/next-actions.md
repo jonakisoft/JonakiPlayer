@@ -55,13 +55,17 @@ This file maintains the immediate, ordered implementation tasks for active sessi
 
 ---
 
-## Post-M10 User Release Actions (External Release Gates)
+## Post-M10 Parity Remediation & External Release Gates
 
-1. [x] **Push Main Branch & Tag `v0.1.0`:**
-   `origin/main` and annotated tag `v0.1.0` are pushed at commit `14e9901` (local post-M10 remediation commits pending push).
-2. **Inspect Remote CI Workflow Runs:**
-   Verify green builds on GitHub Actions runners.
-3. **Publish GitHub Release:**
+1. [x] **PotPlayer Gap Audit & Phases A–D Remediation (v0.1.2 — Completed & Verified Locally):**
+   - Documented full gap audit & improvement plan in `docs/feature-parity/potplayer-gap-audit-and-improvement-plan.md`.
+   - Wired preference controls & state sync (Phase A), core playback/seekbar/subtitle/audio routing (Phase B), multi-tab playlist/editable hotkeys/CLI switches (Phase C), and GLSL shaders/transforms/capture/recording/.pbf bookmarks/Subtitle Browser/tray & opacity modes (Phase D).
+   - Verified `23/23` CTest targets passing (100%), `validate_linux_assets.py` (pass), and `validate_workflows.py` (pass).
+2. **Push Parity Remediation Commit(s) & Inspect Remote CI Workflow Runs:**
+   Push `origin/main` and verify green builds on GitHub Actions (`windows-ci.yml`, `linux-ci.yml`).
+3. **Complete Environment-Gated Phase E Validation:**
+   Run native Linux Wayland/X11 desktop verification and 2-hour continuous soak test (`tools/run_soak_test.py`).
+4. **Publish GitHub Release:**
    Review draft release and publish.
 
 ---
