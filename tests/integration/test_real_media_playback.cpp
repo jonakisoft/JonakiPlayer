@@ -10,6 +10,7 @@
 #include <vector>
 #include <string>
 
+#include "../TestPaths.h"
 #include "playback/MpvPlaybackEngine.h"
 #include "core/Logger.h"
 
@@ -27,7 +28,7 @@ private slots:
         QFile metaFile("build/real_media_metadata.json");
         if (!metaFile.open(QIODevice::ReadOnly)) {
             // Try absolute path if run from different working dir
-            metaFile.setFileName("F:/Projects/JonakiPlayer/build/real_media_metadata.json");
+            metaFile.setFileName(JonakiTest::sourcePath("build/real_media_metadata.json"));
             QVERIFY2(metaFile.open(QIODevice::ReadOnly), "real_media_metadata.json must exist. Run probe script first.");
         }
 

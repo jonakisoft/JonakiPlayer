@@ -7,6 +7,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 
+#include "../TestPaths.h"
 #include "../../src/ui/OpenUrlDialog.h"
 #include "../../src/network/UrlValidator.h"
 #include "../../src/settings/SettingsManager.h"
@@ -259,8 +260,8 @@ void TestOpenUrlDialog::testCaptureDialogScreenshot() {
 
     QPixmap pix = dlg.grab();
     QVERIFY(!pix.isNull());
-    QDir().mkpath("F:/Projects/JonakiPlayer/docs/reverse-engineering/evidence");
-    QVERIFY(pix.save("F:/Projects/JonakiPlayer/docs/reverse-engineering/evidence/jonaki_open_url_dialog.png"));
+    QDir().mkpath(QDir::currentPath() + "/test_output/evidence");
+    QVERIFY(pix.save(QDir::currentPath() + "/test_output/evidence/jonaki_open_url_dialog.png"));
 }
 
 void TestOpenUrlDialog::testUrlValidatorCaseInsensitiveAndPercentEncodedCdnParameters() {

@@ -8,6 +8,7 @@
 #include <memory>
 #include <string>
 
+#include "../TestPaths.h"
 #include "../../src/playback/MpvPlaybackEngine.h"
 #include "../../src/settings/SettingsManager.h"
 #include "../../src/core/Logger.h"
@@ -179,7 +180,7 @@ private:
 void TestCorruptedMedia::initTestCase() {
     SettingsManager::instance().resetToDefaults();
 
-    QDir testDataDir("F:/Projects/JonakiPlayer/tests/test_data");
+    QDir testDataDir(JonakiTest::testDataDir());
     m_validVideoPath = testDataDir.absoluteFilePath("test_video_aac.mp4");
     QVERIFY2(QFile::exists(m_validVideoPath), "test_video_aac.mp4 must exist");
 
@@ -205,6 +206,8 @@ void TestCorruptedMedia::init() {
 
 void TestCorruptedMedia::cleanup() {
     if (m_engine) {
+        m_engine->setOnStateChanged(nullptr);
+        m_engine->setOnError(nullptr);
         m_engine->shutdown();
         m_engine.reset();
     }
@@ -212,20 +215,22 @@ void TestCorruptedMedia::cleanup() {
 
 void TestCorruptedMedia::verifyRecovery() {
     QTest::qWait(200);
-    std::atomic<bool> playing{false};
-    m_engine->setOnStateChanged([&playing](PlaybackState st) {
+    auto playing = std::make_shared<std::atomic<bool>>(false);
+    m_engine->setOnError(nullptr);
+    m_engine->setOnStateChanged([playing](PlaybackState st) {
         if (st == PlaybackState::Playing) {
-            playing.store(true);
+            playing->store(true);
         }
     });
 
     QVERIFY(m_engine->loadMedia(m_validVideoPath.toStdString()));
-    QTRY_VERIFY_WITH_TIMEOUT(playing.load() || m_engine->getState() == PlaybackState::Playing, 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(playing->load() || m_engine->getState() == PlaybackState::Playing, 5000);
     m_engine->play();
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->getCurrentTime() > 0.05, 5000);
 
     m_engine->stop();
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->getState() == PlaybackState::Stopped, 3000);
+    m_engine->setOnStateChanged(nullptr);
     QTest::qWait(100);
 }
 
@@ -289,11 +294,11 @@ void TestCorruptedMedia::testTruncatedMp4Files() {
 
     for (const QString& file : truncatedFiles) {
         QVERIFY(QFile::exists(file));
-        std::atomic<bool> finishedOrStopped{false};
+        auto finishedOrStopped = std::make_shared<std::atomic<bool>>(false);
 
-        m_engine->setOnStateChanged([&](PlaybackState st) {
+        m_engine->setOnStateChanged([finishedOrStopped](PlaybackState st) {
             if (st == PlaybackState::Stopped) {
-                finishedOrStopped.store(true);
+                finishedOrStopped->store(true);
             }
         });
 
@@ -303,6 +308,7 @@ void TestCorruptedMedia::testTruncatedMp4Files() {
         // Regardless of whether mpv demuxes or fails immediately, engine must remain stable
         m_engine->stop();
         QTRY_VERIFY_WITH_TIMEOUT(m_engine->getState() == PlaybackState::Stopped, 3000);
+        m_engine->setOnStateChanged(nullptr);
 
         verifyRecovery();
     }
@@ -559,8 +565,12 @@ void TestCorruptedMedia::testHwdecAutoSafeH264() {
 }
 
 void TestCorruptedMedia::testHwdecUnsupportedBackendFallback() {
-    // Test Case 3: Unsupported / Unavailable Hardware Backend (vaapi on Windows)
+    // Test Case 3: Unsupported / Unavailable Hardware Backend
+#ifdef _WIN32
     m_engine->setHwdecProfile("vaapi");
+#else
+    m_engine->setHwdecProfile("d3d11va");
+#endif
     QVERIFY(m_engine->loadMedia(m_validVideoPath.toStdString()));
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->getState() == PlaybackState::Playing, 5000);
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->getCurrentTime() > 0.05, 5000);

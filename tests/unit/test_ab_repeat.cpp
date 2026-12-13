@@ -3,6 +3,7 @@
 #include <QFile>
 #include <mpv/client.h>
 
+#include "../TestPaths.h"
 #include "../../src/playback/MpvPlaybackEngine.h"
 #include "../../src/ui/BottomControlBar.h"
 
@@ -36,7 +37,7 @@ private:
 };
 
 void TestABRepeat::initTestCase() {
-    m_testMedia = "F:/Projects/JonakiPlayer/tests/test_data/test_video_aac.mp4";
+    m_testMedia = JonakiTest::testDataFile("test_video_aac.mp4");
     QVERIFY(QFile::exists(m_testMedia));
 }
 

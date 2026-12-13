@@ -17,6 +17,7 @@
 #include <fstream>
 #endif
 
+#include "../TestPaths.h"
 #include "playlist/PlaylistModel.h"
 #include "playlist/PlaylistController.h"
 #include "playlist/ResumeStore.h"
@@ -99,9 +100,10 @@ void SubsystemHardeningTest::initTestCase() {
     ResumeStore::instance().initialize("build/test_output/test_hardening_resume.sdb");
 
     QStringList candidates = {
+        JonakiTest::testDataDir(),
         QDir::current().absoluteFilePath("tests/test_data"),
         QDir::current().absoluteFilePath("../tests/test_data"),
-        "F:/Projects/JonakiPlayer/tests/test_data"
+        QDir::current().absoluteFilePath("../../tests/test_data")
     };
 
     for (const auto& path : candidates) {

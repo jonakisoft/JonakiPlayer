@@ -5,6 +5,7 @@
 #include <thread>
 #include <chrono>
 
+#include "../TestPaths.h"
 #include "playback/MpvPlaybackEngine.h"
 #include "subtitles/SubtitleManager.h"
 
@@ -32,8 +33,7 @@ private:
 
 private slots:
     void initTestCase() {
-        QDir dataDir("tests/test_data");
-        if (!dataDir.exists()) dataDir = QDir("F:/Projects/JonakiPlayer/tests/test_data");
+        QDir dataDir(JonakiTest::testDataDir());
 
         m_videoPath = dataDir.absoluteFilePath("test_video_aac.mp4").toStdString();
         m_srtPath = dataDir.absoluteFilePath("test_sub.srt").toStdString();

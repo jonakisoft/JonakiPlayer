@@ -1,4 +1,5 @@
 #include <QTest>
+#include "../TestPaths.h"
 #include "ui/SkinParser.h"
 
 using namespace Jonaki;
@@ -64,9 +65,9 @@ private slots:
     void testTopCommonFile() {
         SkinParser parser;
         std::shared_ptr<SkinElementNode> root;
-        QString path = "resources/reference/skin_unpacked/TopCommon.txt";
+        QString path = JonakiTest::sourcePath("resources/reference/skin_unpacked/TopCommon.txt");
         if (!QFile::exists(path)) {
-            path = "F:/Projects/JonakiPlayer/resources/reference/skin_unpacked/TopCommon.txt";
+            QSKIP("Reference skin file not available in environment");
         }
         QVERIFY(parser.parseFile(path.toStdString(), root));
         QVERIFY(root->children.size() > 0);

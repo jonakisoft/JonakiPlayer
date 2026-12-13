@@ -4,6 +4,7 @@
 #include <thread>
 #include <chrono>
 
+#include "../TestPaths.h"
 #include "playback/MpvPlaybackEngine.h"
 #include "settings/SettingsManager.h"
 
@@ -19,8 +20,7 @@ private:
 
 private slots:
     void initTestCase() {
-        QDir dataDir("tests/test_data");
-        if (!dataDir.exists()) dataDir = QDir("F:/Projects/JonakiPlayer/tests/test_data");
+        QDir dataDir(JonakiTest::testDataDir());
 
         m_videoPath = dataDir.absoluteFilePath("test_video_aac.mp4").toStdString();
         m_audioPath = dataDir.absoluteFilePath("test_audio.mp3").toStdString();

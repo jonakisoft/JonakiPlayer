@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 
+#include "../TestPaths.h"
 #include "../../src/playback/MpvPlaybackEngine.h"
 #include "../../src/settings/SettingsManager.h"
 
@@ -33,7 +34,7 @@ private:
 
 void TestHwdecProfiles::initTestCase() {
     SettingsManager::instance().resetToDefaults();
-    m_testMedia = "F:/Projects/JonakiPlayer/tests/test_data/test_video_aac.mp4";
+    m_testMedia = JonakiTest::testDataFile("test_video_aac.mp4");
     QVERIFY(QFile::exists(m_testMedia));
 }
 

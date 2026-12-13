@@ -3,6 +3,9 @@
 find_package(Qt6 REQUIRED COMPONENTS Test Core)
 find_package(Threads REQUIRED)
 
+add_compile_definitions(JONAKI_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+set(JONAKI_TEST_QPA_PLATFORM "offscreen" CACHE STRING "Default QT_QPA_PLATFORM for CTest")
+
 # 1. Settings Unit Tests
 add_executable(SettingsTest
     unit/test_settings.cpp
@@ -706,60 +709,47 @@ endif()
 
 add_test(NAME ReleaseReadinessTest COMMAND ReleaseReadinessTest)
 
-# Ensure all CTest targets run in headless offscreen mode and with ucrt64 bin first on Windows
+# Ensure all CTest targets run with proper Qt platform, theme directory, and toolchain PATH
+set(_JONAKI_ALL_TESTS
+    SettingsTest
+    PlaybackEngineMockTest
+    MpvPlaybackIntegrationTest
+    SkinParserTest
+    PlaylistTest
+    SubtitleTest
+    AudioVideoFilterTest
+    PreferencesDialogTest
+    FrameCaptureTest
+    OpenUrlDialogTest
+    NetworkStreamingTest
+    HwdecProfileTest
+    ABRepeatTest
+    SkinDirectiveTest
+    SkinRenderingTest
+    ThemeManagerTest
+    AppVisualRegressionTest
+    SkinButtonTest
+    TeardownLifecycleTest
+    CorruptedMediaTest
+    TelemetryBenchmarkTest
+    SubsystemHardeningTest
+    ReleaseReadinessTest
+)
+
 if(WIN32)
-    set_tests_properties(
-        SettingsTest
-        PlaybackEngineMockTest
-        MpvPlaybackIntegrationTest
-        SkinParserTest
-        PlaylistTest
-        SubtitleTest
-        AudioVideoFilterTest
-        PreferencesDialogTest
-        FrameCaptureTest
-        OpenUrlDialogTest
-        NetworkStreamingTest
-        HwdecProfileTest
-        ABRepeatTest
-        SkinDirectiveTest
-        SkinRenderingTest
-        ThemeManagerTest
-        AppVisualRegressionTest
-        SkinButtonTest
-        TeardownLifecycleTest
-        CorruptedMediaTest
-        TelemetryBenchmarkTest
-        SubsystemHardeningTest
-        ReleaseReadinessTest
-        PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PATH=C:/msys64/ucrt64/bin;$ENV{PATH};JONAKI_THEMES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/../resources/themes"
+    get_filename_component(JONAKI_TOOLCHAIN_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    set_tests_properties(${_JONAKI_ALL_TESTS}
+        PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=${JONAKI_TEST_QPA_PLATFORM};JONAKI_THEMES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/../resources/themes"
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${JONAKI_TOOLCHAIN_BIN}"
+    )
+elseif(UNIX AND NOT APPLE)
+    set_tests_properties(${_JONAKI_ALL_TESTS}
+        PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=${JONAKI_TEST_QPA_PLATFORM};JONAKI_MPV_AO=null;JONAKI_THEMES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/../resources/themes"
     )
 else()
-    set_tests_properties(
-        SettingsTest
-        PlaybackEngineMockTest
-        MpvPlaybackIntegrationTest
-        SkinParserTest
-        PlaylistTest
-        SubtitleTest
-        AudioVideoFilterTest
-        PreferencesDialogTest
-        FrameCaptureTest
-        OpenUrlDialogTest
-        NetworkStreamingTest
-        HwdecProfileTest
-        ABRepeatTest
-        SkinDirectiveTest
-        SkinRenderingTest
-        ThemeManagerTest
-        AppVisualRegressionTest
-        SkinButtonTest
-        TeardownLifecycleTest
-        CorruptedMediaTest
-        TelemetryBenchmarkTest
-        SubsystemHardeningTest
-        ReleaseReadinessTest
-        PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;JONAKI_THEMES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/../resources/themes"
+    set_tests_properties(${_JONAKI_ALL_TESTS}
+        PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=${JONAKI_TEST_QPA_PLATFORM};JONAKI_THEMES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/../resources/themes"
     )
 endif()
 

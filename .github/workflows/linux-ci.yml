@@ -49,8 +49,10 @@ jobs:
             qt6-base-dev \
             qt6-base-dev-tools \
             libgl1-mesa-dev \
+            libgl1-mesa-dri \
             libglx-dev \
             libegl1-mesa-dev \
+            xvfb \
             libmpv-dev \
             mpv \
             ffmpeg \
@@ -99,7 +101,8 @@ jobs:
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_CXX_STANDARD=20 \
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DJONAKI_TEST_QPA_PLATFORM=xcb
 
       - name: Validate Linux Desktop Assets
         run: |
@@ -116,9 +119,11 @@ jobs:
 
       - name: Run Headless CTest Suite
         env:
-          QT_QPA_PLATFORM: offscreen
+          QT_QPA_PLATFORM: xcb
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          JONAKI_MPV_AO: "null"
         run: |
-          ctest --test-dir build --output-on-failure --timeout 180
+          xvfb-run -a -s "-screen 0 1920x1080x24" ctest --test-dir build --output-on-failure --timeout 180
 
       - name: Test Installation Packaging
         run: |
@@ -150,8 +155,10 @@ jobs:
             qt6-base-dev \
             qt6-base-dev-tools \
             libgl1-mesa-dev \
+            libgl1-mesa-dri \
             libglx-dev \
             libegl1-mesa-dev \
+            xvfb \
             libmpv-dev \
             mpv \
             ffmpeg \
@@ -239,8 +246,10 @@ jobs:
             qt6-base-dev \
             qt6-base-dev-tools \
             libgl1-mesa-dev \
+            libgl1-mesa-dri \
             libglx-dev \
             libegl1-mesa-dev \
+            xvfb \
             libmpv-dev \
             mpv \
             ffmpeg \
@@ -319,8 +328,10 @@ jobs:
             qt6-base-dev \
             qt6-base-dev-tools \
             libgl1-mesa-dev \
+            libgl1-mesa-dri \
             libglx-dev \
             libegl1-mesa-dev \
+            xvfb \
             libmpv-dev \
             mpv \
             ffmpeg \
@@ -338,7 +349,8 @@ jobs:
           cmake -B build-ubsan -G Ninja \
             -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_CXX_STANDARD=20 \
-            -DENABLE_UBSAN=ON
+            -DENABLE_UBSAN=ON \
+            -DJONAKI_TEST_QPA_PLATFORM=xcb
 
       - name: Build UBSan Targets
         run: |
@@ -351,10 +363,12 @@ jobs:
 
       - name: Run CTest under UBSan
         env:
-          QT_QPA_PLATFORM: offscreen
+          QT_QPA_PLATFORM: xcb
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          JONAKI_MPV_AO: "null"
           UBSAN_OPTIONS: "suppressions=${{ github.workspace }}/tests/sanitizers/ubsan.supp:print_stacktrace=1:halt_on_error=1"
         run: |
-          ctest --test-dir build-ubsan --output-on-failure --timeout 180
+          xvfb-run -a -s "-screen 0 1920x1080x24" ctest --test-dir build-ubsan --output-on-failure --timeout 180
 
   # ============================================================================
   # 5. AddressSanitizer & LeakSanitizer (ASan / LSan) Job
@@ -384,8 +398,10 @@ jobs:
             qt6-base-dev \
             qt6-base-dev-tools \
             libgl1-mesa-dev \
+            libgl1-mesa-dri \
             libglx-dev \
             libegl1-mesa-dev \
+            xvfb \
             libmpv-dev \
             mpv \
             ffmpeg \
@@ -406,7 +422,8 @@ jobs:
           cmake -B build-asan -G Ninja \
             -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_CXX_STANDARD=20 \
-            -DENABLE_ASAN=ON
+            -DENABLE_ASAN=ON \
+            -DJONAKI_TEST_QPA_PLATFORM=xcb
 
       - name: Build ASan Targets
         run: |
@@ -419,11 +436,13 @@ jobs:
 
       - name: Run CTest under ASan & LSan
         env:
-          QT_QPA_PLATFORM: offscreen
+          QT_QPA_PLATFORM: xcb
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          JONAKI_MPV_AO: "null"
           ASAN_OPTIONS: "detect_leaks=1:abort_on_error=1:detect_stack_use_after_return=1"
           LSAN_OPTIONS: "suppressions=${{ github.workspace }}/tests/sanitizers/lsan.supp"
         run: |
-          ctest --test-dir build-asan --output-on-failure --timeout 180
+          xvfb-run -a -s "-screen 0 1920x1080x24" ctest --test-dir build-asan --output-on-failure --timeout 180
 
   # ============================================================================
   # 6. ThreadSanitizer (TSan) Job
@@ -453,8 +472,10 @@ jobs:
             qt6-base-dev \
             qt6-base-dev-tools \
             libgl1-mesa-dev \
+            libgl1-mesa-dri \
             libglx-dev \
             libegl1-mesa-dev \
+            xvfb \
             libmpv-dev \
             mpv \
             ffmpeg \
@@ -475,7 +496,8 @@ jobs:
           cmake -B build-tsan -G Ninja \
             -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_CXX_STANDARD=20 \
-            -DENABLE_TSAN=ON
+            -DENABLE_TSAN=ON \
+            -DJONAKI_TEST_QPA_PLATFORM=xcb
 
       - name: Build TSan Targets
         run: |
@@ -488,7 +510,9 @@ jobs:
 
       - name: Run CTest under TSan
         env:
-          QT_QPA_PLATFORM: offscreen
+          QT_QPA_PLATFORM: xcb
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          JONAKI_MPV_AO: "null"
           TSAN_OPTIONS: "suppressions=${{ github.workspace }}/tests/sanitizers/tsan.supp:halt_on_error=1:second_deadlock_stack=1"
         run: |
-          ctest --test-dir build-tsan --output-on-failure --timeout 180
+          xvfb-run -a -s "-screen 0 1920x1080x24" ctest --test-dir build-tsan --output-on-failure --timeout 180

@@ -7,7 +7,9 @@
 #include <QSignalSpy>
 #include <QThread>
 #include <QProcess>
+#include <QStandardPaths>
 
+#include "../TestPaths.h"
 #include "../../src/playback/MpvPlaybackEngine.h"
 #include "../../src/network/UrlValidator.h"
 
@@ -156,7 +158,7 @@ private:
 };
 
 void TestNetworkStreaming::initTestCase() {
-    m_serverBaseDir = "F:/Projects/JonakiPlayer/tests/test_data";
+    m_serverBaseDir = JonakiTest::testDataDir();
     m_server = std::make_unique<LocalHttpServer>(m_serverBaseDir);
     QVERIFY(m_server->listen(QHostAddress::LocalHost, 0));
 }
@@ -274,15 +276,22 @@ void TestNetworkStreaming::testEngineShutdownDuringNetworkStream() {
 }
 
 int TestNetworkStreaming::startPythonHttpsServer(QProcess& proc, const QString& certFile, const QString& keyFile) {
-    QString scriptPath = "F:/Projects/JonakiPlayer/scripts/test_https_server.py";
-    QString certPath = "F:/Projects/JonakiPlayer/" + certFile;
-    QString keyPath = "F:/Projects/JonakiPlayer/" + keyFile;
-    QString dirPath = "F:/Projects/JonakiPlayer/tests/test_data";
+    QString scriptPath = JonakiTest::sourcePath("scripts/test_https_server.py");
+    QString certPath = JonakiTest::sourcePath(certFile);
+    QString keyPath = JonakiTest::sourcePath(keyFile);
+    QString dirPath = JonakiTest::testDataDir();
 
     QStringList args;
     args << scriptPath << "--cert" << certPath << "--key" << keyPath << "--dir" << dirPath;
 
-    proc.setProgram("python");
+    QString pythonExe = QStandardPaths::findExecutable("python3");
+    if (pythonExe.isEmpty()) {
+        pythonExe = QStandardPaths::findExecutable("python");
+    }
+    if (pythonExe.isEmpty()) {
+        pythonExe = "python";
+    }
+    proc.setProgram(pythonExe);
     proc.setArguments(args);
     proc.start();
     if (!proc.waitForStarted(5000)) {
@@ -310,7 +319,7 @@ void TestNetworkStreaming::testHttpsWithTrustedCertificate() {
     QVERIFY(port > 0);
 
     // Set CA file for mpv strict certificate verification
-    QString caPath = "F:/Projects/JonakiPlayer/tests/test_data/certs/ca.crt";
+    QString caPath = JonakiTest::testDataFile("certs/ca.crt");
     m_engine->setTlsCaFile(caPath.toStdString());
     QCOMPARE(m_engine->getTlsCaFile(), caPath.toStdString());
 
@@ -335,7 +344,7 @@ void TestNetworkStreaming::testHttpsWithUntrustedCertificateRejected() {
     QVERIFY(port > 0);
 
     // Configure CA file that does NOT trust the self-signed untrusted cert
-    QString caPath = "F:/Projects/JonakiPlayer/tests/test_data/certs/ca.crt";
+    QString caPath = JonakiTest::testDataFile("certs/ca.crt");
     m_engine->setTlsCaFile(caPath.toStdString());
 
     QString httpsUrl = QString("https://127.0.0.1:%1/test_video_aac.mp4").arg(port);

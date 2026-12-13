@@ -4,6 +4,7 @@
 #include <QTemporaryDir>
 #include <QFile>
 
+#include "../TestPaths.h"
 #include "ui/NinePatchRenderer.h"
 #include "ui/PlayPauseOverlayWidget.h"
 #include "ui/SkinRenderer.h"
@@ -430,7 +431,7 @@ void TestSkinRendering::testPlayPauseOverlayRetriggerSmoothness() {
 
 void TestSkinRendering::testSkinRendererPreviewMultiResolution() {
     SkinRenderer& renderer = SkinRenderer::instance();
-    QString refDir = "resources/reference/skin_unpacked";
+    QString refDir = JonakiTest::sourcePath("resources/reference/skin_unpacked");
     if (QDir(refDir).exists()) {
         renderer.loadSkinFromDirectory(refDir.toStdString());
     }

@@ -7,6 +7,7 @@
 #include <numeric>
 #include <algorithm>
 
+#include "../TestPaths.h"
 #include "playback/IPlaybackEngine.h"
 #include "playback/MpvPlaybackEngine.h"
 #include "MockPlaybackEngine.h"
@@ -58,7 +59,7 @@ private:
 
 void TelemetryBenchmarkTest::initTestCase() {
     QStringList candidates = {
-        "F:/Projects/JonakiPlayer/tests/test_data/benchmarks",
+        JonakiTest::testDataFile("benchmarks"),
         QCoreApplication::applicationDirPath() + "/../../tests/test_data/benchmarks",
         QDir::currentPath() + "/tests/test_data/benchmarks"
     };

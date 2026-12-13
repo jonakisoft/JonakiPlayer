@@ -5,6 +5,7 @@
 #include <QImage>
 #include <zlib.h>
 
+#include "../TestPaths.h"
 #include "../../src/ui/DsfArchiveExtractor.h"
 #include "../../src/ui/PaletteSampler.h"
 #include "../../src/ui/SkinParser.h"
@@ -588,7 +589,7 @@ void TestSkinDirectives::testResponsiveVisibilityRules() {
 }
 
 void TestSkinDirectives::testPotPlayerSkinCompilerReferenceSkin() {
-    QString referenceSkinDir = "F:/Projects/JonakiPlayer/resources/reference/skin_unpacked";
+    QString referenceSkinDir = JonakiTest::sourcePath("resources/reference/skin_unpacked");
     if (!QDir(referenceSkinDir).exists()) {
         QSKIP("Reference skin directory not available in environment");
     }

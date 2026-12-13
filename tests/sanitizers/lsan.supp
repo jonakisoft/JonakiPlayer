@@ -21,7 +21,12 @@ leak:radeonsi_dri
 leak:driconf
 leak:dri2_create_screen
 
-# X11 / Wayland client libraries
+# X11 / Wayland / Audio client libraries
 leak:libX11
 leak:libwayland-client
 leak:libxkbcommon
+leak:libSDL2
+leak:libasound
+leak:libpulse
+leak:libpipewire
+leak:libdbus-1

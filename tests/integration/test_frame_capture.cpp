@@ -8,6 +8,7 @@
 #include <QSignalSpy>
 #include <QElapsedTimer>
 
+#include "../TestPaths.h"
 #include "../../src/playback/MpvPlaybackEngine.h"
 #include "../../src/ui/FrameCaptureHelper.h"
 #include "../../src/settings/SettingsManager.h"
@@ -99,7 +100,7 @@ void TestFrameCapture::testDirectoryCreationAndPermissionCheck() {
 }
 
 void TestFrameCapture::testPngGenerationAndDimensions() {
-    QString mediaPath = "F:/Projects/JonakiPlayer/tests/test_data/test_video_aac.mp4";
+    QString mediaPath = JonakiTest::testDataFile("test_video_aac.mp4");
     QVERIFY(m_engine->loadMedia(mediaPath.toStdString()));
 
     // Wait for playback and decode to advance
@@ -122,8 +123,8 @@ void TestFrameCapture::testPngGenerationAndDimensions() {
 }
 
 void TestFrameCapture::testSourceVsSubtitleCapture() {
-    QString mediaPath = "F:/Projects/JonakiPlayer/tests/test_data/test_video_aac.mp4";
-    QString subPath = "F:/Projects/JonakiPlayer/tests/test_data/test_sub.srt";
+    QString mediaPath = JonakiTest::testDataFile("test_video_aac.mp4");
+    QString subPath = JonakiTest::testDataFile("test_sub.srt");
 
     QVERIFY(m_engine->loadMedia(mediaPath.toStdString()));
     // Wait for media to be loaded before adding subtitle track
@@ -160,7 +161,7 @@ void TestFrameCapture::testSourceVsSubtitleCapture() {
 }
 
 void TestFrameCapture::testUnicodeOutputPathHandling() {
-    QString mediaPath = "F:/Projects/JonakiPlayer/tests/test_data/test_video_aac.mp4";
+    QString mediaPath = JonakiTest::testDataFile("test_video_aac.mp4");
     QVERIFY(m_engine->loadMedia(mediaPath.toStdString()));
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->getCurrentTime() > 0.05, 5000);
 
@@ -185,7 +186,7 @@ void TestFrameCapture::testUnicodeOutputPathHandling() {
 }
 
 void TestFrameCapture::testClipboardImageCapture() {
-    QString mediaPath = "F:/Projects/JonakiPlayer/tests/test_data/test_video_aac.mp4";
+    QString mediaPath = JonakiTest::testDataFile("test_video_aac.mp4");
     QVERIFY(m_engine->loadMedia(mediaPath.toStdString()));
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->getCurrentTime() > 0.05, 5000);
 
@@ -206,7 +207,7 @@ void TestFrameCapture::testClipboardImageCapture() {
 }
 
 void TestFrameCapture::testGuiResponsivenessAsyncCapture() {
-    QString mediaPath = "F:/Projects/JonakiPlayer/tests/test_data/test_video_aac.mp4";
+    QString mediaPath = JonakiTest::testDataFile("test_video_aac.mp4");
     QVERIFY(m_engine->loadMedia(mediaPath.toStdString()));
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->getCurrentTime() > 0.05, 5000);
 
@@ -225,7 +226,7 @@ void TestFrameCapture::testGuiResponsivenessAsyncCapture() {
 }
 
 void TestFrameCapture::testMultipleRapidCaptures() {
-    QString mediaPath = "F:/Projects/JonakiPlayer/tests/test_data/test_video_aac.mp4";
+    QString mediaPath = JonakiTest::testDataFile("test_video_aac.mp4");
     QVERIFY(m_engine->loadMedia(mediaPath.toStdString()));
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->getCurrentTime() > 0.05, 5000);
 
@@ -246,7 +247,7 @@ void TestFrameCapture::testMultipleRapidCaptures() {
 void TestFrameCapture::testDestroyEngineWithPendingCaptures() {
     auto localEngine = std::make_unique<MpvPlaybackEngine>();
     QVERIFY(localEngine->initialize());
-    QString mediaPath = "F:/Projects/JonakiPlayer/tests/test_data/test_video_aac.mp4";
+    QString mediaPath = JonakiTest::testDataFile("test_video_aac.mp4");
     QVERIFY(localEngine->loadMedia(mediaPath.toStdString()));
     QTRY_VERIFY_WITH_TIMEOUT(localEngine->getCurrentTime() > 0.05, 5000);
 
@@ -265,7 +266,7 @@ void TestFrameCapture::testDestroyEngineWithPendingCaptures() {
 }
 
 void TestFrameCapture::testShutdownCancellationSafety() {
-    QString mediaPath = "F:/Projects/JonakiPlayer/tests/test_data/test_video_aac.mp4";
+    QString mediaPath = JonakiTest::testDataFile("test_video_aac.mp4");
     QVERIFY(m_engine->loadMedia(mediaPath.toStdString()));
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->getCurrentTime() > 0.05, 5000);
 

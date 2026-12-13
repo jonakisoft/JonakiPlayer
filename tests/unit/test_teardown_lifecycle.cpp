@@ -9,6 +9,7 @@
 #include <mutex>
 #include <condition_variable>
 
+#include "../TestPaths.h"
 #include "playback/MpvPlaybackEngine.h"
 #include "video/VideoOpenGLWidget.h"
 #include "ui/FrameCaptureHelper.h"
@@ -27,9 +28,9 @@ private:
 
 private slots:
     void initTestCase() {
-        QDir testDataDir(QCoreApplication::applicationDirPath() + "/../../tests/test_data");
+        QDir testDataDir(JonakiTest::testDataDir());
         if (!testDataDir.exists()) {
-            testDataDir = QDir("F:/Projects/JonakiPlayer/tests/test_data");
+            testDataDir = QDir(QCoreApplication::applicationDirPath() + "/../../tests/test_data");
         }
         m_testVideoPath = testDataDir.absoluteFilePath("test_video_aac.mp4").toStdString();
         QVERIFY2(QFileInfo::exists(QString::fromStdString(m_testVideoPath)), "test_video_aac.mp4 must exist for tests");

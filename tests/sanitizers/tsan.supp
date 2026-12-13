@@ -3,13 +3,23 @@
 # Only suppress known third-party library thread internals.
 # Note: TSan evaluates data races along executed code paths; it does not prove deadlock freedom.
 
-# Qt 6 event dispatcher and thread pool internals
+# Qt 6 event dispatcher and thread pool internals (uninstrumented system libs)
 race:^QEventDispatcherUNIX::
 race:^QThread::
 race:^QThreadPoolPrivate::
+race:^QWaitCondition::
+race:libQt6Gui.so
+race:libQt6Core.so
+
+# FFmpeg / libmpv internal worker allocations (uninstrumented system libs)
+race:libavutil.so
+race:libavcodec.so
+race:libavformat.so
+race:libmpv.so
 
 # Mesa / Driver worker threads
 race:libGLX
 race:libEGL
 race:iris_dri
 race:radeonsi_dri
+race:swrast_dri

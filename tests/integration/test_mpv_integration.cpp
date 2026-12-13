@@ -2,9 +2,11 @@
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <QDir>
+#include <atomic>
 #include <thread>
 #include <chrono>
 
+#include "../TestPaths.h"
 #include "playback/MpvPlaybackEngine.h"
 
 using namespace Jonaki;
@@ -19,9 +21,9 @@ private:
 private slots:
     void initTestCase() {
         // Resolve absolute paths to test media
-        QDir testDataDir(QCoreApplication::applicationDirPath() + "/../../tests/test_data");
+        QDir testDataDir(JonakiTest::testDataDir());
         if (!testDataDir.exists()) {
-            testDataDir = QDir("F:/Projects/JonakiPlayer/tests/test_data");
+            testDataDir = QDir(QCoreApplication::applicationDirPath() + "/../../tests/test_data");
         }
         m_testVideoPath = testDataDir.absoluteFilePath("test_video_aac.mp4").toStdString();
         m_testAudioPath = testDataDir.absoluteFilePath("test_audio.mp3").toStdString();
@@ -129,16 +131,17 @@ private slots:
         MpvPlaybackEngine engine;
         QVERIFY(engine.initialize());
 
-        bool errorReported = false;
+        std::atomic<bool> errorReported{false};
         engine.setOnError([&](PlaybackError err, const std::string& msg) {
             (void)err; (void)msg;
-            errorReported = true;
+            errorReported.store(true, std::memory_order_release);
         });
 
-        engine.loadMedia("F:/non_existent_folder_abc/file_xyz.mp4");
+        QString missingPath = QDir::tempPath() + "/jonaki_non_existent_folder_abc/file_xyz.mp4";
+        engine.loadMedia(missingPath.toStdString());
         std::this_thread::sleep_for(std::chrono::milliseconds(300));
 
-        QVERIFY2(errorReported, "Invalid file load must trigger error callback");
+        QVERIFY2(errorReported.load(std::memory_order_acquire), "Invalid file load must trigger error callback");
         engine.shutdown();
     }
 
