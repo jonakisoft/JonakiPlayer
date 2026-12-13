@@ -3,6 +3,8 @@
 #include "../network/UrlValidator.h"
 #include <sstream>
 #include <iomanip>
+#include <clocale>
+#include <cstdlib>
 #include <locale>
 #include <cstring>
 #include <algorithm>
@@ -30,6 +32,7 @@ bool MpvPlaybackEngine::initialize() {
     }
 
 #if defined(HAVE_MPV)
+    std::setlocale(LC_NUMERIC, "C");
     m_mpv = mpv_create();
     if (!m_mpv) {
         Logger::error("Failed to create libmpv instance.");
@@ -38,6 +41,9 @@ bool MpvPlaybackEngine::initialize() {
     }
 
     // Configure core options
+    if (const char* aoEnv = std::getenv("JONAKI_MPV_AO"); aoEnv && *aoEnv) {
+        mpv_set_option_string(m_mpv, "ao", aoEnv);
+    }
     mpv_set_option_string(m_mpv, "terminal", "no");
     mpv_set_option_string(m_mpv, "msg-level", "all=warn");
     if (m_embeddedVideoOutput) {
@@ -71,8 +77,6 @@ bool MpvPlaybackEngine::initialize() {
     mpv_observe_property(m_mpv, 7, "speed", MPV_FORMAT_DOUBLE);
     mpv_observe_property(m_mpv, 8, "hwdec-current", MPV_FORMAT_STRING);
     mpv_observe_property(m_mpv, 9, "video-codec", MPV_FORMAT_STRING);
-    mpv_observe_property(m_mpv, 10, "ab-loop-a", MPV_FORMAT_STRING);
-    mpv_observe_property(m_mpv, 11, "ab-loop-b", MPV_FORMAT_STRING);
     mpv_observe_property(m_mpv, 12, "eof-reached", MPV_FORMAT_FLAG);
     mpv_observe_property(m_mpv, 13, "chapter-list", MPV_FORMAT_NODE);
     mpv_observe_property(m_mpv, 14, "chapter", MPV_FORMAT_INT64);
@@ -453,36 +457,6 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
                     const char* vc = *static_cast<char**>(prop->data);
                     std::lock_guard<std::mutex> lock(m_stateMutex);
                     m_videoCodec = vc ? vc : "";
-                }
-            } else if (std::strcmp(prop->name, "ab-loop-a") == 0) {
-                if (prop->format == MPV_FORMAT_STRING) {
-                    const char* aVal = *static_cast<char**>(prop->data);
-                    std::lock_guard<std::mutex> lock(m_stateMutex);
-                    if (aVal && std::strcmp(aVal, "no") != 0 && std::strlen(aVal) > 0) {
-                        try {
-                            m_loopA = std::stod(aVal);
-                        } catch (...) {
-                            m_loopA = -1.0;
-                        }
-                    } else {
-                        m_loopA = -1.0;
-                    }
-                    m_loopActive = (m_loopA >= 0.0 && m_loopB >= 0.0 && m_loopB > m_loopA);
-                }
-            } else if (std::strcmp(prop->name, "ab-loop-b") == 0) {
-                if (prop->format == MPV_FORMAT_STRING) {
-                    const char* bVal = *static_cast<char**>(prop->data);
-                    std::lock_guard<std::mutex> lock(m_stateMutex);
-                    if (bVal && std::strcmp(bVal, "no") != 0 && std::strlen(bVal) > 0) {
-                        try {
-                            m_loopB = std::stod(bVal);
-                        } catch (...) {
-                            m_loopB = -1.0;
-                        }
-                    } else {
-                        m_loopB = -1.0;
-                    }
-                    m_loopActive = (m_loopA >= 0.0 && m_loopB >= 0.0 && m_loopB > m_loopA);
                 }
             } else if (std::strcmp(prop->name, "eof-reached") == 0) {
                 if (prop->format == MPV_FORMAT_FLAG) {

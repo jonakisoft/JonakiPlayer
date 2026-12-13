@@ -22,6 +22,7 @@
 #include <QClipboard>
 #include <QFileDialog>
 #include <algorithm>
+#include <clocale>
 #include <random>
 #include <iostream>
 
@@ -100,6 +101,8 @@ static double getProcessCpuPercent(qint64& lastCpuTimeMs, qint64& lastWallTimeMs
 
 JonakiApplication::JonakiApplication(int& argc, char** argv)
     : QApplication(argc, argv) {
+    // libmpv requires LC_NUMERIC="C"; QApplication initializes locale from the environment.
+    std::setlocale(LC_NUMERIC, "C");
     setApplicationName("JonakiPlayer");
     setApplicationDisplayName("JonakiPlayer");
     setApplicationVersion(QString::fromUtf8(APP_VERSION.data()));

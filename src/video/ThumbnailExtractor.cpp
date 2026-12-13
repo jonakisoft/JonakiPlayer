@@ -120,7 +120,11 @@ QImage ThumbnailExtractor::decodeFrameAt(const QString& path, double timeSec, co
 
     if (avformat_find_stream_info(fmt, nullptr) < 0) return {};
 
+#if LIBAVFORMAT_VERSION_MAJOR >= 59
     const AVCodec* codec = nullptr;
+#else
+    AVCodec* codec = nullptr;
+#endif
     int streamIdx = av_find_best_stream(fmt, AVMEDIA_TYPE_VIDEO, -1, -1, &codec, 0);
     if (streamIdx < 0 || !codec) return {};
 
