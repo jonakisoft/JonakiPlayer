@@ -93,9 +93,13 @@ if [[ -z "$LINUXDEPLOY_QT_BIN" ]] || [[ ! -x "$LINUXDEPLOY_QT_BIN" ]]; then
     fi
 fi
 
-# Ensure Qt 6 qmake is discoverable for linuxdeploy-plugin-qt
-if ! which qmake6 >/dev/null 2>&1 && which /usr/lib/qt6/bin/qmake >/dev/null 2>&1; then
-    export QMAKE=/usr/lib/qt6/bin/qmake
+# Ensure Qt 6 qmake is discoverable for linuxdeploy-plugin-qt (prefer qmake6 over qtchooser's qmake)
+if [[ -z "${QMAKE:-}" ]]; then
+    if which qmake6 >/dev/null 2>&1; then
+        export QMAKE="$(which qmake6)"
+    elif [[ -x /usr/lib/qt6/bin/qmake ]]; then
+        export QMAKE="/usr/lib/qt6/bin/qmake"
+    fi
 fi
 
 DESKTOP_FILE="${APPDIR}/usr/share/applications/org.jonakiplayer.JonakiPlayer.desktop"

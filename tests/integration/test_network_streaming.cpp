@@ -154,6 +154,10 @@ private:
     int startPythonHttpsServer(QProcess& proc, const QString& certFile, const QString& keyFile);
     std::unique_ptr<LocalHttpServer> m_server;
     std::unique_ptr<MpvPlaybackEngine> m_engine;
+    QProcess m_trustedHttpsProc;
+    QProcess m_untrustedHttpsProc;
+    int m_trustedHttpsPort = -1;
+    int m_untrustedHttpsPort = -1;
     QString m_serverBaseDir;
 };
 
@@ -161,9 +165,23 @@ void TestNetworkStreaming::initTestCase() {
     m_serverBaseDir = JonakiTest::testDataDir();
     m_server = std::make_unique<LocalHttpServer>(m_serverBaseDir);
     QVERIFY(m_server->listen(QHostAddress::LocalHost, 0));
+
+    // Spawn HTTPS test servers while the test process is still single-threaded (TSan fork-safety).
+    m_trustedHttpsPort = startPythonHttpsServer(m_trustedHttpsProc, "tests/test_data/certs/server.crt", "tests/test_data/certs/server.key");
+    m_untrustedHttpsPort = startPythonHttpsServer(m_untrustedHttpsProc, "tests/test_data/certs/untrusted.crt", "tests/test_data/certs/untrusted.key");
+    QVERIFY(m_trustedHttpsPort > 0);
+    QVERIFY(m_untrustedHttpsPort > 0);
 }
 
 void TestNetworkStreaming::cleanupTestCase() {
+    if (m_trustedHttpsProc.state() != QProcess::NotRunning) {
+        m_trustedHttpsProc.kill();
+        m_trustedHttpsProc.waitForFinished(2000);
+    }
+    if (m_untrustedHttpsProc.state() != QProcess::NotRunning) {
+        m_untrustedHttpsProc.kill();
+        m_untrustedHttpsProc.waitForFinished(2000);
+    }
     if (m_server) {
         m_server->close();
     }
@@ -314,16 +332,14 @@ int TestNetworkStreaming::startPythonHttpsServer(QProcess& proc, const QString& 
 }
 
 void TestNetworkStreaming::testHttpsWithTrustedCertificate() {
-    QProcess proc;
-    int port = startPythonHttpsServer(proc, "tests/test_data/certs/server.crt", "tests/test_data/certs/server.key");
-    QVERIFY(port > 0);
+    QVERIFY(m_trustedHttpsPort > 0);
 
     // Set CA file for mpv strict certificate verification
     QString caPath = JonakiTest::testDataFile("certs/ca.crt");
     m_engine->setTlsCaFile(caPath.toStdString());
     QCOMPARE(m_engine->getTlsCaFile(), caPath.toStdString());
 
-    QString httpsUrl = QString("https://127.0.0.1:%1/test_video_aac.mp4").arg(port);
+    QString httpsUrl = QString("https://127.0.0.1:%1/test_video_aac.mp4").arg(m_trustedHttpsPort);
     QVERIFY(UrlValidator::isValidMediaUrl(httpsUrl));
 
     bool loaded = m_engine->loadMedia(httpsUrl.toStdString());
@@ -334,28 +350,21 @@ void TestNetworkStreaming::testHttpsWithTrustedCertificate() {
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->getCurrentTime() > 0.05, 8000);
 
     m_engine->stop();
-    proc.kill();
-    proc.waitForFinished(2000);
 }
 
 void TestNetworkStreaming::testHttpsWithUntrustedCertificateRejected() {
-    QProcess proc;
-    int port = startPythonHttpsServer(proc, "tests/test_data/certs/untrusted.crt", "tests/test_data/certs/untrusted.key");
-    QVERIFY(port > 0);
+    QVERIFY(m_untrustedHttpsPort > 0);
 
     // Configure CA file that does NOT trust the self-signed untrusted cert
     QString caPath = JonakiTest::testDataFile("certs/ca.crt");
     m_engine->setTlsCaFile(caPath.toStdString());
 
-    QString httpsUrl = QString("https://127.0.0.1:%1/test_video_aac.mp4").arg(port);
+    QString httpsUrl = QString("https://127.0.0.1:%1/test_video_aac.mp4").arg(m_untrustedHttpsPort);
     m_engine->loadMedia(httpsUrl.toStdString());
 
     // Because certificate validation is strictly enabled (tls-verify=yes) and untrusted.crt is rejected,
     // playback MUST fail and state should settle to Stopped
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->getState() == PlaybackState::Stopped, 6000);
-
-    proc.kill();
-    proc.waitForFinished(2000);
 }
 
 QTEST_MAIN(TestNetworkStreaming)
