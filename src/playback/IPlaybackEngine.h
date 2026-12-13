@@ -137,6 +137,10 @@ public:
         (void)osdColor;
         (void)osdBorderColor;
     }
+    virtual void configureOsdStyle(const std::string& fontName, int fontSize) {
+        (void)fontName;
+        (void)fontSize;
+    }
 
     // --- Audio Delay ---
     virtual void setAudioDelay(double seconds) = 0;
@@ -161,9 +165,24 @@ public:
     virtual void setAspectRatio(const std::string& ratio) = 0; // e.g., "default", "16:9", "4:3"
     virtual std::string getAspectRatio() const = 0;
 
-    // --- Video Color, Rotation, Normalizer & Subtitle Styling ---
+    // --- Video Color, Rotation, Zoom/Pan, Normalizer & Subtitle Styling ---
     virtual void setVideoColor(int brightness, int contrast, int saturation, int hue) {
         (void)brightness; (void)contrast; (void)saturation; (void)hue;
+    }
+    virtual int getVideoBrightness() const { return 0; }
+    virtual int getVideoContrast() const { return 0; }
+    virtual int getVideoSaturation() const { return 0; }
+    virtual int getVideoHue() const { return 0; }
+    virtual void setVideoZoom(double logZoom) { (void)logZoom; }
+    virtual double getVideoZoom() const { return 0.0; }
+    virtual void setVideoPan(double panX, double panY) { (void)panX; (void)panY; }
+    virtual double getVideoPanX() const { return 0.0; }
+    virtual double getVideoPanY() const { return 0.0; }
+    virtual void resetVideoZoomAndPan() {}
+    virtual void setVideoFillMode(bool fill) { (void)fill; }
+    virtual bool isVideoFillMode() const { return false; }
+    virtual bool getVideoDimensions(int& width, int& height) const {
+        width = 0; height = 0; return false;
     }
     virtual void setVideoRotation(int degrees) { (void)degrees; }
     virtual int getVideoRotation() const { return 0; }

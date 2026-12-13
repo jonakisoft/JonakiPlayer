@@ -49,7 +49,9 @@ public:
 signals:
     void leftClicked();
     void leftDoubleClicked();
+    void middleClicked();
     void wheelScrolled(int angleDeltaY);
+    void ctrlWheelScrolled(int angleDeltaY);
     void mouseMoved();
 
 protected:
@@ -57,6 +59,7 @@ protected:
     void resizeGL(int w, int h) override;
     void paintGL() override;
     void mousePressEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
@@ -66,6 +69,11 @@ private:
     void handleMpvUpdate();
 
     MpvPlaybackEngine* m_engine = nullptr;
+    QPoint m_pressGlobalPos;
+    QPoint m_windowDragStartPos;
+    bool m_leftPressed = false;
+    bool m_didDragMove = false;
+    bool m_suppressNextClick = false;
 
     std::atomic<bool> m_renderAllowed{true};
     std::shared_ptr<RenderUpdateGate> m_callbackGate;

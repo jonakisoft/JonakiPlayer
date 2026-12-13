@@ -1,10 +1,13 @@
 #include "VideoOpenGLWidget.h"
 #include "../playback/MpvPlaybackEngine.h"
+#include "../settings/SettingsManager.h"
 #include "../core/Logger.h"
+#include <QApplication>
 #include <QOpenGLContext>
 #include <QCoreApplication>
 #include <QMouseEvent>
 #include <QWheelEvent>
+#include <QWindow>
 #include <QtMath>
 
 namespace Jonaki {
@@ -158,13 +161,37 @@ void VideoOpenGLWidget::handleMpvUpdate() {
 
 void VideoOpenGLWidget::mousePressEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton) {
-        emit leftClicked();
+        m_leftPressed = true;
+        m_didDragMove = false;
+        m_pressGlobalPos = event->globalPosition().toPoint();
+        if (window()) {
+            m_windowDragStartPos = window()->pos();
+        }
+    } else if (event->button() == Qt::MiddleButton) {
+        emit middleClicked();
     }
     QOpenGLWidget::mousePressEvent(event);
 }
 
+void VideoOpenGLWidget::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton) {
+        const bool wasDragging = m_didDragMove;
+        const bool suppress = m_suppressNextClick;
+        m_leftPressed = false;
+        m_didDragMove = false;
+        m_suppressNextClick = false;
+        if (!wasDragging && !suppress) {
+            emit leftClicked();
+        }
+    }
+    QOpenGLWidget::mouseReleaseEvent(event);
+}
+
 void VideoOpenGLWidget::mouseDoubleClickEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton) {
+        m_leftPressed = false;
+        m_didDragMove = false;
+        m_suppressNextClick = true;
         emit leftDoubleClicked();
     }
     QOpenGLWidget::mouseDoubleClickEvent(event);
@@ -173,12 +200,32 @@ void VideoOpenGLWidget::mouseDoubleClickEvent(QMouseEvent* event) {
 void VideoOpenGLWidget::wheelEvent(QWheelEvent* event) {
     int deltaY = event->angleDelta().y();
     if (deltaY != 0) {
-        emit wheelScrolled(deltaY);
+        if (event->modifiers() & Qt::ControlModifier) {
+            emit ctrlWheelScrolled(deltaY);
+        } else {
+            emit wheelScrolled(deltaY);
+        }
     }
     event->accept();
 }
 
 void VideoOpenGLWidget::mouseMoveEvent(QMouseEvent* event) {
+    if (m_leftPressed && (event->buttons() & Qt::LeftButton) && window() &&
+        !window()->isMaximized() && !window()->isFullScreen() &&
+        !SettingsManager::instance().getBool("Mouse", "PreventOutsideDrag", false)) {
+        QPoint curGlobal = event->globalPosition().toPoint();
+        if (!m_didDragMove && (curGlobal - m_pressGlobalPos).manhattanLength() >= QApplication::startDragDistance()) {
+            m_didDragMove = true;
+            if (window()->windowHandle() && window()->windowHandle()->startSystemMove()) {
+                m_leftPressed = false;
+                return;
+            }
+        }
+        if (m_didDragMove) {
+            window()->move(m_windowDragStartPos + (curGlobal - m_pressGlobalPos));
+            return;
+        }
+    }
     emit mouseMoved();
     QOpenGLWidget::mouseMoveEvent(event);
 }

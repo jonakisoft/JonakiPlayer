@@ -14,6 +14,8 @@
 #include "ui/TitleBarWidget.h"
 #include "ui/BottomControlBar.h"
 #include "ui/PreferencesDialog.h"
+#include "ui/ControlBoxDialog.h"
+#include "ui/PlaylistDrawer.h"
 #include "ui/OpenUrlDialog.h"
 #include "ui/ContextMenuBuilder.h"
 #include "ui/PlayPauseOverlayWidget.h"
@@ -614,6 +616,48 @@ void AppVisualRegressionTest::testMainWindowShortcutsAndWiring() {
     QVERIFY(joined.contains("Always on Top"));
     QVERIFY(joined.contains("Jump to Beginning"));
     QVERIFY(joined.contains("Show Playback Info"));
+    QVERIFY(joined.contains("Recent Files"));
+    QVERIFY(joined.contains("Pan & Scan / Zoom"));
+    QVERIFY(joined.contains("Control Box..."));
+
+    // 7. Floating non-modal PotPlayer Control Box (F7)
+    QKeyEvent evCtrlBoxOn(QEvent::KeyPress, Qt::Key_F7, Qt::NoModifier);
+    QCoreApplication::sendEvent(&w, &evCtrlBoxOn);
+    QVERIFY(w.controlBox() != nullptr);
+    QVERIFY(w.controlBox()->isVisible());
+    QImage ctrlBoxImg = w.controlBox()->grab().toImage();
+    QVERIFY(!ctrlBoxImg.isNull());
+    QVERIFY(ctrlBoxImg.save("docs/reverse-engineering/evidence/app_control_box_default_dark.png"));
+    QCoreApplication::sendEvent(&w, &evCtrlBoxOn);
+    QVERIFY(!w.controlBox()->isVisible());
+
+    // 8. Zoom, Reset Zoom, Video Fill Mode & Color hotkeys (Q/W/E)
+    QKeyEvent evZoomIn(QEvent::KeyPress, Qt::Key_Plus, Qt::NoModifier);
+    QCoreApplication::sendEvent(&w, &evZoomIn);
+    QVERIFY(w.engine()->getVideoZoom() > 0.05);
+    QKeyEvent evZoomReset(QEvent::KeyPress, Qt::Key_5, Qt::KeypadModifier);
+    QCoreApplication::sendEvent(&w, &evZoomReset);
+    QCOMPARE(w.engine()->getVideoZoom(), 0.0);
+
+    QKeyEvent evFill(QEvent::KeyPress, Qt::Key_Return, Qt::ControlModifier);
+    QCoreApplication::sendEvent(&w, &evFill);
+    QVERIFY(w.engine()->isVideoFillMode());
+    QCoreApplication::sendEvent(&w, &evFill);
+    QVERIFY(!w.engine()->isVideoFillMode());
+
+    QKeyEvent evBrightUp(QEvent::KeyPress, Qt::Key_E, Qt::NoModifier);
+    QCoreApplication::sendEvent(&w, &evBrightUp);
+    QCOMPARE(w.engine()->getVideoBrightness(), 5);
+    QKeyEvent evColorReset(QEvent::KeyPress, Qt::Key_Q, Qt::NoModifier);
+    QCoreApplication::sendEvent(&w, &evColorReset);
+    QCOMPARE(w.engine()->getVideoBrightness(), 0);
+
+    // 9. Docked Playlist Drawer spans full body height alongside BottomControlBar
+    w.togglePlaylist();
+    QCoreApplication::processEvents();
+    QVERIFY(w.playlistDrawer()->isVisible());
+    QVERIFY(w.playlistDrawer()->height() > w.controlBar()->height() + 200);
+    w.togglePlaylist();
 
     w.hide();
 }

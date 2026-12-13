@@ -412,6 +412,7 @@ add_executable(AppVisualRegressionTest
     ../src/ui/PlaylistDrawer.cpp
     ../src/ui/ContextMenuBuilder.cpp
     ../src/ui/OpenUrlDialog.cpp
+    ../src/ui/ControlBoxDialog.cpp
     ../src/ui/PreferencesDialog.cpp
     ../src/ui/FramelessWindowHelper.cpp
     ../src/ui/FrameCaptureHelper.cpp

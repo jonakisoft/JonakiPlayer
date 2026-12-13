@@ -3,6 +3,8 @@
 #include <QHBoxLayout>
 #include <QPainter>
 #include <QMouseEvent>
+#include <QWheelEvent>
+#include <QToolTip>
 #include <QStyle>
 #include <algorithm>
 #include <cmath>
@@ -15,11 +17,7 @@ static QString formatTime(double seconds) {
     int h = totalSec / 3600;
     int m = (totalSec % 3600) / 60;
     int s = totalSec % 60;
-
-    if (h > 0) {
-        return QString::asprintf("%02d:%02d:%02d", h, m, s);
-    }
-    return QString::asprintf("%02d:%02d", m, s);
+    return QString::asprintf("%02d:%02d:%02d", h, m, s);
 }
 
 static int sliderValueForX(const QSlider* slider, int xPos) {
@@ -57,6 +55,8 @@ void BottomControlBar::setupSeekRow() {
     m_seekSlider->setRange(0, 1000);
     m_seekSlider->setFixedHeight(18);
     m_seekSlider->setCursor(Qt::PointingHandCursor);
+    m_seekSlider->setFocusPolicy(Qt::NoFocus);
+    m_seekSlider->setMouseTracking(true);
     m_seekSlider->setAttribute(Qt::WA_Hover, true);
     m_seekSlider->installEventFilter(this);
     layout->addWidget(m_seekSlider, 1);
@@ -66,6 +66,7 @@ void BottomControlBar::setupSeekRow() {
     m_btnMute->setCommandMapping("CMD_MUTE", {"ID_AUDIO_MUTE", "CMD_AUDIO_MUTE"});
     m_btnMute->setFixedSize(22, 18);
     m_btnMute->setCheckable(true);
+    m_btnMute->setFocusPolicy(Qt::NoFocus);
     m_btnMute->setToolTip("Mute / Unmute (M)");
     connect(m_btnMute, &QPushButton::clicked, this, &BottomControlBar::muteToggled);
     layout->addWidget(m_btnMute);
@@ -76,6 +77,7 @@ void BottomControlBar::setupSeekRow() {
     m_volumeSlider->setValue(100);
     m_volumeSlider->setFixedSize(74, 18);
     m_volumeSlider->setCursor(Qt::PointingHandCursor);
+    m_volumeSlider->setFocusPolicy(Qt::NoFocus);
     m_volumeSlider->setAttribute(Qt::WA_Hover, true);
     m_volumeSlider->setToolTip("Volume (0-200%)");
     m_volumeSlider->installEventFilter(this);
@@ -85,15 +87,18 @@ void BottomControlBar::setupSeekRow() {
 void BottomControlBar::setupButtonRow() {
     m_buttonRow = new QWidget(this);
     m_buttonRow->setFixedHeight(40);
+    m_buttonRow->installEventFilter(this);
 
     auto* layout = new QHBoxLayout(m_buttonRow);
-    layout->setContentsMargins(6, 2, 8, 2);
-    layout->setSpacing(2);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
 
-    auto makeBtn = [](const QString& text, const std::string& cmd, const std::vector<std::string>& aliases, const QString& tip, int w = 38, int h = 34) {
+    auto makeBtn = [](const QString& text, const std::string& cmd, const std::vector<std::string>& aliases, const QString& tip, int w = 41, int h = 40) {
         auto* btn = new SkinButton(text);
         btn->setCommandMapping(cmd, aliases);
         btn->setFixedSize(w, h);
+        btn->setSharpHoverRect(true);
+        btn->setFocusPolicy(Qt::NoFocus);
         btn->setToolTip(tip);
         btn->setCursor(Qt::PointingHandCursor);
         return btn;
@@ -124,10 +129,13 @@ void BottomControlBar::setupButtonRow() {
     connect(m_btnOpen, &QPushButton::clicked, this, &BottomControlBar::openFileClicked);
     layout->addWidget(m_btnOpen);
 
-    // Time Indicators
-    layout->addSpacing(10);
+    // Time Indicators (click current time to toggle elapsed vs remaining, PotPlayer-style)
+    layout->addSpacing(12);
     m_lblCurrentTime = new QLabel("00:00:00", m_buttonRow);
+    m_lblCurrentTime->setCursor(Qt::PointingHandCursor);
+    m_lblCurrentTime->setToolTip("Click to toggle Remaining / Elapsed Time");
     m_lblCurrentTime->setStyleSheet("color: #e2e2e6; font-family: 'Segoe UI', sans-serif; font-size: 9pt; background: transparent;");
+    m_lblCurrentTime->installEventFilter(this);
     layout->addWidget(m_lblCurrentTime);
 
     auto* sep = new QLabel("/", m_buttonRow);
@@ -141,11 +149,11 @@ void BottomControlBar::setupButtonRow() {
     layout->addStretch(1);
 
     // Right drawers: Control Box (Gear) & Playlist (Hamburger)
-    m_btnControlBox = makeBtn("⚙", "CMD_CONTROL_BOX", {"CMD_CONTROL_PANEL", "CMD_PREFERENCES"}, "Video / Audio Preferences (F7)", 32, 30);
+    m_btnControlBox = makeBtn("⚙", "CMD_CONTROL_BOX", {"CMD_CONTROL_PANEL", "CMD_PREFERENCES"}, "Control Box (F7)", 40, 40);
     connect(m_btnControlBox, &QPushButton::clicked, this, &BottomControlBar::controlBoxClicked);
     layout->addWidget(m_btnControlBox);
 
-    m_btnPlaylist = makeBtn("☰", "CMD_PLAYLIST", {"CMD_PLAYLIST_TAB_SELECT", "CMD_ATTACH_PLAYLIST"}, "Playlist Drawer (F8)", 32, 30);
+    m_btnPlaylist = makeBtn("☰", "CMD_PLAYLIST", {"CMD_PLAYLIST_TAB_SELECT", "CMD_ATTACH_PLAYLIST"}, "Playlist Drawer (F8)", 40, 40);
     m_btnPlaylist->setCheckable(true);
     connect(m_btnPlaylist, &QPushButton::clicked, this, &BottomControlBar::playlistClicked);
     layout->addWidget(m_btnPlaylist);
@@ -157,7 +165,17 @@ void BottomControlBar::setPlaying(bool playing) {
 }
 
 void BottomControlBar::setPosition(double currentSec, double totalSec) {
-    if (m_lblCurrentTime) m_lblCurrentTime->setText(formatTime(currentSec));
+    m_lastCurrentSec = currentSec;
+    m_totalDurationSec = totalSec;
+
+    if (m_lblCurrentTime) {
+        if (m_showRemainingTime && totalSec > 0.0) {
+            double rem = std::max(0.0, totalSec - currentSec);
+            m_lblCurrentTime->setText("-" + formatTime(rem));
+        } else {
+            m_lblCurrentTime->setText(formatTime(currentSec));
+        }
+    }
     if (m_lblTotalTime) m_lblTotalTime->setText(formatTime(totalSec));
 
     if (!m_userSeeking && m_seekSlider && totalSec > 0.0) {
@@ -241,9 +259,57 @@ void BottomControlBar::paintEvent(QPaintEvent* event) {
     p.setPen(borderCol);
     p.drawLine(0, 0, width(), 0);
     p.drawLine(0, 22, width(), 22);
+
+    // PotPlayer signature 1px vertical button cell dividers across the bottom button strip
+    if (m_buttonRow && m_buttonRow->isVisible()) {
+        const int y0 = m_buttonRow->y();
+        const int y1 = height() - 1;
+        QColor divCol = borderCol.lighter(108);
+        p.setPen(divCol);
+
+        auto drawRightSep = [&](const QWidget* w) {
+            if (w && w->isVisible()) {
+                int x = w->x() + w->width() - 1;
+                p.drawLine(x, y0 + 1, x, y1);
+            }
+        };
+        auto drawLeftSep = [&](const QWidget* w) {
+            if (w && w->isVisible()) {
+                int x = w->x();
+                p.drawLine(x, y0 + 1, x, y1);
+            }
+        };
+
+        drawRightSep(m_btnPlay);
+        drawRightSep(m_btnPause);
+        drawRightSep(m_btnStop);
+        drawRightSep(m_btnPrev);
+        drawRightSep(m_btnNext);
+        drawRightSep(m_btnOpen);
+        drawLeftSep(m_btnControlBox);
+        drawLeftSep(m_btnPlaylist);
+    }
 }
 
 bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == m_lblCurrentTime && event->type() == QEvent::MouseButtonPress) {
+        auto* me = static_cast<QMouseEvent*>(event);
+        if (me->button() == Qt::LeftButton) {
+            m_showRemainingTime = !m_showRemainingTime;
+            setPosition(m_lastCurrentSec, m_totalDurationSec);
+            return true;
+        }
+    }
+
+    if (watched == m_buttonRow && event->type() == QEvent::Wheel) {
+        auto* we = static_cast<QWheelEvent*>(event);
+        int dy = we->angleDelta().y();
+        if (dy != 0) {
+            emit volumeStepRequested(dy > 0 ? 5 : -5);
+            return true;
+        }
+    }
+
     if (watched == m_seekSlider || watched == m_volumeSlider) {
         auto* slider = static_cast<QSlider*>(watched);
         const bool isSeek = (slider == m_seekSlider);
@@ -253,9 +319,24 @@ bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
             else m_volHovered = true;
             slider->update();
         } else if (event->type() == QEvent::Leave) {
-            if (isSeek) m_seekHovered = false;
-            else m_volHovered = false;
+            if (isSeek) {
+                m_seekHovered = false;
+                QToolTip::hideText();
+            } else {
+                m_volHovered = false;
+            }
             slider->update();
+        } else if (event->type() == QEvent::Wheel) {
+            auto* we = static_cast<QWheelEvent*>(event);
+            int dy = we->angleDelta().y();
+            if (dy != 0) {
+                if (isSeek) {
+                    emit seekStepRequested(dy > 0 ? 5 : -5);
+                } else {
+                    emit volumeStepRequested(dy > 0 ? 5 : -5);
+                }
+                return true;
+            }
         } else if (event->type() == QEvent::MouseButtonPress) {
             auto* me = static_cast<QMouseEvent*>(event);
             if (me->button() == Qt::LeftButton) {
@@ -274,8 +355,13 @@ bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
             }
         } else if (event->type() == QEvent::MouseMove) {
             auto* me = static_cast<QMouseEvent*>(event);
+            int val = sliderValueForX(slider, me->position().toPoint().x());
+            if (isSeek && m_totalDurationSec > 0.0) {
+                double hoverSec = (val / 1000.0) * m_totalDurationSec;
+                QToolTip::showText(me->globalPosition().toPoint() + QPoint(-22, -32),
+                                   formatTime(hoverSec), slider);
+            }
             if ((isSeek && m_seekDragging) || (!isSeek && m_volDragging)) {
-                int val = sliderValueForX(slider, me->position().toPoint().x());
                 slider->setValue(val);
                 if (isSeek) emit seekMoved(val);
                 else emit volumeMoved(val);

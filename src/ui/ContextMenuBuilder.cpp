@@ -6,8 +6,10 @@
 #include "../playback/IPlaybackEngine.h"
 #include "../playlist/PlaylistController.h"
 #include "../theme/ThemeManager.h"
+#include "../network/UrlValidator.h"
 #include "core/Constants.h"
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QInputDialog>
 #include <QMessageBox>
 #include <sstream>
@@ -50,6 +52,29 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
     openMenu->addAction("Open URL...\tCtrl+U", [parentWindow]() {
         parentWindow->openUrlDialog();
     });
+    openMenu->addSeparator();
+    auto* recentMenu = openMenu->addMenu("Recent Files");
+    {
+        QStringList recents = parentWindow->recentFiles();
+        if (recents.isEmpty()) {
+            QAction* emptyAct = recentMenu->addAction("(No Recent Files)");
+            emptyAct->setEnabled(false);
+        } else {
+            for (const QString& path : recents) {
+                QString label = UrlValidator::isValidMediaUrl(path)
+                                    ? UrlValidator::sanitizeForLogging(path)
+                                    : QFileInfo(path).fileName();
+                if (label.isEmpty()) label = path;
+                recentMenu->addAction(label, [parentWindow, path]() {
+                    parentWindow->openMediaPath(path);
+                });
+            }
+            recentMenu->addSeparator();
+            recentMenu->addAction("Clear Recent History", [parentWindow]() {
+                parentWindow->clearRecentFiles();
+            });
+        }
+    }
 
     menu->addSeparator();
 
@@ -301,6 +326,26 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
         act->setChecked(curRot == deg);
     }
 
+    auto* zoomMenu = videoMenu->addMenu("Pan & Scan / Zoom");
+    zoomMenu->addAction("Zoom In (+10%)\tNumpad +", [parentWindow]() { parentWindow->adjustZoom(0.1); });
+    zoomMenu->addAction("Zoom Out (-10%)\tNumpad -", [parentWindow]() { parentWindow->adjustZoom(-0.1); });
+    zoomMenu->addAction("Reset Zoom & Pan\tNumpad 5", [parentWindow]() { parentWindow->resetZoomAndPan(); });
+    zoomMenu->addSeparator();
+    {
+        QAction* fillAct = zoomMenu->addAction("Stretch / Fill Screen (Crop)\tCtrl+Enter", [parentWindow]() {
+            bool nextFill = !parentWindow->engine()->isVideoFillMode();
+            parentWindow->engine()->setVideoFillMode(nextFill);
+            parentWindow->engine()->showOsdMessage(nextFill ? "Aspect Mode: Stretch / Fill" : "Aspect Mode: Fit Inside");
+        });
+        fillAct->setCheckable(true);
+        fillAct->setChecked(parentWindow->engine()->isVideoFillMode());
+    }
+    zoomMenu->addSeparator();
+    zoomMenu->addAction("Window Size: 0.5x\t1", [parentWindow]() { parentWindow->snapWindowToScale(0.5); });
+    zoomMenu->addAction("Window Size: 1.0x (Original)\t2", [parentWindow]() { parentWindow->snapWindowToScale(1.0); });
+    zoomMenu->addAction("Window Size: 1.5x\t3", [parentWindow]() { parentWindow->snapWindowToScale(1.5); });
+    zoomMenu->addAction("Window Size: 2.0x\t4", [parentWindow]() { parentWindow->snapWindowToScale(2.0); });
+
     videoMenu->addSeparator();
 
     auto* capMenu = videoMenu->addMenu("Video Capture");
@@ -391,7 +436,7 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
         parentWindow->togglePlaylist();
     });
     menu->addAction("Control Box...\tF7", [parentWindow]() {
-        parentWindow->openPreferencesDialog(2, 2);
+        parentWindow->openControlBox();
     });
     menu->addAction("Toggle Fullscreen\tEnter", [parentWindow]() {
         if (parentWindow->isFullScreen()) parentWindow->showNormal();

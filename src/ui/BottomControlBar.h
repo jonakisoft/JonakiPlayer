@@ -42,7 +42,9 @@ signals:
     void playlistClicked();
     void controlBoxClicked();
     void seekMoved(int position);
+    void seekStepRequested(int deltaSeconds);
     void volumeMoved(int volume);
+    void volumeStepRequested(int deltaPercent);
     void muteToggled();
 
 protected:
@@ -74,12 +76,14 @@ private:
     SkinButton* m_btnControlBox = nullptr;
 
     bool m_userSeeking = false;
+    bool m_showRemainingTime = false;
     bool m_seekHovered = false;
     bool m_volHovered = false;
     bool m_seekDragging = false;
     bool m_volDragging = false;
     double m_loopASec = -1.0;
     double m_loopBSec = -1.0;
+    double m_lastCurrentSec = 0.0;
     double m_totalDurationSec = 0.0;
 
     ThemePalette m_palette;

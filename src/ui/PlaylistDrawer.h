@@ -2,9 +2,11 @@
 
 #include <QWidget>
 #include <QListView>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QLabel>
 #include <QVBoxLayout>
+#include <QSortFilterProxyModel>
 #include "SkinThemeModel.h"
 
 namespace Jonaki {
@@ -33,15 +35,23 @@ protected:
 
 private:
     void setupUi();
+    void moveSelected(int delta);
+    void sortPlaylist();
 
     PlaylistController* m_controller = nullptr;
+    QSortFilterProxyModel* m_proxyModel = nullptr;
     QListView* m_listView = nullptr;
+    QLineEdit* m_searchBox = nullptr;
     QLabel* m_lblTitle = nullptr;
+    QWidget* m_tabHeader = nullptr;
     QPushButton* m_btnClose = nullptr;
+    QPushButton* m_btnUp = nullptr;
+    QPushButton* m_btnDown = nullptr;
     QPushButton* m_btnAdd = nullptr;
     QPushButton* m_btnRemove = nullptr;
-    QPushButton* m_btnClear = nullptr;
+    QPushButton* m_btnSort = nullptr;
     QPushButton* m_btnOrder = nullptr;
+    bool m_sortAscending = true;
 
     ThemePalette m_palette;
 };

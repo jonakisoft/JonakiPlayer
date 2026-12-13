@@ -22,6 +22,8 @@ TitleBarWidget::TitleBarWidget(QWidget* parent)
     m_btnMainMenu->setIcon(QIcon(":/icons/app_icon.png"));
     m_btnMainMenu->setIconSize(QSize(15, 15));
     m_btnMainMenu->setFixedSize(96, 30);
+    m_btnMainMenu->setFlat(true);
+    m_btnMainMenu->setFocusPolicy(Qt::NoFocus);
     m_btnMainMenu->setToolTip("Main Menu");
     m_btnMainMenu->setStyleSheet(
         "QPushButton { background: transparent; color: #dcdce2; border: none; border-right: 1px solid #2c2c32; font-family: 'Segoe UI', sans-serif; font-size: 9pt; font-weight: 600; padding: 0 8px; } "
@@ -44,6 +46,7 @@ TitleBarWidget::TitleBarWidget(QWidget* parent)
         btn->setCommandMapping(cmd, aliases);
         btn->setFixedSize(28, 30);
         btn->setSharpHoverRect(true);
+        btn->setFocusPolicy(Qt::NoFocus);
         btn->setToolTip(tip);
         return btn;
     };

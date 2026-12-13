@@ -68,6 +68,7 @@ public:
     // --- On-Screen Display (OSD) ---
     void showOsdMessage(const std::string& text, int durationMs = 1500) override;
     void setOsdColors(const std::string& osdColor, const std::string& osdBorderColor) override;
+    void configureOsdStyle(const std::string& fontName, int fontSize) override;
     void setAudioDelay(double seconds) override;
     double getAudioDelay() const override;
 
@@ -88,6 +89,19 @@ public:
     void setAspectRatio(const std::string& ratio) override;
     std::string getAspectRatio() const override;
     void setVideoColor(int brightness, int contrast, int saturation, int hue) override;
+    int getVideoBrightness() const override;
+    int getVideoContrast() const override;
+    int getVideoSaturation() const override;
+    int getVideoHue() const override;
+    void setVideoZoom(double logZoom) override;
+    double getVideoZoom() const override;
+    void setVideoPan(double panX, double panY) override;
+    double getVideoPanX() const override;
+    double getVideoPanY() const override;
+    void resetVideoZoomAndPan() override;
+    void setVideoFillMode(bool fill) override;
+    bool isVideoFillMode() const override;
+    bool getVideoDimensions(int& width, int& height) const override;
     void setVideoRotation(int degrees) override;
     int getVideoRotation() const override;
     void setAutoRotate(bool enabled) override;
@@ -186,6 +200,14 @@ private:
     std::string m_deinterlaceMode = "off";
     std::string m_aspectRatio = "default";
     int m_videoRotation = 0;
+    int m_brightness = 0;
+    int m_contrast = 0;
+    int m_saturation = 0;
+    int m_hue = 0;
+    double m_videoZoom = 0.0;
+    double m_videoPanX = 0.0;
+    double m_videoPanY = 0.0;
+    bool m_videoFillMode = false;
     bool m_eofNotified = false;
     std::string m_requestedHwdec = "auto-safe";
     mutable std::string m_hwdecActive = "no";

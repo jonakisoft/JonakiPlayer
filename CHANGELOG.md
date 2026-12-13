@@ -9,10 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+### Added
+- **Non-Modal Floating Control Box (`ControlBoxDialog`, `F7` / Gear button)**: PotPlayer-style 4-tab tool window (`Video`, `Audio`, `Subtitles`, `Playback`) with live brightness/contrast/saturation/hue/zoom sliders, aspect/rotation/deinterlace controls, volume/EQ presets/normalizer/audio-sync, subtitle sync/font-size/vertical-margin, playback speed/frame-step/A-B loop, and playback order controls.
+- **PotPlayer Zoom, Pan, Window Scaling & Color Ergonomics**: Added `Ctrl+Wheel` and Numpad `+`/`-`/`5`/`2`/`4`/`6`/`8` (`video-zoom`/`video-pan-x`/`video-pan-y`), `Ctrl+Enter` fill/crop toggle (`panscan`), `1`–`4` native video scaling (`0.5x`/`1.0x`/`1.5x`/`2.0x`), `Q`/`W`/`E`/`R`/`T`/`Y`/`U`/`I`/`O` live video color hotkeys, and Recent Files history menu (`History / RecentFiles`).
+- **Playlist Drawer Search, Reordering & Context Menu**: Added live text filtering (`QSortFilterProxyModel`), Move Up/Down (`▲`/`▼`), Sort by Name, and right-click context actions inside `PlaylistDrawer`.
+
+### Changed & Fixed
+- **PotPlayer Docked Layout & Control Cell Strip**: Docked `PlaylistDrawer` full-height on the right beside `(VideoWidget + BottomControlBar)`, upgraded `BottomControlBar` to 40px flush transport cells with 1px vertical dividers, uniform `HH:MM:SS` time display with clickable remaining-time toggle, live hover seekbar timestamp preview, control bar mouse-wheel volume/seek support, and `Qt::NoFocus` buttons so playback shortcuts never lose focus.
+- **Easy-Drag & Fullscreen UX**: Added left-button video canvas dragging (`Mouse / PreventOutsideDrag`), middle-click fullscreen toggle, fullscreen hover keep-alive while cursor rests on chrome bars, outer 1px border removal in maximized/fullscreen states, and `Segoe UI` OSD styling wired to `OSD` preferences.
 - **Stay-on-Top In-Place HWND Update (Zero Flicker)**: Replaced `QWidget::setWindowFlag(Qt::WindowStaysOnTopHint)` on Windows with in-place `SetWindowPos(hwnd, HWND_TOPMOST / HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)`, eliminating native `HWND` destruction/recreation and second-window flash on Pin / `Ctrl+T`.
 - **Title Bar Chrome & HiDPI Vector Icons**: Replaced blurry 1x raster/emoji button fallbacks in `default_dark`, `classic_navy`, and `clean_light` themes with crisp anti-aliased `QPainter` vector glyphs in `SkinButton`, added a dedicated 5th Fullscreen caption button in `TitleBarWidget`, synchronized Pin/Maximize state visual feedback, and modernized typography to `Segoe UI`.
-- **Sliders, Idle Overlay & Hairline Frame**: Replaced bulky CSS sliders in `BottomControlBar` with custom-painted round-knob seek/volume tracks (with A-B markers and clean click/drag scrubbing), added `IdleLogoOverlay` to `MainWindow` when stopped, and added a 1px frameless window outer border.
 
 ## [0.1.1] - 2026-12-10
 

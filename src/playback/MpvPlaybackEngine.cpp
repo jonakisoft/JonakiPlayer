@@ -47,10 +47,14 @@ bool MpvPlaybackEngine::initialize() {
     mpv_set_option_string(m_mpv, "sub-color", "#FFFFFFFF");
     mpv_set_option_string(m_mpv, "sub-border-color", "#FF000000");
     mpv_set_option_string(m_mpv, "sub-border-size", "2.0");
-    mpv_set_option_string(m_mpv, "osd-font", "Tahoma");
-    mpv_set_option_string(m_mpv, "osd-font-size", "24");
+    mpv_set_option_string(m_mpv, "osd-font", "Segoe UI");
+    mpv_set_option_string(m_mpv, "osd-font-size", "20");
+    mpv_set_option_string(m_mpv, "osd-border-size", "1.5");
+    mpv_set_option_string(m_mpv, "osd-shadow-offset", "1");
+    mpv_set_option_string(m_mpv, "osd-margin-x", "16");
+    mpv_set_option_string(m_mpv, "osd-margin-y", "14");
     mpv_set_option_string(m_mpv, "osd-color", "#FFFFFFFF");
-    mpv_set_option_string(m_mpv, "osd-border-color", "#FF000000");
+    mpv_set_option_string(m_mpv, "osd-border-color", "#C8000000");
 
     // Observe properties
     mpv_observe_property(m_mpv, 1, "time-pos", MPV_FORMAT_DOUBLE);
@@ -868,6 +872,22 @@ void MpvPlaybackEngine::setOsdColors(const std::string& osdColor, const std::str
 #endif
 }
 
+void MpvPlaybackEngine::configureOsdStyle(const std::string& fontName, int fontSize) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    if (!fontName.empty()) {
+        mpv_set_property_string(m_mpv, "osd-font", fontName.c_str());
+    }
+    if (fontSize > 0) {
+        double sz = static_cast<double>(std::clamp(fontSize, 10, 48));
+        mpv_set_property_async(m_mpv, 0, "osd-font-size", MPV_FORMAT_DOUBLE, &sz);
+    }
+#else
+    (void)fontName;
+    (void)fontSize;
+#endif
+}
+
 void MpvPlaybackEngine::setAudioDelay(double seconds) {
     double clamped = std::clamp(seconds, -10.0, 10.0);
 #if defined(HAVE_MPV)
@@ -1580,19 +1600,133 @@ void MpvPlaybackEngine::setNormalizerParams(double targetPeak, int maxGainDb) {
 }
 
 void MpvPlaybackEngine::setVideoColor(int brightness, int contrast, int saturation, int hue) {
+    int cb = std::clamp(brightness, -100, 100);
+    int cc = std::clamp(contrast, -100, 100);
+    int cs = std::clamp(saturation, -100, 100);
+    int ch = std::clamp(hue, -100, 100);
 #if defined(HAVE_MPV)
-    if (!m_mpv) return;
-    double b = std::clamp(brightness, -100, 100);
-    double c = std::clamp(contrast, -100, 100);
-    double s = std::clamp(saturation, -100, 100);
-    double h = std::clamp(hue, -100, 100);
-    mpv_set_property_async(m_mpv, 0, "brightness", MPV_FORMAT_DOUBLE, &b);
-    mpv_set_property_async(m_mpv, 0, "contrast", MPV_FORMAT_DOUBLE, &c);
-    mpv_set_property_async(m_mpv, 0, "saturation", MPV_FORMAT_DOUBLE, &s);
-    mpv_set_property_async(m_mpv, 0, "hue", MPV_FORMAT_DOUBLE, &h);
-#else
-    (void)brightness; (void)contrast; (void)saturation; (void)hue;
+    if (m_mpv) {
+        double b = cb;
+        double c = cc;
+        double s = cs;
+        double h = ch;
+        mpv_set_property_async(m_mpv, 0, "brightness", MPV_FORMAT_DOUBLE, &b);
+        mpv_set_property_async(m_mpv, 0, "contrast", MPV_FORMAT_DOUBLE, &c);
+        mpv_set_property_async(m_mpv, 0, "saturation", MPV_FORMAT_DOUBLE, &s);
+        mpv_set_property_async(m_mpv, 0, "hue", MPV_FORMAT_DOUBLE, &h);
+    }
 #endif
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    m_brightness = cb;
+    m_contrast = cc;
+    m_saturation = cs;
+    m_hue = ch;
+}
+
+int MpvPlaybackEngine::getVideoBrightness() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_brightness;
+}
+
+int MpvPlaybackEngine::getVideoContrast() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_contrast;
+}
+
+int MpvPlaybackEngine::getVideoSaturation() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_saturation;
+}
+
+int MpvPlaybackEngine::getVideoHue() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_hue;
+}
+
+void MpvPlaybackEngine::setVideoZoom(double logZoom) {
+    double clamped = std::clamp(logZoom, -1.5, 3.0);
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        mpv_set_property_async(m_mpv, 0, "video-zoom", MPV_FORMAT_DOUBLE, &clamped);
+    }
+#endif
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    m_videoZoom = clamped;
+}
+
+double MpvPlaybackEngine::getVideoZoom() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_videoZoom;
+}
+
+void MpvPlaybackEngine::setVideoPan(double panX, double panY) {
+    double cx = std::clamp(panX, -1.0, 1.0);
+    double cy = std::clamp(panY, -1.0, 1.0);
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        mpv_set_property_async(m_mpv, 0, "video-pan-x", MPV_FORMAT_DOUBLE, &cx);
+        mpv_set_property_async(m_mpv, 0, "video-pan-y", MPV_FORMAT_DOUBLE, &cy);
+    }
+#endif
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    m_videoPanX = cx;
+    m_videoPanY = cy;
+}
+
+double MpvPlaybackEngine::getVideoPanX() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_videoPanX;
+}
+
+double MpvPlaybackEngine::getVideoPanY() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_videoPanY;
+}
+
+void MpvPlaybackEngine::resetVideoZoomAndPan() {
+    setVideoZoom(0.0);
+    setVideoPan(0.0, 0.0);
+}
+
+void MpvPlaybackEngine::setVideoFillMode(bool fill) {
+    double ps = fill ? 1.0 : 0.0;
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        mpv_set_property_async(m_mpv, 0, "panscan", MPV_FORMAT_DOUBLE, &ps);
+    }
+#endif
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    m_videoFillMode = fill;
+}
+
+bool MpvPlaybackEngine::isVideoFillMode() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_videoFillMode;
+}
+
+bool MpvPlaybackEngine::getVideoDimensions(int& width, int& height) const {
+    width = 0;
+    height = 0;
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        int64_t w = 0, h = 0;
+        if (mpv_get_property(m_mpv, "video-params/w", MPV_FORMAT_INT64, &w) >= 0 &&
+            mpv_get_property(m_mpv, "video-params/h", MPV_FORMAT_INT64, &h) >= 0 &&
+            w > 0 && h > 0) {
+            width = static_cast<int>(w);
+            height = static_cast<int>(h);
+            return true;
+        }
+        if (mpv_get_property(m_mpv, "width", MPV_FORMAT_INT64, &w) >= 0 &&
+            mpv_get_property(m_mpv, "height", MPV_FORMAT_INT64, &h) >= 0 &&
+            w > 0 && h > 0) {
+            width = static_cast<int>(w);
+            height = static_cast<int>(h);
+            return true;
+        }
+    }
+#endif
+    return false;
 }
 
 void MpvPlaybackEngine::setSubtitleStyle(const std::string& fontName, int fontSize, const std::string& fontColor, int borderSize) {

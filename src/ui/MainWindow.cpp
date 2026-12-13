@@ -4,6 +4,7 @@
 #include "FramelessWindowHelper.h"
 #include "ContextMenuBuilder.h"
 #include "PlaylistDrawer.h"
+#include "ControlBoxDialog.h"
 #include "PreferencesDialog.h"
 #include "OpenUrlDialog.h"
 #include "FrameCaptureHelper.h"
@@ -45,6 +46,9 @@
 #include <QEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QScreen>
+#include <QGuiApplication>
+#include <cmath>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -68,6 +72,11 @@ public:
         update();
     }
 
+    void setShowEmblem(bool show) {
+        m_showEmblem = show;
+        update();
+    }
+
 protected:
     void paintEvent(QPaintEvent* event) override {
         Q_UNUSED(event);
@@ -78,7 +87,7 @@ protected:
         QColor canvasBg = isLight ? QColor(232, 235, 240) : QColor(18, 18, 22);
         p.fillRect(rect(), canvasBg);
 
-        if (width() < 160 || height() < 90) return;
+        if (!m_showEmblem || width() < 160 || height() < 90) return;
 
         // Subtle centered PotPlayer-style vector badge + JonakiPlayer wordmark
         QColor badgeRing = isLight ? QColor(180, 186, 196, 150) : QColor(52, 52, 60, 180);
@@ -117,6 +126,7 @@ private:
     QColor m_bg{QColor(18, 18, 22)};
     QColor m_fg{QColor(82, 82, 92)};
     QColor m_accent{QColor(240, 180, 20)};
+    bool m_showEmblem = true;
 };
 
 MainWindow::MainWindow(QWidget* parent)
@@ -194,21 +204,27 @@ void MainWindow::setupUi() {
     rootLayout->setContentsMargins(1, 1, 1, 1);
     rootLayout->setSpacing(0);
 
-    // 1. Top Custom Title Bar (31px)
+    // 1. Top Custom Title Bar (31px, full width)
     m_titleBar = new TitleBarWidget(this);
     m_titleBar->setTitleText(windowTitle());
+    m_titleBar->installEventFilter(this);
     rootLayout->addWidget(m_titleBar);
 
-    // 2. Middle area: Video Viewport + Dockable Playlist Drawer
-    auto* middleContainer = new QWidget(central);
-    auto* middleLayout = new QHBoxLayout(middleContainer);
-    middleLayout->setContentsMargins(0, 0, 0, 0);
-    middleLayout->setSpacing(0);
+    // 2. Body container: Left column (Video + ControlBar) | Right full-height Playlist Drawer
+    auto* bodyContainer = new QWidget(central);
+    auto* bodyLayout = new QHBoxLayout(bodyContainer);
+    bodyLayout->setContentsMargins(0, 0, 0, 0);
+    bodyLayout->setSpacing(0);
 
-    m_videoWidget = new VideoOpenGLWidget(middleContainer);
+    auto* playerColumn = new QWidget(bodyContainer);
+    auto* playerLayout = new QVBoxLayout(playerColumn);
+    playerLayout->setContentsMargins(0, 0, 0, 0);
+    playerLayout->setSpacing(0);
+
+    m_videoWidget = new VideoOpenGLWidget(playerColumn);
     m_videoWidget->setEngine(m_engine.get());
     m_videoWidget->installEventFilter(this);
-    middleLayout->addWidget(m_videoWidget, 1);
+    playerLayout->addWidget(m_videoWidget, 1);
 
     m_idleLogoOverlay = new IdleLogoOverlay(m_videoWidget);
     m_idleLogoOverlay->setGeometry(m_videoWidget->rect());
@@ -221,7 +237,13 @@ void MainWindow::setupUi() {
     m_fullscreenIdleTimer->setInterval(2500);
     connect(m_fullscreenIdleTimer, &QTimer::timeout, this, [this]() {
         if (isFullScreen()) {
-            setFullscreenControlsVisible(false);
+            const bool overChrome = (m_titleBar && m_titleBar->underMouse()) ||
+                                    (m_controlBar && m_controlBar->underMouse());
+            if (overChrome) {
+                resetFullscreenIdleTimer();
+            } else {
+                setFullscreenControlsVisible(false);
+            }
         }
     });
 
@@ -233,15 +255,18 @@ void MainWindow::setupUi() {
         triggerMouseAction(action);
     });
 
-    m_playlistDrawer = new PlaylistDrawer(m_playlistController.get(), middleContainer);
-    m_playlistDrawer->setVisible(false); // Collapsed by default, toggled via F8 or bottom button
-    middleLayout->addWidget(m_playlistDrawer);
-
-    rootLayout->addWidget(middleContainer, 1);
-
     // 3. Bottom Skinned Controls (62px)
-    m_controlBar = new BottomControlBar(this);
-    rootLayout->addWidget(m_controlBar);
+    m_controlBar = new BottomControlBar(playerColumn);
+    m_controlBar->installEventFilter(this);
+    playerLayout->addWidget(m_controlBar);
+
+    bodyLayout->addWidget(playerColumn, 1);
+
+    m_playlistDrawer = new PlaylistDrawer(m_playlistController.get(), bodyContainer);
+    m_playlistDrawer->setVisible(false); // Collapsed by default, toggled via F8 or bottom button
+    bodyLayout->addWidget(m_playlistDrawer);
+
+    rootLayout->addWidget(bodyContainer, 1);
 
     // Initialize Frameless Aero-Snap Helper
     m_framelessHelper = std::make_unique<FramelessWindowHelper>(this);
@@ -282,7 +307,7 @@ void MainWindow::connectSignals() {
     });
     connect(m_controlBar, &BottomControlBar::openFileClicked, this, &MainWindow::openFileDialog);
     connect(m_controlBar, &BottomControlBar::controlBoxClicked, this, [this]() {
-        openPreferencesDialog(2, 2);
+        openControlBox();
     });
     connect(m_controlBar, &BottomControlBar::seekMoved, this, [this](int pos) {
         double duration = m_engine->getDuration();
@@ -293,6 +318,20 @@ void MainWindow::connectSignals() {
     });
     connect(m_controlBar, &BottomControlBar::volumeMoved, this, [this](int vol) {
         m_engine->setVolume(vol);
+    });
+    connect(m_controlBar, &BottomControlBar::seekStepRequested, this, [this](int deltaSec) {
+        if (m_engine) {
+            m_engine->seekRelative(static_cast<double>(deltaSec));
+            m_engine->showOsdMessage(QString("Seek %1%2s").arg(deltaSec >= 0 ? "+" : "").arg(deltaSec).toStdString());
+        }
+    });
+    connect(m_controlBar, &BottomControlBar::volumeStepRequested, this, [this](int deltaPercent) {
+        if (m_engine) {
+            int vol = std::clamp(m_engine->getVolume() + deltaPercent, 0, 200);
+            m_engine->setVolume(vol);
+            if (m_controlBar) m_controlBar->setVolume(vol);
+            m_engine->showOsdMessage("Volume: " + std::to_string(vol) + "%");
+        }
     });
     connect(m_controlBar, &BottomControlBar::muteToggled, this, [this]() {
         m_engine->setMute(!m_engine->isMute());
@@ -340,6 +379,13 @@ void MainWindow::connectSignals() {
         }
         std::string action = SettingsManager::instance().getString("Mouse", "LeftDoubleClick", "Fullscreen");
         triggerMouseAction(action);
+    });
+    connect(m_videoWidget, &VideoOpenGLWidget::middleClicked, this, [this]() {
+        std::string action = SettingsManager::instance().getString("Mouse", "MiddleClick", "Fullscreen");
+        triggerMouseAction(action);
+    });
+    connect(m_videoWidget, &VideoOpenGLWidget::ctrlWheelScrolled, this, [this](int deltaY) {
+        adjustZoom(deltaY > 0 ? 0.1 : -0.1);
     });
     connect(m_videoWidget, &VideoOpenGLWidget::wheelScrolled, this, [this](int deltaY) {
         std::string wheelAction = SettingsManager::instance().getString("Mouse", "WheelAction", "Volume");
@@ -390,10 +436,7 @@ void MainWindow::connectSignals() {
         if (m_titleBar) m_titleBar->applyTheme(model);
         if (m_controlBar) m_controlBar->applyTheme(model);
         if (m_playlistDrawer) m_playlistDrawer->applyTheme(model);
-        if (centralWidget()) {
-            QString borderHex = model.palette.borderColor.isValid() ? model.palette.borderColor.name() : "#2c2c32";
-            centralWidget()->setStyleSheet(QString("#JonakiCentralRoot { background: %1; border: 1px solid %2; }").arg(model.palette.windowBackground.name(), borderHex));
-        }
+        updateOuterFrameBorder();
         if (auto* idleLogo = static_cast<IdleLogoOverlay*>(m_idleLogoOverlay)) {
             idleLogo->setThemeColors(model.palette.windowBackground, model.palette.primaryText, model.palette.accentColor);
         }
@@ -412,10 +455,7 @@ void MainWindow::connectSignals() {
         if (m_titleBar) m_titleBar->applyTheme(*active);
         if (m_controlBar) m_controlBar->applyTheme(*active);
         if (m_playlistDrawer) m_playlistDrawer->applyTheme(*active);
-        if (centralWidget()) {
-            QString borderHex = active->palette.borderColor.isValid() ? active->palette.borderColor.name() : "#2c2c32";
-            centralWidget()->setStyleSheet(QString("#JonakiCentralRoot { background: %1; border: 1px solid %2; }").arg(active->palette.windowBackground.name(), borderHex));
-        }
+        updateOuterFrameBorder();
         if (auto* idleLogo = static_cast<IdleLogoOverlay*>(m_idleLogoOverlay)) {
             idleLogo->setThemeColors(active->palette.windowBackground, active->palette.primaryText, active->palette.accentColor);
         }
@@ -514,7 +554,7 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
             }
             break;
         case Qt::Key_F7:
-            openPreferencesDialog(2, 2);
+            openControlBox();
             break;
         case Qt::Key_F8:
             togglePlaylist();
@@ -568,26 +608,6 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
                 if (m_subtitleManager) m_subtitleManager->resetDelay();
             }
             break;
-        case Qt::Key_E:
-            if (event->modifiers() & Qt::ControlModifier) {
-                if (event->modifiers() & Qt::AltModifier) {
-                    FrameCaptureHelper::captureToFile(m_engine.get(), CaptureMode::Subtitles, this);
-                } else {
-                    FrameCaptureHelper::captureToFile(m_engine.get(), CaptureMode::Video, this);
-                }
-            } else if (event->modifiers() & Qt::ShiftModifier) {
-                if (m_engine) {
-                    bool eq = !m_engine->isEqualizerEnabled();
-                    m_engine->setEqualizerEnabled(eq);
-                    m_engine->showOsdMessage(eq ? "Equalizer: Enabled" : "Equalizer: Disabled");
-                }
-            }
-            break;
-        case Qt::Key_U:
-            if (event->modifiers() & Qt::ControlModifier) {
-                openUrlDialog();
-            }
-            break;
         case Qt::Key_C:
             if (mods & Qt::ControlModifier) {
                 QWidget* focused = focusWidget();
@@ -616,17 +636,6 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
                     bool norm = !m_engine->isAudioNormalizationEnabled();
                     m_engine->setAudioNormalization(norm);
                     m_engine->showOsdMessage(norm ? "Normalizer: Enabled" : "Normalizer: Disabled");
-                }
-            }
-            break;
-        case Qt::Key_I:
-            if (event->modifiers() & Qt::ControlModifier) {
-                if (m_engine) {
-                    std::string cur = m_engine->getDeinterlacing();
-                    std::string next = (cur == "off" || cur.empty()) ? "auto" : (cur == "auto" ? "on" : "off");
-                    m_engine->setDeinterlacing(next);
-                    std::string label = (next == "off" ? "Off" : (next == "auto" ? "Auto" : "On"));
-                    m_engine->showOsdMessage("Deinterlacing: " + label);
                 }
             }
             break;
@@ -668,11 +677,6 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
                 cycleSubtitleTrack();
             }
             break;
-        case Qt::Key_T:
-            if (mods & Qt::ControlModifier) {
-                toggleAlwaysOnTop();
-            }
-            break;
         case Qt::Key_Backspace:
             if (m_engine) {
                 m_engine->seek(0.0, true);
@@ -681,17 +685,6 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
             break;
         case Qt::Key_Tab:
             showPlaybackInfoOsd();
-            break;
-        case Qt::Key_O:
-            if (mods & Qt::AltModifier) {
-                QString file = QFileDialog::getOpenFileName(this, "Open Subtitle File", "", "Subtitles (*.srt *.ass *.ssa *.vtt *.sub *.smi)");
-                if (!file.isEmpty() && m_engine) {
-                    m_engine->loadExternalSubtitle(file.toStdString());
-                    m_engine->showOsdMessage("Subtitle loaded: " + QFileInfo(file).fileName().toStdString());
-                }
-            } else if (mods & Qt::ControlModifier) {
-                openFileDialog();
-            }
             break;
         case Qt::Key_BracketLeft: // '['
             if (m_engine) {
@@ -736,8 +729,131 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
             break;
         case Qt::Key_Return:
         case Qt::Key_Enter:
-            if (isFullScreen()) showNormal();
-            else showFullScreen();
+            if (mods & Qt::ControlModifier) {
+                if (m_engine) {
+                    bool nextFill = !m_engine->isVideoFillMode();
+                    m_engine->setVideoFillMode(nextFill);
+                    m_engine->showOsdMessage(nextFill ? "Aspect Mode: Stretch / Fill" : "Aspect Mode: Fit Inside");
+                }
+            } else {
+                if (isFullScreen()) showNormal();
+                else showFullScreen();
+            }
+            break;
+        case Qt::Key_Plus:
+        case Qt::Key_Equal:
+            adjustZoom(0.1);
+            break;
+        case Qt::Key_Minus:
+        case Qt::Key_Underscore:
+            adjustZoom(-0.1);
+            break;
+        case Qt::Key_0:
+            if (mods & Qt::ControlModifier) {
+                resetZoomAndPan();
+            }
+            break;
+        case Qt::Key_1:
+            if (!(mods & Qt::KeypadModifier) && mods == Qt::NoModifier) snapWindowToScale(0.5);
+            break;
+        case Qt::Key_2:
+            if (mods & Qt::KeypadModifier) {
+                if (m_engine) m_engine->setVideoPan(m_engine->getVideoPanX(), m_engine->getVideoPanY() + 0.05);
+            } else if (mods == Qt::NoModifier) {
+                snapWindowToScale(1.0);
+            }
+            break;
+        case Qt::Key_3:
+            if (!(mods & Qt::KeypadModifier) && mods == Qt::NoModifier) snapWindowToScale(1.5);
+            break;
+        case Qt::Key_4:
+            if (mods & Qt::KeypadModifier) {
+                if (m_engine) m_engine->setVideoPan(m_engine->getVideoPanX() - 0.05, m_engine->getVideoPanY());
+            } else if (mods == Qt::NoModifier) {
+                snapWindowToScale(2.0);
+            }
+            break;
+        case Qt::Key_5:
+            if (mods & Qt::KeypadModifier) resetZoomAndPan();
+            break;
+        case Qt::Key_6:
+            if ((mods & Qt::KeypadModifier) && m_engine) {
+                m_engine->setVideoPan(m_engine->getVideoPanX() + 0.05, m_engine->getVideoPanY());
+            }
+            break;
+        case Qt::Key_8:
+            if ((mods & Qt::KeypadModifier) && m_engine) {
+                m_engine->setVideoPan(m_engine->getVideoPanX(), m_engine->getVideoPanY() - 0.05);
+            }
+            break;
+        case Qt::Key_Q:
+            if (mods == Qt::NoModifier) adjustVideoColor(0, 0, 0, 0, true);
+            break;
+        case Qt::Key_W:
+            if (mods == Qt::NoModifier) adjustVideoColor(-5, 0, 0, 0);
+            break;
+        case Qt::Key_E:
+            if (mods & Qt::ControlModifier) {
+                if (mods & Qt::AltModifier) {
+                    FrameCaptureHelper::captureToFile(m_engine.get(), CaptureMode::Subtitles, this);
+                } else {
+                    FrameCaptureHelper::captureToFile(m_engine.get(), CaptureMode::Video, this);
+                }
+            } else if (mods & Qt::ShiftModifier) {
+                if (m_engine) {
+                    bool eq = !m_engine->isEqualizerEnabled();
+                    m_engine->setEqualizerEnabled(eq);
+                    m_engine->showOsdMessage(eq ? "Equalizer: Enabled" : "Equalizer: Disabled");
+                }
+            } else if (mods == Qt::NoModifier) {
+                adjustVideoColor(+5, 0, 0, 0);
+            }
+            break;
+        case Qt::Key_R:
+            if (mods == Qt::NoModifier) adjustVideoColor(0, -5, 0, 0);
+            break;
+        case Qt::Key_T:
+            if (mods & Qt::ControlModifier) {
+                toggleAlwaysOnTop();
+            } else if (mods == Qt::NoModifier) {
+                adjustVideoColor(0, +5, 0, 0);
+            }
+            break;
+        case Qt::Key_Y:
+            if (mods == Qt::NoModifier) adjustVideoColor(0, 0, -5, 0);
+            break;
+        case Qt::Key_U:
+            if (mods & Qt::ControlModifier) {
+                openUrlDialog();
+            } else if (mods == Qt::NoModifier) {
+                adjustVideoColor(0, 0, +5, 0);
+            }
+            break;
+        case Qt::Key_I:
+            if (mods & Qt::ControlModifier) {
+                if (m_engine) {
+                    std::string cur = m_engine->getDeinterlacing();
+                    std::string next = (cur == "off" || cur.empty()) ? "auto" : (cur == "auto" ? "on" : "off");
+                    m_engine->setDeinterlacing(next);
+                    std::string label = (next == "off" ? "Off" : (next == "auto" ? "Auto" : "On"));
+                    m_engine->showOsdMessage("Deinterlacing: " + label);
+                }
+            } else if (mods == Qt::NoModifier) {
+                adjustVideoColor(0, 0, 0, -5);
+            }
+            break;
+        case Qt::Key_O:
+            if (mods & Qt::AltModifier) {
+                QString file = QFileDialog::getOpenFileName(this, "Open Subtitle File", "", "Subtitles (*.srt *.ass *.ssa *.vtt *.sub *.smi)");
+                if (!file.isEmpty() && m_engine) {
+                    m_engine->loadExternalSubtitle(file.toStdString());
+                    m_engine->showOsdMessage("Subtitle loaded: " + QFileInfo(file).fileName().toStdString());
+                }
+            } else if (mods & Qt::ControlModifier) {
+                openFileDialog();
+            } else if (mods == Qt::NoModifier) {
+                adjustVideoColor(0, 0, 0, +5);
+            }
             break;
         default:
             QMainWindow::keyPressEvent(event);
@@ -855,8 +971,139 @@ void MainWindow::openMediaPath(const QString& pathOrUrl) {
                             : QFileInfo(pathOrUrl).fileName();
         if (!label.isEmpty()) {
             m_titleBar->setTitleText(label + " - JonakiPlayer");
+            if (SettingsManager::instance().getBool("OSD", "ShowFilename", true) && m_engine) {
+                m_engine->showOsdMessage(label.toStdString(),
+                                         SettingsManager::instance().getInt("OSD", "DurationMs", 1500));
+            }
         }
     }
+    recordRecentFile(pathOrUrl);
+}
+
+void MainWindow::openControlBox(int initialTab) {
+    if (!m_controlBox) {
+        m_controlBox = new ControlBoxDialog(
+            m_engine.get(),
+            m_playlistController.get(),
+            m_subtitleManager.get(),
+            m_controlBar,
+            this);
+    }
+    if (m_controlBox->isVisible() && initialTab < 0) {
+        m_controlBox->hide();
+        return;
+    }
+    m_controlBox->syncFromEngine();
+    if (initialTab >= 0 && m_controlBox->tabWidget() && initialTab < m_controlBox->tabWidget()->count()) {
+        m_controlBox->tabWidget()->setCurrentIndex(initialTab);
+    }
+    // Dock cleanly beside the player if room permits, or center-offset over the player
+    if (!m_controlBox->isVisible()) {
+        QPoint desired = frameGeometry().topRight() + QPoint(6, 32);
+        if (QScreen* scr = QGuiApplication::screenAt(frameGeometry().center())) {
+            QRect avail = scr->availableGeometry();
+            if (desired.x() + m_controlBox->width() > avail.right()) {
+                desired = frameGeometry().topRight() - QPoint(m_controlBox->width() + 12, -38);
+            }
+            desired.setX(std::clamp(desired.x(), avail.left(), avail.right() - m_controlBox->width()));
+            desired.setY(std::clamp(desired.y(), avail.top(), avail.bottom() - m_controlBox->height()));
+        }
+        m_controlBox->move(desired);
+    }
+    m_controlBox->show();
+    m_controlBox->raise();
+    m_controlBox->activateWindow();
+}
+
+void MainWindow::adjustZoom(double delta) {
+    if (!m_engine) return;
+    double z = std::clamp(m_engine->getVideoZoom() + delta, -1.5, 3.0);
+    m_engine->setVideoZoom(z);
+    if (m_controlBox && m_controlBox->isVisible()) m_controlBox->syncFromEngine();
+    int pct = static_cast<int>(std::round(std::pow(2.0, z) * 100.0));
+    m_engine->showOsdMessage("Zoom: " + std::to_string(pct) + "%");
+}
+
+void MainWindow::resetZoomAndPan() {
+    if (!m_engine) return;
+    m_engine->resetVideoZoomAndPan();
+    if (m_controlBox && m_controlBox->isVisible()) m_controlBox->syncFromEngine();
+    m_engine->showOsdMessage("Zoom: 100% (Reset)");
+}
+
+void MainWindow::snapWindowToScale(double scale) {
+    if (isFullScreen()) showNormal();
+    if (isMaximized()) showNormal();
+
+    int vw = 720;
+    int vh = 405;
+    if (m_engine) {
+        int dw = 0, dh = 0;
+        if (m_engine->getVideoDimensions(dw, dh) && dw > 0 && dh > 0) {
+            vw = dw;
+            vh = dh;
+        }
+    }
+
+    int chromeW = (m_playlistDrawer && m_playlistDrawer->isVisible()) ? m_playlistDrawer->width() : 0;
+    int chromeH = (m_titleBar ? m_titleBar->height() : 31) + (m_controlBar ? m_controlBar->height() : 62) + 2;
+    int targetW = std::max(300, static_cast<int>(std::round(vw * scale)) + chromeW + 2);
+    int targetH = std::max(160, static_cast<int>(std::round(vh * scale)) + chromeH);
+
+    if (QScreen* scr = QGuiApplication::screenAt(frameGeometry().center())) {
+        QRect avail = scr->availableGeometry();
+        targetW = std::min(targetW, avail.width());
+        targetH = std::min(targetH, avail.height());
+    }
+    resize(targetW, targetH);
+
+    if (m_engine) {
+        int pct = static_cast<int>(std::round(scale * 100.0));
+        m_engine->showOsdMessage("Window Size: " + std::to_string(pct) + "%");
+    }
+}
+
+void MainWindow::adjustVideoColor(int db, int dc, int ds, int dh, bool reset) {
+    if (!m_engine) return;
+    int b = reset ? 0 : std::clamp(m_engine->getVideoBrightness() + db, -100, 100);
+    int c = reset ? 0 : std::clamp(m_engine->getVideoContrast() + dc, -100, 100);
+    int s = reset ? 0 : std::clamp(m_engine->getVideoSaturation() + ds, -100, 100);
+    int h = reset ? 0 : std::clamp(m_engine->getVideoHue() + dh, -100, 100);
+    m_engine->setVideoColor(b, c, s, h);
+    if (m_controlBox && m_controlBox->isVisible()) m_controlBox->syncFromEngine();
+
+    if (reset) {
+        m_engine->showOsdMessage("Video Color: Reset");
+    } else if (db != 0) {
+        m_engine->showOsdMessage("Brightness: " + std::to_string(b));
+    } else if (dc != 0) {
+        m_engine->showOsdMessage("Contrast: " + std::to_string(c));
+    } else if (ds != 0) {
+        m_engine->showOsdMessage("Saturation: " + std::to_string(s));
+    } else if (dh != 0) {
+        m_engine->showOsdMessage("Hue: " + std::to_string(h));
+    }
+}
+
+QStringList MainWindow::recentFiles() const {
+    std::string raw = SettingsManager::instance().getString("History", "RecentFiles", "");
+    if (raw.empty()) return {};
+    QStringList list = QString::fromStdString(raw).split(";;", Qt::SkipEmptyParts);
+    return list;
+}
+
+void MainWindow::recordRecentFile(const QString& pathOrUrl) {
+    QString trimmed = pathOrUrl.trimmed();
+    if (trimmed.isEmpty()) return;
+    QStringList list = recentFiles();
+    list.removeAll(trimmed);
+    list.prepend(trimmed);
+    while (list.size() > 12) list.removeLast();
+    SettingsManager::instance().setString("History", "RecentFiles", list.join(";;").toStdString());
+}
+
+void MainWindow::clearRecentFiles() {
+    SettingsManager::instance().setString("History", "RecentFiles", "");
 }
 
 void MainWindow::applyPersistedSettings() {
@@ -905,6 +1152,13 @@ void MainWindow::applyPersistedSettings() {
             sm.getString("Subtitles", "FontColor", "#FFFFFFFF"),
             sm.getInt("Subtitles", "BorderSize", 2));
         m_engine->setSubtitleMargin(sm.getInt("Subtitles", "VerticalMargin", 90));
+        m_engine->configureOsdStyle(
+            sm.getString("OSD", "FontName", "Segoe UI"),
+            sm.getInt("OSD", "FontSize", 20));
+    }
+    if (auto* idleLogo = static_cast<IdleLogoOverlay*>(m_idleLogoOverlay)) {
+        std::string logoType = sm.getString("Logo", "Type", "Jonaki Default");
+        idleLogo->setShowEmblem(logoType != "Blank");
     }
     if (m_subtitleManager) {
         m_subtitleManager->setVisibility(sm.getBool("Subtitles", "ShowSubtitles", true));
@@ -951,22 +1205,34 @@ void MainWindow::setFullscreenControlsVisible(bool visible) {
     }
 }
 
+void MainWindow::updateOuterFrameBorder() {
+    auto* cw = centralWidget();
+    if (!cw) return;
+    const bool borderless = isFullScreen() || isMaximized();
+    if (auto* lay = cw->layout()) {
+        lay->setContentsMargins(borderless ? 0 : 1, borderless ? 0 : 1, borderless ? 0 : 1, borderless ? 0 : 1);
+    }
+    auto active = ThemeManager::instance().activeModel();
+    QString bgHex = (active && active->palette.windowBackground.isValid()) ? active->palette.windowBackground.name() : "#121216";
+    QString borderHex = (active && active->palette.borderColor.isValid()) ? active->palette.borderColor.name() : "#2c2c32";
+    if (borderless) {
+        cw->setStyleSheet(QString("#JonakiCentralRoot { background: %1; border: none; }").arg(bgHex));
+    } else {
+        cw->setStyleSheet(QString("#JonakiCentralRoot { background: %1; border: 1px solid %2; }").arg(bgHex, borderHex));
+    }
+}
+
 void MainWindow::changeEvent(QEvent* event) {
     QMainWindow::changeEvent(event);
     if (event->type() == QEvent::WindowStateChange) {
         if (m_titleBar) {
             m_titleBar->setMaximized(isMaximized());
         }
+        updateOuterFrameBorder();
         if (isFullScreen()) {
-            if (auto* cw = centralWidget()) {
-                if (auto* lay = cw->layout()) lay->setContentsMargins(0, 0, 0, 0);
-            }
             setFullscreenControlsVisible(true);
             resetFullscreenIdleTimer();
         } else {
-            if (auto* cw = centralWidget()) {
-                if (auto* lay = cw->layout()) lay->setContentsMargins(1, 1, 1, 1);
-            }
             if (m_fullscreenIdleTimer) m_fullscreenIdleTimer->stop();
             setFullscreenControlsVisible(true);
         }
@@ -1109,6 +1375,11 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
     if (watched == m_videoWidget && event->type() == QEvent::Resize) {
         if (m_idleLogoOverlay) m_idleLogoOverlay->setGeometry(m_videoWidget->rect());
         if (m_playPauseOverlay) m_playPauseOverlay->setGeometry(m_videoWidget->rect());
+    }
+    if ((watched == m_titleBar || watched == m_controlBar) &&
+        (event->type() == QEvent::MouseMove || event->type() == QEvent::Enter) &&
+        isFullScreen()) {
+        resetFullscreenIdleTimer();
     }
     return QMainWindow::eventFilter(watched, event);
 }

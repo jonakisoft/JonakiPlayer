@@ -248,6 +248,8 @@ set(UI_SOURCES
     src/ui/FrameCaptureHelper.h
     src/ui/OpenUrlDialog.cpp
     src/ui/OpenUrlDialog.h
+    src/ui/ControlBoxDialog.cpp
+    src/ui/ControlBoxDialog.h
     src/ui/PreferencesDialog.cpp
     src/ui/PreferencesDialog.h
     src/ui/preferences/PreferencesPageBase.cpp
