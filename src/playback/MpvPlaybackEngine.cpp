@@ -2,6 +2,8 @@
 #include "../core/Logger.h"
 #include "../network/UrlValidator.h"
 #include <sstream>
+#include <iomanip>
+#include <locale>
 #include <cstring>
 #include <algorithm>
 #include <filesystem>
@@ -731,10 +733,15 @@ void MpvPlaybackEngine::stop() {
 }
 
 void MpvPlaybackEngine::seek(double seconds, bool exact) {
+    seconds = std::max(0.0, seconds);
 #if defined(HAVE_MPV)
     if (m_mpv) {
-        std::string secStr = std::to_string(seconds);
-        const char* cmd[] = {"seek", secStr.c_str(), exact ? "exact" : "absolute", nullptr};
+        std::ostringstream oss;
+        oss.imbue(std::locale::classic());
+        oss << std::fixed << std::setprecision(3) << seconds;
+        const std::string secStr = oss.str();
+        // mpv defaults to "relative" if "absolute" is omitted; "exact" alone means relative+exact.
+        const char* cmd[] = {"seek", secStr.c_str(), exact ? "absolute+exact" : "absolute", nullptr};
         mpv_command_async(m_mpv, 0, cmd);
     }
 #else
@@ -751,7 +758,10 @@ void MpvPlaybackEngine::seekRelative(double seconds) {
 void MpvPlaybackEngine::seekRelativeWithMode(double seconds, bool keyframe) {
 #if defined(HAVE_MPV)
     if (m_mpv) {
-        std::string secStr = std::to_string(seconds);
+        std::ostringstream oss;
+        oss.imbue(std::locale::classic());
+        oss << std::fixed << std::setprecision(3) << seconds;
+        const std::string secStr = oss.str();
         const char* flags = keyframe ? "relative+keyframes" : "relative+exact";
         const char* cmd[] = {"seek", secStr.c_str(), flags, nullptr};
         mpv_command_async(m_mpv, 0, cmd);

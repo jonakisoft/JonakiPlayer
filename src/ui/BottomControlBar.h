@@ -61,6 +61,7 @@ protected:
 private:
     void setupSeekRow();
     void setupButtonRow();
+    void updateTimeLabelDisplay(double currentSec, double totalSec);
 
     QWidget* m_seekRow = nullptr;
     QWidget* m_buttonRow = nullptr;
@@ -88,6 +89,7 @@ private:
     bool m_volHovered = false;
     bool m_seekDragging = false;
     bool m_volDragging = false;
+    int m_lastEmittedSeekVal = -1;
     bool m_tooltipsEnabled = true;
     double m_loopASec = -1.0;
     double m_loopBSec = -1.0;

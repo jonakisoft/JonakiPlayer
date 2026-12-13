@@ -201,22 +201,25 @@ void BottomControlBar::setPlaying(bool playing) {
     m_btnPause->setVisible(playing);
 }
 
-void BottomControlBar::setPosition(double currentSec, double totalSec) {
+void BottomControlBar::updateTimeLabelDisplay(double currentSec, double totalSec) {
     m_lastCurrentSec = currentSec;
-    m_totalDurationSec = totalSec;
-
-    if (m_lblCurrentTime) {
-        if (m_showRemainingTime && totalSec > 0.0) {
-            double rem = std::max(0.0, totalSec - currentSec);
-            m_lblCurrentTime->setText("-" + formatTime(rem));
-        } else {
-            m_lblCurrentTime->setText(formatTime(currentSec));
-        }
+    if (!m_lblCurrentTime) return;
+    if (m_showRemainingTime && totalSec > 0.0) {
+        double rem = std::max(0.0, totalSec - currentSec);
+        m_lblCurrentTime->setText("-" + formatTime(rem));
+    } else {
+        m_lblCurrentTime->setText(formatTime(currentSec));
     }
+}
+
+void BottomControlBar::setPosition(double currentSec, double totalSec) {
+    m_totalDurationSec = totalSec;
+    updateTimeLabelDisplay(currentSec, totalSec);
     if (m_lblTotalTime) m_lblTotalTime->setText(formatTime(totalSec));
 
     if (!m_userSeeking && m_seekSlider && totalSec > 0.0) {
-        int pos = static_cast<int>((currentSec / totalSec) * 1000.0);
+        int pos = std::clamp(static_cast<int>(std::round((currentSec / totalSec) * m_seekSlider->maximum())),
+                             m_seekSlider->minimum(), m_seekSlider->maximum());
         m_seekSlider->blockSignals(true);
         m_seekSlider->setValue(pos);
         m_seekSlider->blockSignals(false);
@@ -406,6 +409,11 @@ bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
                 if (isSeek) {
                     m_seekDragging = true;
                     m_userSeeking = true;
+                    m_lastEmittedSeekVal = val;
+                    if (m_totalDurationSec > 0.0) {
+                        double previewSec = (static_cast<double>(val) / std::max(1, slider->maximum())) * m_totalDurationSec;
+                        updateTimeLabelDisplay(previewSec, m_totalDurationSec);
+                    }
                     emit seekMoved(val);
                 } else {
                     m_volDragging = true;
@@ -418,7 +426,7 @@ bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
             auto* me = static_cast<QMouseEvent*>(event);
             int val = sliderValueForX(slider, me->position().toPoint().x());
             if (isSeek && m_totalDurationSec > 0.0) {
-                double hoverSec = (val / 1000.0) * m_totalDurationSec;
+                double hoverSec = (static_cast<double>(val) / std::max(1, slider->maximum())) * m_totalDurationSec;
                 m_lastHoverSec = hoverSec;
                 if (m_thumbPopup && m_thumbTimeLbl) {
                     m_thumbTimeLbl->setText(formatTime(hoverSec));
@@ -438,8 +446,18 @@ bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
             }
             if ((isSeek && m_seekDragging) || (!isSeek && m_volDragging)) {
                 slider->setValue(val);
-                if (isSeek) emit seekMoved(val);
-                else emit volumeMoved(val);
+                if (isSeek) {
+                    if (val != m_lastEmittedSeekVal) {
+                        m_lastEmittedSeekVal = val;
+                        if (m_totalDurationSec > 0.0) {
+                            double previewSec = (static_cast<double>(val) / std::max(1, slider->maximum())) * m_totalDurationSec;
+                            updateTimeLabelDisplay(previewSec, m_totalDurationSec);
+                        }
+                        emit seekMoved(val);
+                    }
+                } else {
+                    emit volumeMoved(val);
+                }
                 slider->update();
                 return true;
             }
@@ -451,7 +469,10 @@ bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
                     slider->setValue(val);
                     m_seekDragging = false;
                     m_userSeeking = false;
-                    emit seekMoved(val);
+                    if (val != m_lastEmittedSeekVal) {
+                        m_lastEmittedSeekVal = val;
+                        emit seekMoved(val);
+                    }
                     slider->update();
                     return true;
                 }

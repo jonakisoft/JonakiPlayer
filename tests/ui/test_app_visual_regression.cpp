@@ -763,6 +763,21 @@ void AppVisualRegressionTest::testPotPlayerGapParityFeatures() {
     QVERIFY(joined.contains("Window Opacity"));
     QVERIFY(joined.contains("Skins / Themes"));
 
+    // Verify stationary seekbar click emits seekMoved once with exact clicked ratio
+    BottomControlBar bar;
+    bar.resize(723, 62);
+    bar.setPosition(40.0, 100.0);
+    auto* slider = bar.findChild<QSlider*>();
+    QVERIFY(slider != nullptr);
+    QList<int> emittedSeeks;
+    connect(&bar, &BottomControlBar::seekMoved, this, [&](int pos) {
+        emittedSeeks.append(pos);
+    });
+    const QPoint clickPt(slider->width() / 4, slider->height() / 2);
+    QTest::mouseClick(slider, Qt::LeftButton, Qt::NoModifier, clickPt);
+    QCOMPARE(emittedSeeks.size(), 1);
+    QVERIFY(emittedSeeks.first() >= 200 && emittedSeeks.first() <= 300);
+
     w.hide();
 }
 

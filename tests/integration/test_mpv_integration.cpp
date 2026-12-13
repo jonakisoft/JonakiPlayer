@@ -73,14 +73,25 @@ private slots:
         }
         QCOMPARE(engine.getState(), PlaybackState::Paused);
 
-        // Seek
+        // Seek forward to 2.0s (must use absolute+exact, never relative)
         engine.seek(2.0, true);
         attempts = 0;
-        while (engine.getCurrentTime() < 1.0 && attempts < 40) {
+        while (engine.getCurrentTime() < 1.5 && attempts < 40) {
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
             attempts++;
         }
-        QCOMPARE(engine.getCurrentTime() >= 1.0, true);
+        QVERIFY2(engine.getCurrentTime() >= 1.5 && engine.getCurrentTime() <= 2.6,
+                 "Absolute forward seek(2.0, true) must land near 2.0s");
+
+        // Seek backwards to 0.5s: if 'exact' omitted 'absolute', mpv would jump ahead to ~2.5s
+        engine.seek(0.5, true);
+        attempts = 0;
+        while (engine.getCurrentTime() > 1.0 && attempts < 40) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            attempts++;
+        }
+        QVERIFY2(engine.getCurrentTime() <= 1.0,
+                 "Absolute backward seek(0.5, true) must move back to ~0.5s, not jump forward");
 
         // Volume
         engine.setVolume(75);
