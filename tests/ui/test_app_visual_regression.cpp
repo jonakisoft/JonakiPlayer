@@ -17,7 +17,12 @@
 #include "ui/ControlBoxDialog.h"
 #include "ui/PlaylistDrawer.h"
 #include "ui/OpenUrlDialog.h"
+#include "ui/JumpToTimeDialog.h"
+#include "ui/MediaInfoDialog.h"
+#include "ui/SubtitleBrowserDialog.h"
 #include "ui/ContextMenuBuilder.h"
+#include "playlist/BookmarkManager.h"
+#include "input/ActionManager.h"
 #include "ui/PlayPauseOverlayWidget.h"
 #include "playback/MpvPlaybackEngine.h"
 #include "playlist/PlaylistController.h"
@@ -41,6 +46,7 @@ private slots:
     void testLiveControlBarSpriteFidelity();
     void testSyntheticDsfToLiveWindowPipeline();
     void testMainWindowShortcutsAndWiring();
+    void testPotPlayerGapParityFeatures();
 };
 
 void AppVisualRegressionTest::initTestCase() {
@@ -658,6 +664,104 @@ void AppVisualRegressionTest::testMainWindowShortcutsAndWiring() {
     QVERIFY(w.playlistDrawer()->isVisible());
     QVERIFY(w.playlistDrawer()->height() > w.controlBar()->height() + 200);
     w.togglePlaylist();
+
+    w.hide();
+}
+
+void AppVisualRegressionTest::testPotPlayerGapParityFeatures() {
+    // 1. JumpToTimeDialog parsing
+    bool ok = false;
+    QCOMPARE(JumpToTimeDialog::parseTimeExpression("01:02:03", &ok), 3723.0);
+    QVERIFY(ok);
+    QCOMPARE(JumpToTimeDialog::parseTimeExpression("12:30", &ok), 750.0);
+    QVERIFY(ok);
+    QCOMPARE(JumpToTimeDialog::parseTimeExpression("90.5", &ok), 90.5);
+    QVERIFY(ok);
+
+    // 2. BookmarkManager (.pbf) round-trip
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    QString fakeMedia = tmp.filePath("movie.mkv");
+    QFile mf(fakeMedia);
+    QVERIFY(mf.open(QIODevice::WriteOnly));
+    mf.close();
+
+    QVERIFY(BookmarkManager::addBookmark(fakeMedia, 45000, "Opening Scene"));
+    QVERIFY(BookmarkManager::addBookmark(fakeMedia, 120000, "Action"));
+    auto bms = BookmarkManager::loadBookmarks(fakeMedia);
+    QCOMPARE(bms.size(), static_cast<size_t>(2));
+    QCOMPARE(bms[0].timeMs, static_cast<int64_t>(45000));
+    QCOMPARE(bms[0].title, QString("Opening Scene"));
+    QVERIFY(BookmarkManager::removeBookmark(fakeMedia, 0));
+    QCOMPARE(BookmarkManager::loadBookmarks(fakeMedia).size(), static_cast<size_t>(1));
+
+    // 3. SubtitleBrowserDialog SRT parsing
+    QString srtPath = tmp.filePath("sample.srt");
+    QFile sf(srtPath);
+    QVERIFY(sf.open(QIODevice::WriteOnly | QIODevice::Text));
+    sf.write("1\n00:00:01,500 --> 00:00:04,000\nHello <b>Jonaki</b>!\n\n2\n00:00:05,000 --> 00:00:07,000\nSecond line\n");
+    sf.close();
+    auto cues = SubtitleBrowserDialog::parseSubtitleFile(srtPath);
+    QCOMPARE(cues.size(), static_cast<size_t>(2));
+    QCOMPARE(cues[0].text, QString("Hello Jonaki!"));
+
+    // 4. ActionManager custom hotkey override & match
+    ActionManager::instance().resetAllHotkeys();
+    ActionManager::instance().setCustomHotkey("playback.jump_time", "Ctrl+J");
+    QKeyEvent evJump(QEvent::KeyPress, Qt::Key_J, Qt::ControlModifier);
+    PlayerAction matched{};
+    QVERIFY(ActionManager::instance().matchAction(&evJump, matched, true));
+    QCOMPARE(matched, PlayerAction::JumpToTime);
+    ActionManager::instance().resetAllHotkeys();
+
+    // 5. MainWindow engine parity methods & ContextMenuBuilder new submenus
+    MainWindow w;
+    w.show();
+    QCoreApplication::processEvents();
+
+    w.engine()->setVideoFlip(true, false);
+    QVERIFY(w.engine()->isVideoFlipHorizontal());
+    QVERIFY(!w.engine()->isVideoFlipVertical());
+    w.engine()->setVideoFlip(false, false);
+
+    w.engine()->setVideoStretch(1.2, 1.0);
+    QCOMPARE(w.engine()->getVideoScaleX(), 1.2);
+    w.engine()->setVideoStretch(1.0, 1.0);
+
+    w.applyPixelShader("grayscale.glsl");
+    QCOMPARE(w.activeShader(), QString("grayscale.glsl"));
+    QVERIFY(!w.engine()->getGlslShaders().empty());
+    w.applyPixelShader("");
+    QVERIFY(w.activeShader().isEmpty());
+
+    MediaInfoDialog miDlg(w.engine(), &w);
+    QVERIFY(miDlg.windowTitle().contains("Media Information"));
+
+    auto menu = ContextMenuBuilder::buildMenu(&w);
+    QVERIFY(menu != nullptr);
+    QStringList labels;
+    std::function<void(QMenu*)> collect = [&](QMenu* m) {
+        for (QAction* a : m->actions()) {
+            if (!a->text().isEmpty()) labels << a->text();
+            if (a->menu()) collect(a->menu());
+        }
+    };
+    collect(menu.get());
+    const QString joined = labels.join("\n");
+    QVERIFY(joined.contains("Jump to Time..."));
+    QVERIFY(joined.contains("Chapters"));
+    QVERIFY(joined.contains("Bookmarks"));
+    QVERIFY(joined.contains("Secondary Subtitle"));
+    QVERIFY(joined.contains("Browse / Sync Subtitles..."));
+    QVERIFY(joined.contains("Audio Output Device"));
+    QVERIFY(joined.contains("Load External Audio..."));
+    QVERIFY(joined.contains("Pixel Shaders"));
+    QVERIFY(joined.contains("Video Transform"));
+    QVERIFY(joined.contains("Record Stream / Video"));
+    QVERIFY(joined.contains("Playback / System Info..."));
+    QVERIFY(joined.contains("Desktop Wallpaper Mode"));
+    QVERIFY(joined.contains("Window Opacity"));
+    QVERIFY(joined.contains("Skins / Themes"));
 
     w.hide();
 }

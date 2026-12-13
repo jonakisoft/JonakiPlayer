@@ -80,6 +80,22 @@ TitleBarWidget::TitleBarWidget(QWidget* parent)
     m_btnClose->setCustomPressedBackground(QColor(180, 14, 28));
     connect(m_btnClose, &QPushButton::clicked, this, &TitleBarWidget::closeClicked);
     layout->addWidget(m_btnClose);
+
+    const QList<QWidget*> tipWidgets = {m_btnMainMenu, m_btnPin, m_btnMin, m_btnMax, m_btnFullscreen, m_btnClose};
+    for (QWidget* w : tipWidgets) {
+        if (w) w->installEventFilter(this);
+    }
+}
+
+void TitleBarWidget::setTooltipsEnabled(bool enabled) {
+    m_tooltipsEnabled = enabled;
+}
+
+bool TitleBarWidget::eventFilter(QObject* watched, QEvent* event) {
+    if (!m_tooltipsEnabled && event->type() == QEvent::ToolTip) {
+        return true;
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void TitleBarWidget::setTitleText(const QString& title) {

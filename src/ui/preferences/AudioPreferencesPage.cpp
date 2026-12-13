@@ -1,9 +1,12 @@
 #include "AudioPreferencesPage.h"
+#include "../../audio/AudioPresets.h"
+#include "../../playback/IPlaybackEngine.h"
 #include "../../settings/SettingsTransaction.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QGroupBox>
+#include <cmath>
 #include <sstream>
 
 namespace Jonaki {
@@ -16,6 +19,31 @@ AudioPreferencesPage::AudioPreferencesPage(QWidget* parent)
 void AudioPreferencesPage::markDirty() {
     m_dirty = true;
     emit pageModified();
+}
+
+void AudioPreferencesPage::setPlaybackEngine(IPlaybackEngine* engine) {
+    m_engine = engine;
+    populateAudioDevices();
+}
+
+void AudioPreferencesPage::populateAudioDevices() {
+    if (!m_cmbOutputDevice || !m_engine) return;
+    QString currentData = m_cmbOutputDevice->currentData().toString();
+    if (currentData.isEmpty()) currentData = m_cmbOutputDevice->currentText();
+    m_cmbOutputDevice->blockSignals(true);
+    m_cmbOutputDevice->clear();
+    m_cmbOutputDevice->addItem("Default (Auto)", "auto");
+    for (const auto& dev : m_engine->getAudioDevices()) {
+        QString label = dev.description.empty()
+                            ? QString::fromStdString(dev.name)
+                            : QString("%1 (%2)").arg(QString::fromStdString(dev.description),
+                                                     QString::fromStdString(dev.name));
+        m_cmbOutputDevice->addItem(label, QString::fromStdString(dev.name));
+    }
+    int idx = m_cmbOutputDevice->findData(currentData);
+    if (idx < 0) idx = m_cmbOutputDevice->findText(currentData, Qt::MatchContains);
+    if (idx >= 0) m_cmbOutputDevice->setCurrentIndex(idx);
+    m_cmbOutputDevice->blockSignals(false);
 }
 
 void AudioPreferencesPage::setupUi() {
@@ -84,7 +112,9 @@ void AudioPreferencesPage::setupUi() {
     auto* topH = new QHBoxLayout();
     m_chkEqualizerEnabled = new QCheckBox("Enable 10-band graphic equalizer (Shift+E)", grp2);
     m_cmbEqPresets = new QComboBox(grp2);
-    m_cmbEqPresets->addItems({"Flat (Default)", "Rock", "Pop", "Classical", "Jazz", "Vocal"});
+    for (const auto& pr : getBuiltinEqPresets()) {
+        m_cmbEqPresets->addItem(pr.name);
+    }
     m_btnResetEq = new QPushButton("Reset (0 dB)", grp2);
     topH->addWidget(m_chkEqualizerEnabled);
     topH->addStretch();
@@ -137,17 +167,10 @@ void AudioPreferencesPage::setupUi() {
     });
 
     connect(m_cmbEqPresets, &QComboBox::currentIndexChanged, this, [this](int idx) {
-        const int presets[][10] = {
-            {0, 0, 0, 0, 0, 0, 0, 0, 0, 0},         // Flat
-            {5, 3, -1, -2, -1, 2, 4, 6, 7, 7},       // Rock
-            {-1, 1, 3, 4, 3, 0, -1, 1, 3, 4},       // Pop
-            {5, 4, 3, 2, -2, -2, 0, 2, 3, 4},       // Classical
-            {3, 2, 0, 2, -1, -1, 0, 1, 3, 4},       // Jazz
-            {-2, -3, -1, 2, 4, 4, 3, 1, -1, -2}     // Vocal
-        };
-        if (idx >= 0 && idx < 6) {
+        const auto& presets = getBuiltinEqPresets();
+        if (idx >= 0 && idx < static_cast<int>(presets.size())) {
             for (int i = 0; i < 10; ++i) {
-                m_eqSliders[i]->setValue(presets[idx][i]);
+                m_eqSliders[i]->setValue(static_cast<int>(std::lround(presets[idx].bands[i])));
             }
             markDirty();
         }
@@ -200,7 +223,12 @@ void AudioPreferencesPage::showSubPage(int subPageIndex) {
 }
 
 void AudioPreferencesPage::loadFrom(const SettingsTransaction& tx) {
-    m_cmbOutputDevice->setCurrentText(QString::fromStdString(tx.getString("Audio", "OutputDevice", "Default (DirectSound / WASAPI Auto)")));
+    populateAudioDevices();
+    QString savedDev = QString::fromStdString(tx.getString("Audio", "OutputDevice", "auto"));
+    int dIdx = m_cmbOutputDevice->findData(savedDev);
+    if (dIdx < 0) dIdx = m_cmbOutputDevice->findText(savedDev, Qt::MatchContains);
+    if (dIdx >= 0) m_cmbOutputDevice->setCurrentIndex(dIdx);
+    else m_cmbOutputDevice->setCurrentText(savedDev);
     m_cmbSpeakerChannels->setCurrentText(QString::fromStdString(tx.getString("Audio", "SpeakerChannels", "Stereo (2.0 channels)")));
     m_chkExpandStereo->setChecked(tx.getBool("Audio", "ExpandStereo", false));
 
@@ -231,7 +259,9 @@ void AudioPreferencesPage::loadFrom(const SettingsTransaction& tx) {
 }
 
 void AudioPreferencesPage::saveTo(SettingsTransaction& tx) {
-    tx.setString("Audio", "OutputDevice", m_cmbOutputDevice->currentText().toStdString());
+    QString devId = m_cmbOutputDevice->currentData().toString();
+    if (devId.isEmpty()) devId = m_cmbOutputDevice->currentText();
+    tx.setString("Audio", "OutputDevice", devId.toStdString());
     tx.setString("Audio", "SpeakerChannels", m_cmbSpeakerChannels->currentText().toStdString());
     tx.setBool("Audio", "ExpandStereo", m_chkExpandStereo->isChecked());
 
@@ -255,7 +285,7 @@ void AudioPreferencesPage::saveTo(SettingsTransaction& tx) {
 }
 
 void AudioPreferencesPage::resetToDefaults(SettingsTransaction& tx) {
-    tx.setString("Audio", "OutputDevice", "Default (DirectSound / WASAPI Auto)");
+    tx.setString("Audio", "OutputDevice", "auto");
     tx.setString("Audio", "SpeakerChannels", "Stereo (2.0 channels)");
     tx.setBool("Audio", "ExpandStereo", false);
     tx.setBool("Audio", "Normalization", false);

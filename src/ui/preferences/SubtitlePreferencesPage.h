@@ -39,10 +39,15 @@ private:
     QSpinBox* m_spnFontSize = nullptr;
     QComboBox* m_cmbFontColor = nullptr;
     QSpinBox* m_spnBorderSize = nullptr;
+    QCheckBox* m_chkBold = nullptr;
+    QCheckBox* m_chkItalic = nullptr;
+    QCheckBox* m_chkOpaqueBox = nullptr;
+    QSpinBox* m_spnShadowOffset = nullptr;
 
     // Sub-page 2: Sync & Placement (Dialog 374)
     QDoubleSpinBox* m_spnDelayStep = nullptr;
     QSpinBox* m_spnVerticalMargin = nullptr;
+    QCheckBox* m_chkRenderInMargins = nullptr;
 
     bool m_dirty = false;
     void markDirty();

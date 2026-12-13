@@ -69,6 +69,19 @@ find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
     pkg_check_modules(MPV QUIET mpv)
     pkg_check_modules(SQLITE3 QUIET sqlite3)
+    pkg_check_modules(FFMPEG QUIET libavformat libavcodec libavutil libswscale)
+endif()
+
+if(NOT FFMPEG_FOUND)
+    find_path(FFMPEG_INCLUDE_DIRS NAMES libavformat/avformat.h)
+    find_library(AVFORMAT_LIBRARY NAMES avformat)
+    find_library(AVCODEC_LIBRARY NAMES avcodec)
+    find_library(AVUTIL_LIBRARY NAMES avutil)
+    find_library(SWSCALE_LIBRARY NAMES swscale)
+    if(FFMPEG_INCLUDE_DIRS AND AVFORMAT_LIBRARY AND AVCODEC_LIBRARY AND AVUTIL_LIBRARY AND SWSCALE_LIBRARY)
+        set(FFMPEG_FOUND TRUE)
+        set(FFMPEG_LIBRARIES ${AVFORMAT_LIBRARY} ${AVCODEC_LIBRARY} ${AVUTIL_LIBRARY} ${SWSCALE_LIBRARY})
+    endif()
 endif()
 
 if(NOT SQLITE3_FOUND)
@@ -191,6 +204,8 @@ set(PLAYBACK_SOURCES
 set(VIDEO_SOURCES
     src/video/VideoOpenGLWidget.cpp
     src/video/VideoOpenGLWidget.h
+    src/video/ThumbnailExtractor.cpp
+    src/video/ThumbnailExtractor.h
 )
 
 set(PLAYLIST_SOURCES
@@ -202,6 +217,8 @@ set(PLAYLIST_SOURCES
     src/playlist/PlaylistModel.h
     src/playlist/PlaylistController.cpp
     src/playlist/PlaylistController.h
+    src/playlist/BookmarkManager.cpp
+    src/playlist/BookmarkManager.h
 )
 
 set(SUBTITLE_SOURCES
@@ -248,6 +265,12 @@ set(UI_SOURCES
     src/ui/FrameCaptureHelper.h
     src/ui/OpenUrlDialog.cpp
     src/ui/OpenUrlDialog.h
+    src/ui/JumpToTimeDialog.cpp
+    src/ui/JumpToTimeDialog.h
+    src/ui/MediaInfoDialog.cpp
+    src/ui/MediaInfoDialog.h
+    src/ui/SubtitleBrowserDialog.cpp
+    src/ui/SubtitleBrowserDialog.h
     src/ui/ControlBoxDialog.cpp
     src/ui/ControlBoxDialog.h
     src/ui/PreferencesDialog.cpp
@@ -327,6 +350,12 @@ target_link_libraries(JonakiPlayer PRIVATE
 )
 
 target_compile_definitions(JonakiPlayer PRIVATE HAVE_MPV=1)
+if(FFMPEG_FOUND)
+    target_include_directories(JonakiPlayer PRIVATE ${FFMPEG_INCLUDE_DIRS})
+    target_link_libraries(JonakiPlayer PRIVATE ${FFMPEG_LIBRARIES})
+    target_compile_definitions(JonakiPlayer PRIVATE HAVE_FFMPEG=1)
+    message(STATUS "Found FFmpeg libraries for ThumbnailExtractor")
+endif()
 
 # Platform specific configurations
 if(WIN32)
@@ -337,8 +366,9 @@ elseif(UNIX AND NOT APPLE)
     target_link_libraries(JonakiPlayer PRIVATE Threads::Threads GL)
 endif()
 
-# Copy native clean-room themes into build directory for local execution and testing
+# Copy native clean-room themes and GLSL shaders into build directory for local execution and testing
 file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/resources/themes/ DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/themes)
+file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/resources/shaders/ DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/shaders)
 
 # Enable Testing
 enable_testing()
@@ -355,6 +385,7 @@ install(DIRECTORY resources/skins/ DESTINATION ${CMAKE_INSTALL_DATADIR}/jonaki/s
         PATTERN "Main.png" EXCLUDE
 )
 install(DIRECTORY resources/themes/ DESTINATION ${CMAKE_INSTALL_DATADIR}/jonaki/themes)
+install(DIRECTORY resources/shaders/ DESTINATION ${CMAKE_INSTALL_DATADIR}/jonaki/shaders)
 install(FILES LICENSE packaging/THIRD_PARTY_NOTICES.txt DESTINATION ${CMAKE_INSTALL_DOCDIR})
 
 if(UNIX AND NOT APPLE)

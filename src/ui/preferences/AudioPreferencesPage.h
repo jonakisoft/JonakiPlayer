@@ -13,11 +13,15 @@
 
 namespace Jonaki {
 
+class IPlaybackEngine;
+
 class AudioPreferencesPage : public PreferencesPageBase {
     Q_OBJECT
 
 public:
     explicit AudioPreferencesPage(QWidget* parent = nullptr);
+
+    void setPlaybackEngine(IPlaybackEngine* engine);
 
     void loadFrom(const SettingsTransaction& tx) override;
     void saveTo(SettingsTransaction& tx) override;
@@ -52,7 +56,9 @@ private:
     QCheckBox* m_chkPassThrough = nullptr;
 
     bool m_dirty = false;
+    IPlaybackEngine* m_engine = nullptr;
     void markDirty();
+    void populateAudioDevices();
 };
 
 } // namespace Jonaki

@@ -3,10 +3,13 @@
 #include <QWidget>
 #include <QSlider>
 #include <QLabel>
+#include <vector>
 #include "SkinThemeModel.h"
 #include "SkinButton.h"
 
 namespace Jonaki {
+
+class ThumbnailExtractor;
 
 class BottomControlBar : public QWidget {
     Q_OBJECT
@@ -20,6 +23,10 @@ public:
     void setMuted(bool muted);
     void setPlaylistOpen(bool open);
     void setLoopPoints(double aSec, double bSec, double totalSec);
+    void setChapters(const std::vector<double>& chapterTimesSec);
+    void setBufferedDuration(double bufferedSec);
+    void setThumbnailMediaPath(const QString& path);
+    void setTooltipsEnabled(bool enabled);
     void applyTheme(const SkinThemeModel& model);
 
     SkinButton* playButton() const { return m_btnPlay; }
@@ -81,10 +88,19 @@ private:
     bool m_volHovered = false;
     bool m_seekDragging = false;
     bool m_volDragging = false;
+    bool m_tooltipsEnabled = true;
     double m_loopASec = -1.0;
     double m_loopBSec = -1.0;
     double m_lastCurrentSec = 0.0;
     double m_totalDurationSec = 0.0;
+    double m_bufferedDurationSec = 0.0;
+    std::vector<double> m_chapterTimesSec;
+
+    ThumbnailExtractor* m_thumbExtractor = nullptr;
+    QWidget* m_thumbPopup = nullptr;
+    QLabel* m_thumbImageLbl = nullptr;
+    QLabel* m_thumbTimeLbl = nullptr;
+    double m_lastHoverSec = -1.0;
 
     ThemePalette m_palette;
 };

@@ -1,4 +1,5 @@
 #include "VideoPreferencesPage.h"
+#include "../../playback/IPlaybackEngine.h"
 #include "../../settings/SettingsTransaction.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -15,6 +16,30 @@ VideoPreferencesPage::VideoPreferencesPage(QWidget* parent)
 void VideoPreferencesPage::markDirty() {
     m_dirty = true;
     emit pageModified();
+}
+
+void VideoPreferencesPage::setPlaybackEngine(IPlaybackEngine* engine) {
+    m_engine = engine;
+    updateHwdecStatus();
+}
+
+void VideoPreferencesPage::updateHwdecStatus() {
+    if (!m_lblActiveHwdec) return;
+    if (!m_engine) {
+        m_lblActiveHwdec->setText("Active hardware decoder: None (Software)");
+        return;
+    }
+    std::string active = m_engine->getActiveHwdecDecoder();
+    std::string codec = m_engine->getVideoCodec();
+    if (active.empty() || active == "no") {
+        QString txt = "Active hardware decoder: None (Software)";
+        if (!codec.empty()) txt += QString(" [%1]").arg(QString::fromStdString(codec));
+        m_lblActiveHwdec->setText(txt);
+    } else {
+        QString txt = QString("Active hardware decoder: %1").arg(QString::fromStdString(active));
+        if (!codec.empty()) txt += QString(" [%1]").arg(QString::fromStdString(codec));
+        m_lblActiveHwdec->setText(txt);
+    }
 }
 
 void VideoPreferencesPage::setupUi() {
@@ -168,6 +193,7 @@ void VideoPreferencesPage::showSubPage(int subPageIndex) {
     if (subPageIndex >= 0 && subPageIndex < m_subStack->count()) {
         m_subStack->setCurrentIndex(subPageIndex);
     }
+    updateHwdecStatus();
 }
 
 void VideoPreferencesPage::loadFrom(const SettingsTransaction& tx) {

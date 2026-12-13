@@ -6,6 +6,9 @@
 #include <algorithm>
 #include <filesystem>
 #include <cmath>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace Jonaki {
 
@@ -69,6 +72,9 @@ bool MpvPlaybackEngine::initialize() {
     mpv_observe_property(m_mpv, 10, "ab-loop-a", MPV_FORMAT_STRING);
     mpv_observe_property(m_mpv, 11, "ab-loop-b", MPV_FORMAT_STRING);
     mpv_observe_property(m_mpv, 12, "eof-reached", MPV_FORMAT_FLAG);
+    mpv_observe_property(m_mpv, 13, "chapter-list", MPV_FORMAT_NODE);
+    mpv_observe_property(m_mpv, 14, "chapter", MPV_FORMAT_INT64);
+    mpv_observe_property(m_mpv, 15, "demuxer-cache-duration", MPV_FORMAT_DOUBLE);
 
     int status = mpv_initialize(m_mpv);
     if (status < 0) {
@@ -196,6 +202,7 @@ void MpvPlaybackEngine::shutdown() {
     }
 
     Logger::info("libmpv engine shut down cleanly.");
+    updateScreenSaverInhibit(PlaybackState::Stopped);
 }
 
 void MpvPlaybackEngine::eventLoopWorker() {
@@ -236,6 +243,7 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
             Logger::info("Media file loaded and demuxed successfully.");
             if (!m_shuttingDown.load(std::memory_order_acquire)) {
                 updateTracks();
+                updateChapters();
             }
             break;
         }
@@ -491,6 +499,18 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
                         }
                     }
                 }
+            } else if (std::strcmp(prop->name, "chapter-list") == 0) {
+                updateChapters();
+            } else if (std::strcmp(prop->name, "chapter") == 0) {
+                if (prop->format == MPV_FORMAT_INT64) {
+                    std::lock_guard<std::mutex> lock(m_stateMutex);
+                    m_currentChapter = static_cast<int>(*static_cast<int64_t*>(prop->data));
+                }
+            } else if (std::strcmp(prop->name, "demuxer-cache-duration") == 0) {
+                if (prop->format == MPV_FORMAT_DOUBLE) {
+                    std::lock_guard<std::mutex> lock(m_stateMutex);
+                    m_bufferedDuration = *static_cast<double*>(prop->data);
+                }
             }
             break;
         }
@@ -551,6 +571,49 @@ void MpvPlaybackEngine::updateTracks() {
 #endif
 }
 
+void MpvPlaybackEngine::updateChapters() {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    mpv_node node;
+    if (mpv_get_property(m_mpv, "chapter-list", MPV_FORMAT_NODE, &node) >= 0) {
+        std::vector<ChapterInfo> chapters;
+        if (node.format == MPV_FORMAT_NODE_ARRAY && node.u.list) {
+            for (int i = 0; i < node.u.list->num; ++i) {
+                mpv_node* item = &node.u.list->values[i];
+                if (item->format == MPV_FORMAT_NODE_MAP && item->u.list) {
+                    ChapterInfo ch;
+                    ch.index = i;
+                    for (int j = 0; j < item->u.list->num; ++j) {
+                        const char* key = item->u.list->keys[j];
+                        mpv_node* val = &item->u.list->values[j];
+                        if (std::strcmp(key, "title") == 0 && val->format == MPV_FORMAT_STRING) {
+                            ch.title = val->u.string;
+                        } else if (std::strcmp(key, "time") == 0 && val->format == MPV_FORMAT_DOUBLE) {
+                            ch.timeSec = val->u.double_;
+                        }
+                    }
+                    if (ch.title.empty()) {
+                        ch.title = "Chapter " + std::to_string(i + 1);
+                    }
+                    chapters.push_back(std::move(ch));
+                }
+            }
+        }
+        mpv_free_node_contents(&node);
+        {
+            std::lock_guard<std::mutex> lock(m_stateMutex);
+            m_chapters = chapters;
+        }
+        ChaptersChangedCallback cb;
+        {
+            std::lock_guard<std::mutex> lock(m_callbackMutex);
+            cb = m_onChaptersChanged;
+        }
+        if (cb) cb(chapters);
+    }
+#endif
+}
+
 bool MpvPlaybackEngine::loadMedia(const std::string& pathOrUrl) {
     if (!m_initialized.load()) {
         if (!initialize()) {
@@ -565,6 +628,7 @@ bool MpvPlaybackEngine::loadMedia(const std::string& pathOrUrl) {
     if (m_mpv) {
         mpv_set_property_string(m_mpv, "ab-loop-a", "no");
         mpv_set_property_string(m_mpv, "ab-loop-b", "no");
+        mpv_set_property_string(m_mpv, "secondary-sid", "no");
     }
 #endif
 
@@ -574,6 +638,10 @@ bool MpvPlaybackEngine::loadMedia(const std::string& pathOrUrl) {
         m_loopA = -1.0;
         m_loopB = -1.0;
         m_loopActive = false;
+        m_chapters.clear();
+        m_currentChapter = -1;
+        m_bufferedDuration = 0.0;
+        m_secondarySubId = -1;
     }
 
 #if defined(HAVE_MPV)
@@ -677,12 +745,19 @@ void MpvPlaybackEngine::seek(double seconds, bool exact) {
 }
 
 void MpvPlaybackEngine::seekRelative(double seconds) {
+    seekRelativeWithMode(seconds, true);
+}
+
+void MpvPlaybackEngine::seekRelativeWithMode(double seconds, bool keyframe) {
 #if defined(HAVE_MPV)
     if (m_mpv) {
         std::string secStr = std::to_string(seconds);
-        const char* cmd[] = {"seek", secStr.c_str(), "relative", nullptr};
+        const char* flags = keyframe ? "relative+keyframes" : "relative+exact";
+        const char* cmd[] = {"seek", secStr.c_str(), flags, nullptr};
         mpv_command_async(m_mpv, 0, cmd);
     }
+#else
+    (void)keyframe;
 #endif
     std::lock_guard<std::mutex> lock(m_stateMutex);
     m_currentTime += seconds;
@@ -1547,6 +1622,11 @@ void MpvPlaybackEngine::clearOnEndOfFile() {
     m_endOfFileListeners.clear();
 }
 
+void MpvPlaybackEngine::setOnChaptersChanged(ChaptersChangedCallback cb) {
+    std::lock_guard<std::mutex> lock(m_callbackMutex);
+    m_onChaptersChanged = std::move(cb);
+}
+
 void MpvPlaybackEngine::setVideoRotation(int degrees) {
     int norm = ((degrees % 360) + 360) % 360;
 #if defined(HAVE_MPV)
@@ -1571,6 +1651,70 @@ void MpvPlaybackEngine::setAutoRotate(bool enabled) {
     }
 #else
     (void)enabled;
+#endif
+}
+
+void MpvPlaybackEngine::setColorRange(const std::string& range) {
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        std::string val = "auto";
+        if (range.find("Limited") != std::string::npos || range == "limited") val = "limited";
+        else if (range.find("Full") != std::string::npos || range == "full") val = "full";
+        mpv_set_property_string(m_mpv, "video-output-levels", val.c_str());
+    }
+#else
+    (void)range;
+#endif
+}
+
+void MpvPlaybackEngine::setNetworkCacheKb(int kb) {
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        int64_t bytes = static_cast<int64_t>(std::clamp(kb, 512, 131072)) * 1024LL;
+        mpv_set_property_async(m_mpv, 0, "demuxer-max-bytes", MPV_FORMAT_INT64, &bytes);
+    }
+#else
+    (void)kb;
+#endif
+}
+
+void MpvPlaybackEngine::setDecoderThreads(int threads) {
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        int64_t val = std::max(0, threads);
+        mpv_set_property_async(m_mpv, 0, "vd-lavc-threads", MPV_FORMAT_INT64, &val);
+    }
+#else
+    (void)threads;
+#endif
+}
+
+void MpvPlaybackEngine::setPreventScreenSaver(bool prevent) {
+    PlaybackState st = PlaybackState::Stopped;
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_preventScreenSaver = prevent;
+        st = m_state;
+    }
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        mpv_set_property_string(m_mpv, "stop-screensaver", prevent ? "yes" : "no");
+    }
+#endif
+    updateScreenSaverInhibit(st);
+}
+
+void MpvPlaybackEngine::updateScreenSaverInhibit(PlaybackState state) {
+#ifdef _WIN32
+    bool inhibit = false;
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        inhibit = m_preventScreenSaver && (state == PlaybackState::Playing);
+    }
+    SetThreadExecutionState(inhibit ? (ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED)
+                                    : ES_CONTINUOUS);
+#else
+    (void)state;
 #endif
 }
 
@@ -1751,7 +1895,369 @@ void MpvPlaybackEngine::setSubtitleStyle(const std::string& fontName, int fontSi
 #endif
 }
 
+void MpvPlaybackEngine::setSubtitleStyleExtended(bool bold, bool italic, bool opaqueBox, int shadowOffset, bool renderInMargins) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    mpv_set_property_string(m_mpv, "sub-bold", bold ? "yes" : "no");
+    mpv_set_property_string(m_mpv, "sub-italic", italic ? "yes" : "no");
+    mpv_set_property_string(m_mpv, "sub-border-style", opaqueBox ? "opaque-box" : "outline-and-shadow");
+    double sh = static_cast<double>(std::clamp(shadowOffset, 0, 12));
+    mpv_set_property_async(m_mpv, 0, "sub-shadow-offset", MPV_FORMAT_DOUBLE, &sh);
+    mpv_set_property_string(m_mpv, "sub-use-margins", renderInMargins ? "yes" : "no");
+#else
+    (void)bold; (void)italic; (void)opaqueBox; (void)shadowOffset; (void)renderInMargins;
+#endif
+}
+
+bool MpvPlaybackEngine::selectSecondarySubtitle(int trackId) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return false;
+    if (trackId <= 0) {
+        mpv_set_property_string(m_mpv, "secondary-sid", "no");
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_secondarySubId = -1;
+        return true;
+    }
+    int64_t tid = trackId;
+    int err = mpv_set_property_async(m_mpv, 0, "secondary-sid", MPV_FORMAT_INT64, &tid);
+    if (err >= 0) {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_secondarySubId = trackId;
+        return true;
+    }
+    return false;
+#else
+    (void)trackId;
+    return false;
+#endif
+}
+
+int MpvPlaybackEngine::getSecondarySubtitleId() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_secondarySubId;
+}
+
+void MpvPlaybackEngine::reloadSubtitles() {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    const char* cmd[] = {"sub-reload", nullptr};
+    mpv_command_async(m_mpv, 0, cmd);
+#endif
+}
+
+void MpvPlaybackEngine::loadExternalAudio(const std::string& audioPath) {
+    if (audioPath.empty()) return;
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    const char* cmd[] = {"audio-add", audioPath.c_str(), "select", nullptr};
+    int err = mpv_command(m_mpv, cmd);
+    if (err < 0) {
+        Logger::error("Failed to load external audio: " + std::string(mpv_error_string(err)));
+    } else {
+        updateTracks();
+    }
+#endif
+}
+
+std::vector<ChapterInfo> MpvPlaybackEngine::getChapters() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_chapters;
+}
+
+int MpvPlaybackEngine::getCurrentChapter() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_currentChapter;
+}
+
+void MpvPlaybackEngine::jumpToChapter(int index) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    int64_t ch = index;
+    mpv_set_property_async(m_mpv, 0, "chapter", MPV_FORMAT_INT64, &ch);
+#else
+    (void)index;
+#endif
+}
+
+double MpvPlaybackEngine::getBufferedDuration() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_bufferedDuration;
+}
+
+MediaDetailedInfo MpvPlaybackEngine::getDetailedMediaInfo() const {
+    MediaDetailedInfo info;
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        info.filePath = m_currentMediaUri;
+        info.videoCodec = m_videoCodec;
+        info.hwdecCurrent = m_hwdecActive;
+    }
+#if defined(HAVE_MPV)
+    if (!m_mpv) return info;
+
+    auto readStr = [&](const char* prop) -> std::string {
+        char* s = mpv_get_property_string(m_mpv, prop);
+        if (!s) return {};
+        std::string res(s);
+        mpv_free(s);
+        return res;
+    };
+    auto readI64 = [&](const char* prop) -> int64_t {
+        int64_t v = 0;
+        return (mpv_get_property(m_mpv, prop, MPV_FORMAT_INT64, &v) >= 0) ? v : 0;
+    };
+    auto readDbl = [&](const char* prop) -> double {
+        double v = 0.0;
+        return (mpv_get_property(m_mpv, prop, MPV_FORMAT_DOUBLE, &v) >= 0 && !std::isnan(v)) ? v : 0.0;
+    };
+
+    std::string p = readStr("path");
+    if (!p.empty()) info.filePath = p;
+    info.fileFormat = readStr("file-format");
+    info.fileSizeBytes = readI64("file-size");
+    info.mediaTitle = readStr("media-title");
+    info.demuxer = readStr("current-demuxer");
+    info.videoCodec = readStr("video-codec");
+    info.videoWidth = static_cast<int>(readI64("video-params/w"));
+    info.videoHeight = static_cast<int>(readI64("video-params/h"));
+    info.fps = readDbl("estimated-vf-fps");
+    info.pixelFormat = readStr("video-params/pixelformat");
+    info.videoBitrate = readI64("video-bitrate");
+    info.hwdecCurrent = readStr("hwdec-current");
+    info.audioCodec = readStr("audio-codec");
+    info.audioSampleRate = static_cast<int>(readI64("audio-params/samplerate"));
+    info.audioChannels = static_cast<int>(readI64("audio-params/channel-count"));
+    info.audioFormat = readStr("audio-params/format");
+    info.audioBitrate = readI64("audio-bitrate");
+
+    mpv_node metaNode;
+    if (mpv_get_property(m_mpv, "metadata", MPV_FORMAT_NODE, &metaNode) >= 0) {
+        if (metaNode.format == MPV_FORMAT_NODE_MAP && metaNode.u.list) {
+            for (int i = 0; i < metaNode.u.list->num; ++i) {
+                const char* k = metaNode.u.list->keys[i];
+                mpv_node* v = &metaNode.u.list->values[i];
+                if (k && v && v->format == MPV_FORMAT_STRING && v->u.string) {
+                    info.metadata.emplace_back(k, v->u.string);
+                }
+            }
+        }
+        mpv_free_node_contents(&metaNode);
+    }
+#endif
+    return info;
+}
+
+std::vector<AudioDeviceInfo> MpvPlaybackEngine::getAudioDevices() const {
+    std::vector<AudioDeviceInfo> devices;
+#if defined(HAVE_MPV)
+    if (!m_mpv) return devices;
+    mpv_node node;
+    if (mpv_get_property(m_mpv, "audio-device-list", MPV_FORMAT_NODE, &node) >= 0) {
+        if (node.format == MPV_FORMAT_NODE_ARRAY && node.u.list) {
+            for (int i = 0; i < node.u.list->num; ++i) {
+                mpv_node* item = &node.u.list->values[i];
+                if (item->format == MPV_FORMAT_NODE_MAP && item->u.list) {
+                    AudioDeviceInfo dev;
+                    for (int j = 0; j < item->u.list->num; ++j) {
+                        const char* k = item->u.list->keys[j];
+                        mpv_node* v = &item->u.list->values[j];
+                        if (std::strcmp(k, "name") == 0 && v->format == MPV_FORMAT_STRING) {
+                            dev.name = v->u.string;
+                        } else if (std::strcmp(k, "description") == 0 && v->format == MPV_FORMAT_STRING) {
+                            dev.description = v->u.string;
+                        }
+                    }
+                    if (!dev.name.empty()) {
+                        devices.push_back(std::move(dev));
+                    }
+                }
+            }
+        }
+        mpv_free_node_contents(&node);
+    }
+#endif
+    return devices;
+}
+
+void MpvPlaybackEngine::setAudioDevice(const std::string& deviceName) {
+    std::string target = deviceName.empty() ? "auto" : deviceName;
+    if (target.rfind("Default", 0) == 0) target = "auto";
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        mpv_set_property_string(m_mpv, "audio-device", target.c_str());
+    }
+#endif
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    m_audioDevice = target;
+}
+
+std::string MpvPlaybackEngine::getAudioDevice() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_audioDevice;
+}
+
+void MpvPlaybackEngine::setSpeakerChannels(const std::string& channels, bool expandStereo) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    std::string chVal = "auto-safe";
+    if (channels.find("Mono") != std::string::npos || channels == "mono") chVal = "mono";
+    else if (channels.find("5.1") != std::string::npos) chVal = "5.1";
+    else if (channels.find("7.1") != std::string::npos) chVal = "7.1";
+    else if (channels.find("Stereo") != std::string::npos || channels == "stereo") {
+        chVal = expandStereo ? "5.1" : "stereo";
+    }
+    mpv_set_property_string(m_mpv, "audio-channels", chVal.c_str());
+#else
+    (void)channels; (void)expandStereo;
+#endif
+}
+
+void MpvPlaybackEngine::setAudioPassthrough(bool enabled) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    mpv_set_property_string(m_mpv, "audio-spdif", enabled ? "ac3,dts,eac3,truehd,dts-hd" : "");
+#else
+    (void)enabled;
+#endif
+}
+
+void MpvPlaybackEngine::setHttpOptions(const std::string& userAgent, const std::string& referer, const std::string& headers) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    if (!userAgent.empty()) {
+        mpv_set_property_string(m_mpv, "user-agent", userAgent.c_str());
+    }
+    if (!referer.empty()) {
+        mpv_set_property_string(m_mpv, "referrer", referer.c_str());
+    }
+    if (!headers.empty()) {
+        mpv_set_property_string(m_mpv, "http-header-fields", headers.c_str());
+    }
+#else
+    (void)userAgent; (void)referer; (void)headers;
+#endif
+}
+
+void MpvPlaybackEngine::applyVideoFilters() {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    std::string vf;
+    if (m_flipH && m_flipV) vf = "hflip,vflip";
+    else if (m_flipH) vf = "hflip";
+    else if (m_flipV) vf = "vflip";
+    mpv_set_property_string(m_mpv, "vf", vf.c_str());
+#endif
+}
+
+void MpvPlaybackEngine::setVideoFlip(bool horizontal, bool vertical) {
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_flipH = horizontal;
+        m_flipV = vertical;
+    }
+    applyVideoFilters();
+}
+
+bool MpvPlaybackEngine::isVideoFlipHorizontal() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_flipH;
+}
+
+bool MpvPlaybackEngine::isVideoFlipVertical() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_flipV;
+}
+
+void MpvPlaybackEngine::setVideoStretch(double scaleX, double scaleY) {
+    double sx = std::clamp(scaleX, 0.25, 4.0);
+    double sy = std::clamp(scaleY, 0.25, 4.0);
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        mpv_set_property_async(m_mpv, 0, "video-scale-x", MPV_FORMAT_DOUBLE, &sx);
+        mpv_set_property_async(m_mpv, 0, "video-scale-y", MPV_FORMAT_DOUBLE, &sy);
+    }
+#endif
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    m_videoScaleX = sx;
+    m_videoScaleY = sy;
+}
+
+double MpvPlaybackEngine::getVideoScaleX() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_videoScaleX;
+}
+
+double MpvPlaybackEngine::getVideoScaleY() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_videoScaleY;
+}
+
+void MpvPlaybackEngine::setGlslShaders(const std::vector<std::string>& shaderPaths) {
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_glslShaders = shaderPaths;
+    }
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    if (shaderPaths.empty()) {
+        mpv_set_property_string(m_mpv, "glsl-shaders", "");
+        return;
+    }
+    std::vector<mpv_node> items(shaderPaths.size());
+    for (size_t i = 0; i < shaderPaths.size(); ++i) {
+        items[i].format = MPV_FORMAT_STRING;
+        items[i].u.string = const_cast<char*>(shaderPaths[i].c_str());
+    }
+    mpv_node_list list{};
+    list.num = static_cast<int>(items.size());
+    list.values = items.data();
+    mpv_node arr{};
+    arr.format = MPV_FORMAT_NODE_ARRAY;
+    arr.u.list = &list;
+    mpv_set_property(m_mpv, "glsl-shaders", MPV_FORMAT_NODE, &arr);
+#endif
+}
+
+std::vector<std::string> MpvPlaybackEngine::getGlslShaders() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_glslShaders;
+}
+
+bool MpvPlaybackEngine::startRecording(const std::string& outputPath) {
+    if (outputPath.empty()) return false;
+#if defined(HAVE_MPV)
+    if (!m_mpv) return false;
+    int err = mpv_set_property_string(m_mpv, "stream-record", outputPath.c_str());
+    if (err < 0) {
+        Logger::error("Failed to start recording: " + std::string(mpv_error_string(err)));
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    m_recording = true;
+    return true;
+#else
+    (void)outputPath;
+    return false;
+#endif
+}
+
+void MpvPlaybackEngine::stopRecording() {
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        mpv_set_property_string(m_mpv, "stream-record", "");
+    }
+#endif
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    m_recording = false;
+}
+
+bool MpvPlaybackEngine::isRecording() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_recording;
+}
+
 void MpvPlaybackEngine::notifyStateChanged(PlaybackState state) {
+    updateScreenSaverInhibit(state);
     std::vector<StateChangedCallback> listeners;
     {
         std::lock_guard<std::mutex> lock(m_callbackMutex);

@@ -69,11 +69,23 @@ void SubtitlePreferencesPage::setupUi() {
     m_spnBorderSize->setValue(2);
     m_spnBorderSize->setSuffix(" px");
 
+    m_chkBold = new QCheckBox("Bold", grp1);
+    m_chkItalic = new QCheckBox("Italic", grp1);
+    m_chkOpaqueBox = new QCheckBox("Opaque background box", grp1);
+    m_spnShadowOffset = new QSpinBox(grp1);
+    m_spnShadowOffset->setRange(0, 10);
+    m_spnShadowOffset->setValue(1);
+    m_spnShadowOffset->setSuffix(" px");
+
     f1->addRow("", m_chkShowSubtitles);
     f1->addRow("Subtitle Font Family:", m_fntSubtitleFont);
     f1->addRow("Font Size:", m_spnFontSize);
     f1->addRow("Font Color:", m_cmbFontColor);
     f1->addRow("Border / Outline Thickness:", m_spnBorderSize);
+    f1->addRow("Shadow Depth:", m_spnShadowOffset);
+    f1->addRow("", m_chkBold);
+    f1->addRow("", m_chkItalic);
+    f1->addRow("", m_chkOpaqueBox);
     l1->addWidget(grp1);
     l1->addStretch();
 
@@ -96,9 +108,11 @@ void SubtitlePreferencesPage::setupUi() {
     m_spnVerticalMargin->setRange(0, 100);
     m_spnVerticalMargin->setValue(90);
     m_spnVerticalMargin->setSuffix(" % (from top)");
+    m_chkRenderInMargins = new QCheckBox("Render subtitles in bottom black margins when available", grp2);
 
     f2->addRow("Delay Adjustment Step:", m_spnDelayStep);
     f2->addRow("Vertical Position Margin:", m_spnVerticalMargin);
+    f2->addRow("", m_chkRenderInMargins);
     l2->addWidget(grp2);
     l2->addStretch();
 
@@ -117,8 +131,13 @@ void SubtitlePreferencesPage::setupUi() {
     connect(m_spnFontSize, &QSpinBox::valueChanged, this, &SubtitlePreferencesPage::markDirty);
     connect(m_cmbFontColor, &QComboBox::currentIndexChanged, this, &SubtitlePreferencesPage::markDirty);
     connect(m_spnBorderSize, &QSpinBox::valueChanged, this, &SubtitlePreferencesPage::markDirty);
+    connect(m_chkBold, &QCheckBox::toggled, this, &SubtitlePreferencesPage::markDirty);
+    connect(m_chkItalic, &QCheckBox::toggled, this, &SubtitlePreferencesPage::markDirty);
+    connect(m_chkOpaqueBox, &QCheckBox::toggled, this, &SubtitlePreferencesPage::markDirty);
+    connect(m_spnShadowOffset, &QSpinBox::valueChanged, this, &SubtitlePreferencesPage::markDirty);
     connect(m_spnDelayStep, &QDoubleSpinBox::valueChanged, this, &SubtitlePreferencesPage::markDirty);
     connect(m_spnVerticalMargin, &QSpinBox::valueChanged, this, &SubtitlePreferencesPage::markDirty);
+    connect(m_chkRenderInMargins, &QCheckBox::toggled, this, &SubtitlePreferencesPage::markDirty);
 }
 
 void SubtitlePreferencesPage::showSubPage(int subPageIndex) {
@@ -141,8 +160,13 @@ void SubtitlePreferencesPage::loadFrom(const SettingsTransaction& tx) {
     if (cIdx != -1) m_cmbFontColor->setCurrentIndex(cIdx);
 
     m_spnBorderSize->setValue(tx.getInt("Subtitles", "BorderSize", 2));
+    m_chkBold->setChecked(tx.getBool("Subtitles", "Bold", false));
+    m_chkItalic->setChecked(tx.getBool("Subtitles", "Italic", false));
+    m_chkOpaqueBox->setChecked(tx.getBool("Subtitles", "OpaqueBox", false));
+    m_spnShadowOffset->setValue(tx.getInt("Subtitles", "ShadowOffset", 1));
     m_spnDelayStep->setValue(tx.getDouble("Subtitles", "DelayStep", 0.5));
     m_spnVerticalMargin->setValue(tx.getInt("Subtitles", "VerticalMargin", 90));
+    m_chkRenderInMargins->setChecked(tx.getBool("Subtitles", "RenderInMargins", true));
 
     m_dirty = false;
 }
@@ -157,9 +181,14 @@ void SubtitlePreferencesPage::saveTo(SettingsTransaction& tx) {
     tx.setInt("Subtitles", "FontSize", m_spnFontSize->value());
     tx.setString("Subtitles", "FontColor", m_cmbFontColor->currentData().toString().toStdString());
     tx.setInt("Subtitles", "BorderSize", m_spnBorderSize->value());
+    tx.setBool("Subtitles", "Bold", m_chkBold->isChecked());
+    tx.setBool("Subtitles", "Italic", m_chkItalic->isChecked());
+    tx.setBool("Subtitles", "OpaqueBox", m_chkOpaqueBox->isChecked());
+    tx.setInt("Subtitles", "ShadowOffset", m_spnShadowOffset->value());
 
     tx.setDouble("Subtitles", "DelayStep", m_spnDelayStep->value());
     tx.setInt("Subtitles", "VerticalMargin", m_spnVerticalMargin->value());
+    tx.setBool("Subtitles", "RenderInMargins", m_chkRenderInMargins->isChecked());
 
     m_dirty = false;
 }
@@ -173,8 +202,13 @@ void SubtitlePreferencesPage::resetToDefaults(SettingsTransaction& tx) {
     tx.setInt("Subtitles", "FontSize", 24);
     tx.setString("Subtitles", "FontColor", "#FFFFFFFF");
     tx.setInt("Subtitles", "BorderSize", 2);
+    tx.setBool("Subtitles", "Bold", false);
+    tx.setBool("Subtitles", "Italic", false);
+    tx.setBool("Subtitles", "OpaqueBox", false);
+    tx.setInt("Subtitles", "ShadowOffset", 1);
     tx.setDouble("Subtitles", "DelayStep", 0.5);
     tx.setInt("Subtitles", "VerticalMargin", 90);
+    tx.setBool("Subtitles", "RenderInMargins", true);
 
     loadFrom(tx);
     markDirty();

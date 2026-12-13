@@ -41,12 +41,14 @@ public:
     // Adding media
     void addPath(const QString& path);
     void addPaths(const QStringList& paths);
+    void insertPathsAfterCurrent(const QStringList& paths);
     void addDirectoryRecursive(const QString& dirPath);
 
     // Persistence
     bool loadDpl(const QString& filePath);
     bool saveDpl(const QString& filePath);
     bool loadM3u(const QString& filePath);
+    bool saveM3u(const QString& filePath);
 
 signals:
     void currentItemChanged(int index, const PlaylistItem* item);

@@ -5,9 +5,12 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QLabel>
+#include <QTabBar>
 #include <QVBoxLayout>
 #include <QSortFilterProxyModel>
+#include <vector>
 #include "SkinThemeModel.h"
+#include "../playlist/DplPlaylistParser.h"
 
 namespace Jonaki {
 
@@ -25,24 +28,44 @@ public:
     ~PlaylistDrawer() override = default;
 
     void applyTheme(const SkinThemeModel& model);
+    void saveActiveAlbum();
 
 signals:
     void closeRequested();
+    void openUrlRequested();
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    enum class SortMode { NameAsc, NameDesc, Duration, Random, Reverse };
+
     void setupUi();
     void moveSelected(int delta);
-    void sortPlaylist();
+    void removeSelectedItems();
+    void sortPlaylist(SortMode mode);
+    void savePlaylistDialog();
+    void initAlbums();
+    void switchAlbumTab(int tabIdx);
+    void addNewAlbumTab();
+
+    struct AlbumTab {
+        QString name;
+        QString dplPath;
+        std::vector<PlaylistItem> items;
+        int currentIndex = -1;
+    };
+    std::vector<AlbumTab> m_albums;
+    int m_activeAlbumIdx = 0;
 
     PlaylistController* m_controller = nullptr;
     QSortFilterProxyModel* m_proxyModel = nullptr;
     QListView* m_listView = nullptr;
     QLineEdit* m_searchBox = nullptr;
-    QLabel* m_lblTitle = nullptr;
+    QTabBar* m_albumTabs = nullptr;
+    QPushButton* m_btnNewTab = nullptr;
     QWidget* m_tabHeader = nullptr;
     QPushButton* m_btnClose = nullptr;
     QPushButton* m_btnUp = nullptr;

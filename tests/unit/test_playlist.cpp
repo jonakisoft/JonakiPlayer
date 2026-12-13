@@ -198,6 +198,32 @@ private slots:
         QVERIFY(ResumeStore::instance().getPosition(controller.model()->getItem(0)->filePath, savedPos, savedDur));
         QCOMPARE(savedPos, static_cast<int64_t>(35000));
     }
+
+    void testInsertAfterCurrentAndM3uSave() {
+        MockPlaybackEngine engine;
+        QVERIFY(engine.initialize());
+        PlaylistController controller(&engine);
+
+        QTemporaryDir tmpDir;
+        QVERIFY(tmpDir.isValid());
+        QString a = tmpDir.filePath("a.mp4");
+        QString b = tmpDir.filePath("b.mp4");
+        QString c = tmpDir.filePath("c.mp4");
+        for (const QString& p : {a, b, c}) {
+            QFile f(p);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.close();
+        }
+        controller.addPaths({a, c});
+        QVERIFY(controller.playIndex(0));
+        controller.insertPathsAfterCurrent({b});
+        QCOMPARE(controller.model()->rowCount(), 3);
+        QCOMPARE(QString::fromStdString(controller.model()->getItem(1)->filePath), b);
+
+        QString outM3u = tmpDir.filePath("saved.m3u8");
+        QVERIFY(controller.saveM3u(outM3u));
+        QVERIFY(QFile::exists(outM3u));
+    }
 };
 
 QTEST_MAIN(TestPlaylist)

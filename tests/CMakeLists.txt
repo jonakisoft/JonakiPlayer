@@ -156,6 +156,7 @@ add_executable(PreferencesDialogTest
     ../src/ui/preferences/AudioPreferencesPage.cpp
     ../src/ui/preferences/SubtitlePreferencesPage.cpp
     ../src/ui/preferences/FilterControlPreferencesPage.cpp
+    ../src/input/ActionManager.cpp
     ../src/theme/ThemeManifest.cpp
     ../src/theme/NativeThemeLoader.cpp
     ../src/theme/ThemeManager.cpp
@@ -299,6 +300,7 @@ add_executable(ABRepeatTest
     ../src/playback/MpvPlaybackEngine.cpp
     ../src/network/UrlValidator.cpp
     ../src/ui/BottomControlBar.cpp
+    ../src/video/ThumbnailExtractor.cpp
     ../src/ui/SkinButton.cpp
     ../src/ui/SkinRenderer.cpp
     ../src/ui/NinePatchRenderer.cpp
@@ -320,6 +322,11 @@ target_link_libraries(ABRepeatTest PRIVATE
 )
 
 target_compile_definitions(ABRepeatTest PRIVATE HAVE_MPV=1)
+if(FFMPEG_FOUND)
+    target_include_directories(ABRepeatTest PRIVATE ${FFMPEG_INCLUDE_DIRS})
+    target_link_libraries(ABRepeatTest PRIVATE ${FFMPEG_LIBRARIES})
+    target_compile_definitions(ABRepeatTest PRIVATE HAVE_FFMPEG=1)
+endif()
 
 if(WIN32)
     target_compile_definitions(ABRepeatTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -408,10 +415,14 @@ add_executable(AppVisualRegressionTest
     ../src/ui/MainWindow.cpp
     ../src/ui/TitleBarWidget.cpp
     ../src/ui/BottomControlBar.cpp
+    ../src/video/ThumbnailExtractor.cpp
     ../src/ui/SkinButton.cpp
     ../src/ui/PlaylistDrawer.cpp
     ../src/ui/ContextMenuBuilder.cpp
     ../src/ui/OpenUrlDialog.cpp
+    ../src/ui/JumpToTimeDialog.cpp
+    ../src/ui/MediaInfoDialog.cpp
+    ../src/ui/SubtitleBrowserDialog.cpp
     ../src/ui/ControlBoxDialog.cpp
     ../src/ui/PreferencesDialog.cpp
     ../src/ui/FramelessWindowHelper.cpp
@@ -431,10 +442,12 @@ add_executable(AppVisualRegressionTest
     ../src/ui/preferences/SubtitlePreferencesPage.cpp
     ../src/ui/preferences/FilterControlPreferencesPage.cpp
     ../src/video/VideoOpenGLWidget.cpp
+    ../src/video/ThumbnailExtractor.cpp
     ../src/playlist/PlaylistController.cpp
     ../src/playlist/PlaylistModel.cpp
     ../src/playlist/DplPlaylistParser.cpp
     ../src/playlist/ResumeStore.cpp
+    ../src/playlist/BookmarkManager.cpp
     ../src/subtitles/SubtitleManager.cpp
     ../src/input/ActionManager.cpp
     ../src/network/UrlValidator.cpp
@@ -463,6 +476,11 @@ target_link_libraries(AppVisualRegressionTest PRIVATE
 )
 
 target_compile_definitions(AppVisualRegressionTest PRIVATE HAVE_MPV=1)
+if(FFMPEG_FOUND)
+    target_include_directories(AppVisualRegressionTest PRIVATE ${FFMPEG_INCLUDE_DIRS})
+    target_link_libraries(AppVisualRegressionTest PRIVATE ${FFMPEG_LIBRARIES})
+    target_compile_definitions(AppVisualRegressionTest PRIVATE HAVE_FFMPEG=1)
+endif()
 
 if(WIN32)
     target_compile_definitions(AppVisualRegressionTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -479,6 +497,7 @@ add_executable(SkinButtonTest
     ../src/ui/SkinButton.cpp
     ../src/ui/TitleBarWidget.cpp
     ../src/ui/BottomControlBar.cpp
+    ../src/video/ThumbnailExtractor.cpp
     ../src/ui/SkinRenderer.cpp
     ../src/ui/NinePatchRenderer.cpp
     ../src/ui/PotPlayerSkinCompiler.cpp
@@ -501,6 +520,11 @@ target_link_libraries(SkinButtonTest PRIVATE
     Qt6::Test
     ZLIB::ZLIB
 )
+if(FFMPEG_FOUND)
+    target_include_directories(SkinButtonTest PRIVATE ${FFMPEG_INCLUDE_DIRS})
+    target_link_libraries(SkinButtonTest PRIVATE ${FFMPEG_LIBRARIES})
+    target_compile_definitions(SkinButtonTest PRIVATE HAVE_FFMPEG=1)
+endif()
 
 if(WIN32)
     target_compile_definitions(SkinButtonTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)

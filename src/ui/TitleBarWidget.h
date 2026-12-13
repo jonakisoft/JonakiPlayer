@@ -21,6 +21,7 @@ public:
     void setTitleText(const QString& title);
     void setPinned(bool pinned);
     void setMaximized(bool maximized);
+    void setTooltipsEnabled(bool enabled);
     void applyTheme(const SkinThemeModel& model);
 
     SkinButton* menuButton() const { return m_btnMainMenu; }
@@ -42,6 +43,7 @@ protected:
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     QLabel* m_lblTitle = nullptr;
@@ -51,6 +53,7 @@ private:
     SkinButton* m_btnMax = nullptr;
     SkinButton* m_btnFullscreen = nullptr;
     SkinButton* m_btnClose = nullptr;
+    bool m_tooltipsEnabled = true;
 
     ThemePalette m_palette;
 };

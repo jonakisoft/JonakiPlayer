@@ -71,6 +71,10 @@ void PlaylistController::syncWithEngine() {
 void PlaylistController::setPlaybackOrder(PlaybackOrder order) {
     if (m_order != order) {
         m_order = order;
+        int rep = 0;
+        if (order == PlaybackOrder::RepeatOne) rep = 1;
+        else if (order == PlaybackOrder::RepeatAll) rep = 2;
+        SettingsManager::instance().setInt("Playback", "RepeatMode", rep);
         emit playbackOrderChanged(order);
     }
 }
@@ -141,6 +145,20 @@ void PlaylistController::addPaths(const QStringList& paths) {
     }
     if (!batch.empty()) {
         m_model.addItems(batch);
+    }
+}
+
+void PlaylistController::insertPathsAfterCurrent(const QStringList& paths) {
+    int insertAt = (m_currentIndex >= 0 && m_currentIndex < m_model.rowCount()) ? (m_currentIndex + 1) : m_model.rowCount();
+    int before = m_model.rowCount();
+    addPaths(paths);
+    int added = m_model.rowCount() - before;
+    if (added > 0 && insertAt < before) {
+        auto items = m_model.items();
+        std::vector<PlaylistItem> moved(items.end() - added, items.end());
+        items.erase(items.end() - added, items.end());
+        items.insert(items.begin() + insertAt, moved.begin(), moved.end());
+        m_model.setItems(items);
     }
 }
 
@@ -333,6 +351,22 @@ bool PlaylistController::loadM3u(const QString& filePath) {
     }
     m_model.setItems(items);
     m_currentIndex = 0;
+    return true;
+}
+
+bool PlaylistController::saveM3u(const QString& filePath) {
+    QFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        return false;
+    }
+    QTextStream out(&file);
+    out << "#EXTM3U\n";
+    for (const auto& item : m_model.items()) {
+        int durSec = item.durationMs > 0 ? static_cast<int>(item.durationMs / 1000) : -1;
+        QString title = QString::fromStdString(!item.title.empty() ? item.title : item.filePath);
+        out << "#EXTINF:" << durSec << "," << title << "\n";
+        out << QString::fromStdString(item.filePath) << "\n";
+    }
     return true;
 }
 

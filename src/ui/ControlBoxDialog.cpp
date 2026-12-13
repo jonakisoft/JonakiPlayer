@@ -1,5 +1,7 @@
 #include "ControlBoxDialog.h"
 #include "BottomControlBar.h"
+#include "../audio/AudioPresets.h"
+#include "../video/VideoColorUtils.h"
 #include "../playback/IPlaybackEngine.h"
 #include "../playlist/PlaylistController.h"
 #include "../subtitles/SubtitleManager.h"
@@ -101,6 +103,11 @@ QWidget* ControlBoxDialog::createVideoTab() {
         m_lblSaturationVal->setText(QString::number(s));
         m_lblHueVal->setText(QString::number(h));
         if (m_engine) m_engine->setVideoColor(b, c, s, h);
+        auto& sm = SettingsManager::instance();
+        sm.setInt("Video", "Brightness", b);
+        sm.setInt("Video", "Contrast", c);
+        sm.setInt("Video", "Saturation", engineSaturationToRaw(s));
+        sm.setInt("Video", "Hue", h);
     };
     connect(m_sldBrightness, &QSlider::valueChanged, this, applyColor);
     connect(m_sldContrast,   &QSlider::valueChanged, this, applyColor);
@@ -202,36 +209,39 @@ QWidget* ControlBoxDialog::createAudioTab() {
     });
     connect(m_chkNorm, &QCheckBox::toggled, this, [this](bool n) {
         if (m_engine) m_engine->setAudioNormalization(n);
+        SettingsManager::instance().setBool("Audio", "Normalization", n);
     });
     connect(m_chkEq, &QCheckBox::toggled, this, [this](bool e) {
         if (m_engine) m_engine->setEqualizerEnabled(e);
+        SettingsManager::instance().setBool("Audio", "EqualizerEnabled", e);
     });
 
     auto* eqRow = new QHBoxLayout();
     eqRow->addWidget(new QLabel("EQ Preset:", page));
     m_cmbEqPreset = new QComboBox(page);
-    m_cmbEqPreset->addItems({"Flat", "Bass Boost", "Vocal / Treble", "Rock", "Classical", "Jazz"});
+    const auto& presets = getBuiltinEqPresets();
+    for (const auto& pr : presets) {
+        m_cmbEqPreset->addItem(pr.name);
+    }
     eqRow->addWidget(m_cmbEqPreset, 1);
     lay->addLayout(eqRow);
 
     connect(m_cmbEqPreset, &QComboBox::currentIndexChanged, this, [this](int idx) {
         if (!m_engine) return;
-        static const double kPresets[6][10] = {
-            {0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-            {6, 5, 4, 2, 0, 0, 0, 0, 0, 0},
-            {-2, -1, 0, 2, 4, 4, 3, 2, 1, 0},
-            {5, 4, 2, -1, -2, 0, 2, 4, 5, 5},
-            {4, 3, 2, 1, -1, -1, 0, 2, 3, 4},
-            {3, 2, 1, 2, -2, -1, 1, 2, 3, 4}
-        };
-        int p = std::clamp(idx, 0, 5);
+        const auto& presets = getBuiltinEqPresets();
+        if (idx < 0 || idx >= static_cast<int>(presets.size())) return;
+        std::string bandsStr;
         for (int b = 0; b < 10; ++b) {
-            m_engine->setEqualizerBand(b, kPresets[p][b]);
+            double val = presets[idx].bands[b];
+            m_engine->setEqualizerBand(b, val);
+            if (b > 0) bandsStr += ";";
+            bandsStr += std::to_string(static_cast<int>(std::lround(val)));
         }
-        if (p != 0 && !m_engine->isEqualizerEnabled()) {
+        SettingsManager::instance().setString("Audio", "EqualizerBands", bandsStr);
+        if (idx != 0 && !m_engine->isEqualizerEnabled()) {
             m_chkEq->setChecked(true);
         }
-        m_engine->showOsdMessage("EQ Preset: " + m_cmbEqPreset->currentText().toStdString());
+        m_engine->showOsdMessage(std::string("EQ Preset: ") + presets[idx].name);
     });
 
     auto* syncRow = new QHBoxLayout();

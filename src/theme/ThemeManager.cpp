@@ -59,6 +59,17 @@ void ThemeManager::initialize(const QString& preferredThemeId) {
     QString targetTheme = QString::fromStdString(saved);
 
     QString err;
+    if (targetTheme.startsWith("dsf:")) {
+        QString skinPath = QString::fromStdString(SettingsManager::instance().getString("Skin", "ImportedSkinPath", ""));
+        if (skinPath.isEmpty()) {
+            skinPath = AppPaths::appDataDir() + "/skins/" + targetTheme.mid(4);
+        }
+        if (QFileInfo::exists(skinPath) && loadPotPlayerSkin(skinPath, &err)) {
+            return;
+        }
+        Logger::warning("ThemeManager: Saved PotPlayer skin '" + targetTheme.toStdString() + "' failed: " + err.toStdString() + ", falling back to default_dark");
+        targetTheme = "default_dark";
+    }
     if (!applyTheme(targetTheme, &err)) {
         Logger::warning("ThemeManager: Saved theme '" + targetTheme.toStdString() + "' failed: " + err.toStdString() + ", falling back to default_dark");
         if (!applyTheme("default_dark", &err)) {
@@ -101,6 +112,36 @@ void ThemeManager::scanThemes() {
                 } else {
                     Logger::warning("ThemeManager: Skipped invalid theme in " + themeDir.toStdString() + ": " + err.toStdString());
                 }
+            }
+        }
+    }
+
+    // Also scan persisted imported PotPlayer skins in <appDataDir>/skins
+    QDir userSkinsDir(AppPaths::appDataDir() + "/skins");
+    if (userSkinsDir.exists()) {
+        for (const auto& sub : userSkinsDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            QString skinDir = userSkinsDir.filePath(sub);
+            if (!QFile::exists(skinDir + "/Skin.xml") &&
+                !QFile::exists(skinDir + "/VideoSkin.xml") &&
+                !QFile::exists(skinDir + "/BottomVideo.txt")) {
+                continue;
+            }
+            QString id = "dsf:" + sub;
+            bool duplicate = false;
+            for (const auto& existing : m_availableThemes) {
+                if (existing.id == id) { duplicate = true; break; }
+            }
+            if (!duplicate) {
+                ThemeManifest m;
+                m.id = id;
+                m.name = sub + " (PotPlayer Skin)";
+                m.author = "PotPlayer DSF";
+                m.version = "1.0";
+                m.schemaVersion = "1.0";
+                m.minAppVersion = "0.1.0";
+                m.description = "Imported PotPlayer .dsf skin";
+                m.themeDirectory = skinDir;
+                m_availableThemes.append(m);
             }
         }
     }
@@ -160,6 +201,21 @@ bool ThemeManager::applyTheme(const QString& themeId, QString* errorMessage) {
         SkinRenderer::instance().setThemeModel(m_activeModel);
         emit themeChanged(m_activeThemeId, *m_activeModel);
         return true;
+    }
+
+    if (themeId.startsWith("dsf:")) {
+        const ThemeManifest* m = findManifest(themeId);
+        if (!m) {
+            scanThemes();
+            m = findManifest(themeId);
+        }
+        if (m && loadPotPlayerSkin(m->themeDirectory, errorMessage)) {
+            return true;
+        }
+        if (errorMessage && errorMessage->isEmpty()) {
+            *errorMessage = QString("PotPlayer skin not found: '%1'").arg(themeId);
+        }
+        return false;
     }
 
     const ThemeManifest* manifest = findManifest(themeId);
@@ -225,12 +281,15 @@ bool ThemeManager::loadPotPlayerSkin(const QString& skinPath, QString* errorMess
     PaletteSampler sampler;
 
     bool success = false;
+    QString persistedSkinDir;
     if (fi.isDir()) {
-        success = compiler.compileFromDirectory(skinPath, sampler);
+        persistedSkinDir = fi.absoluteFilePath();
+        success = compiler.compileFromDirectory(persistedSkinDir, sampler);
     } else if (fi.isFile() && fi.suffix().compare("dsf", Qt::CaseInsensitive) == 0) {
-        QString extractBase = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/jonaki/skins/" + fi.completeBaseName();
-        QDir().mkpath(extractBase);
-        success = compiler.compileFromDsf(skinPath, extractBase, sampler);
+        QString skinName = fi.completeBaseName();
+        persistedSkinDir = AppPaths::appDataDir() + "/skins/" + skinName;
+        QDir().mkpath(persistedSkinDir);
+        success = compiler.compileFromDsf(skinPath, persistedSkinDir, sampler);
     } else {
         if (errorMessage) *errorMessage = "Unsupported skin format (must be .dsf or directory): " + skinPath;
         return false;
@@ -259,14 +318,21 @@ bool ThemeManager::loadPotPlayerSkin(const QString& skinPath, QString* errorMess
     }
 
     m_activeModel = model;
-    m_activeThemeId = QString::fromStdString(model->id);
-    if (m_activeThemeId.isEmpty() || m_activeThemeId == "default_dark") {
-        m_activeThemeId = fi.baseName();
+    m_activeThemeId = "dsf:" + fi.completeBaseName();
+    if (model->id.empty() || model->id == "default_dark") {
         model->id = m_activeThemeId.toStdString();
     }
 
     SkinRenderer::instance().setThemeModel(m_activeModel);
     applyApplicationPalette(*m_activeModel);
+
+    AppPaths::appDataDir();
+    SettingsManager::instance().setString("General", "Theme", m_activeThemeId.toStdString());
+    if (!persistedSkinDir.isEmpty()) {
+        SettingsManager::instance().setString("Skin", "ImportedSkinPath", persistedSkinDir.toStdString());
+    }
+    SettingsManager::instance().saveToFile(AppPaths::configFilePath().toStdString());
+    scanThemes();
 
     Logger::info("ThemeManager: Successfully compiled and activated PotPlayer skin '" + m_activeThemeId.toStdString() + "'");
     emit themeChanged(m_activeThemeId, *m_activeModel);

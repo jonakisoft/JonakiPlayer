@@ -21,6 +21,9 @@ public:
 
     static bool captureToFile(IPlaybackEngine* engine, CaptureMode mode, QWidget* parent = nullptr);
     static bool captureToClipboard(IPlaybackEngine* engine, CaptureMode mode, QWidget* parent = nullptr);
+    static void toggleSequentialCapture(IPlaybackEngine* engine, QWidget* parent = nullptr, int intervalMs = 1000);
+    static bool isSequentialCaptureActive();
+    static void toggleRecording(IPlaybackEngine* engine);
     static void openCaptureFolder(QWidget* parent = nullptr);
 
     // Lifecycle coordination & shutdown synchronization

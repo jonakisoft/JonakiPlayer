@@ -2,7 +2,9 @@
 
 #include <QMainWindow>
 #include <QTimer>
+#include <QSystemTrayIcon>
 #include <memory>
+#include "../input/ActionManager.h"
 
 namespace Jonaki {
 
@@ -40,6 +42,17 @@ public:
     void openPreferencesDialog(int categoryIndex = 0, int subPageIndex = 0);
     void openUrlDialog();
     void openControlBox(int initialTab = -1);
+    void openJumpToTimeDialog();
+    void openMediaInfoDialog();
+    void openSubtitleBrowser();
+    void addBookmarkAtCurrentPos();
+    void toggleDesktopMode();
+    void minimizeToTray();
+    void setWindowOpacityPercent(int percent);
+    void applyPixelShader(const QString& shaderFile);
+    void cyclePixelShader();
+    QString activeShader() const { return m_activeShader; }
+    QString currentMediaPath() const { return m_currentMediaPath; }
     void togglePlaylist();
     void toggleAlwaysOnTop();
     bool isAlwaysOnTop() const { return m_alwaysOnTop; }
@@ -74,13 +87,17 @@ private:
     void setupEngine();
     void setupShortcuts();
     void connectSignals();
+    void applyStartupGeometry();
     void applyPersistedSettings();
     void togglePlayPauseWithOverlay();
+    void dispatchPlayerAction(PlayerAction act);
     void triggerMouseAction(const std::string& actionName);
     void resetFullscreenIdleTimer();
     void setFullscreenControlsVisible(bool visible);
     void updateOuterFrameBorder();
     void recordRecentFile(const QString& pathOrUrl);
+    QString resolveShaderDir() const;
+    void ensureTrayIcon();
 
     std::unique_ptr<MpvPlaybackEngine> m_engine;
     std::unique_ptr<FramelessWindowHelper> m_framelessHelper;
@@ -98,9 +115,15 @@ private:
     std::unique_ptr<SubtitleManager> m_subtitleManager;
     QTimer* m_fullscreenIdleTimer = nullptr;
     QTimer* m_singleClickTimer = nullptr;
+    QTimer* m_cursorIdleTimer = nullptr;
+    QSystemTrayIcon* m_trayIcon = nullptr;
+    QString m_currentMediaPath;
+    QString m_lastExternalSubPath;
+    QString m_activeShader;
     bool m_pausedByMinimize = false;
     bool m_pausedByFocusLost = false;
     bool m_alwaysOnTop = false;
+    bool m_desktopMode = false;
 };
 
 } // namespace Jonaki

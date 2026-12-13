@@ -1,7 +1,9 @@
 #include "BottomControlBar.h"
+#include "../video/ThumbnailExtractor.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPainter>
+#include <QPixmap>
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <QToolTip>
@@ -157,6 +159,41 @@ void BottomControlBar::setupButtonRow() {
     m_btnPlaylist->setCheckable(true);
     connect(m_btnPlaylist, &QPushButton::clicked, this, &BottomControlBar::playlistClicked);
     layout->addWidget(m_btnPlaylist);
+
+    const QList<QWidget*> tipWidgets = {m_btnMute, m_btnPlay, m_btnPause, m_btnStop, m_btnPrev, m_btnNext, m_btnOpen, m_lblCurrentTime, m_btnControlBox, m_btnPlaylist};
+    for (QWidget* w : tipWidgets) {
+        if (w) w->installEventFilter(this);
+    }
+
+    m_thumbExtractor = new ThumbnailExtractor(this);
+    m_thumbPopup = new QWidget(nullptr, Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
+    m_thumbPopup->setAttribute(Qt::WA_ShowWithoutActivating, true);
+    m_thumbPopup->setStyleSheet("background: #141418; border: 1px solid #3a3a44; border-radius: 3px;");
+    auto* popLay = new QVBoxLayout(m_thumbPopup);
+    popLay->setContentsMargins(3, 3, 3, 3);
+    popLay->setSpacing(2);
+    m_thumbImageLbl = new QLabel(m_thumbPopup);
+    m_thumbImageLbl->setAlignment(Qt::AlignCenter);
+    m_thumbImageLbl->setVisible(false);
+    m_thumbTimeLbl = new QLabel("00:00:00", m_thumbPopup);
+    m_thumbTimeLbl->setAlignment(Qt::AlignCenter);
+    m_thumbTimeLbl->setStyleSheet("color: #ececf2; font-family: 'Segoe UI', sans-serif; font-size: 8.5pt; padding: 1px 4px; border: none;");
+    popLay->addWidget(m_thumbImageLbl);
+    popLay->addWidget(m_thumbTimeLbl);
+
+    connect(m_thumbExtractor, &ThumbnailExtractor::thumbnailReady, this, [this](double sec, const QImage& img) {
+        if (!m_seekHovered || !m_thumbPopup || !m_thumbImageLbl || img.isNull()) return;
+        if (std::abs(sec - m_lastHoverSec) > 3.0) return;
+        m_thumbImageLbl->setPixmap(QPixmap::fromImage(img));
+        m_thumbImageLbl->setFixedSize(img.size());
+        m_thumbImageLbl->setVisible(true);
+        m_thumbPopup->adjustSize();
+    });
+}
+
+void BottomControlBar::setTooltipsEnabled(bool enabled) {
+    m_tooltipsEnabled = enabled;
+    if (!enabled) QToolTip::hideText();
 }
 
 void BottomControlBar::setPlaying(bool playing) {
@@ -216,6 +253,26 @@ void BottomControlBar::setLoopPoints(double aSec, double bSec, double totalSec) 
     m_totalDurationSec = totalSec;
     update();
     if (m_seekSlider) m_seekSlider->update();
+}
+
+void BottomControlBar::setChapters(const std::vector<double>& chapterTimesSec) {
+    m_chapterTimesSec = chapterTimesSec;
+    if (m_seekSlider) m_seekSlider->update();
+}
+
+void BottomControlBar::setBufferedDuration(double bufferedSec) {
+    m_bufferedDurationSec = std::max(0.0, bufferedSec);
+    if (m_seekSlider) m_seekSlider->update();
+}
+
+void BottomControlBar::setThumbnailMediaPath(const QString& path) {
+    if (m_thumbExtractor) {
+        m_thumbExtractor->setMediaPath(path);
+    }
+    if (m_thumbImageLbl) {
+        m_thumbImageLbl->clear();
+        m_thumbImageLbl->setVisible(false);
+    }
 }
 
 void BottomControlBar::applyTheme(const SkinThemeModel& model) {
@@ -292,6 +349,9 @@ void BottomControlBar::paintEvent(QPaintEvent* event) {
 }
 
 bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
+    if (!m_tooltipsEnabled && event->type() == QEvent::ToolTip) {
+        return true;
+    }
     if (watched == m_lblCurrentTime && event->type() == QEvent::MouseButtonPress) {
         auto* me = static_cast<QMouseEvent*>(event);
         if (me->button() == Qt::LeftButton) {
@@ -322,6 +382,7 @@ bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
             if (isSeek) {
                 m_seekHovered = false;
                 QToolTip::hideText();
+                if (m_thumbPopup) m_thumbPopup->hide();
             } else {
                 m_volHovered = false;
             }
@@ -358,8 +419,22 @@ bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
             int val = sliderValueForX(slider, me->position().toPoint().x());
             if (isSeek && m_totalDurationSec > 0.0) {
                 double hoverSec = (val / 1000.0) * m_totalDurationSec;
-                QToolTip::showText(me->globalPosition().toPoint() + QPoint(-22, -32),
-                                   formatTime(hoverSec), slider);
+                m_lastHoverSec = hoverSec;
+                if (m_thumbPopup && m_thumbTimeLbl) {
+                    m_thumbTimeLbl->setText(formatTime(hoverSec));
+                    if (m_thumbExtractor) {
+                        m_thumbExtractor->requestThumbnail(hoverSec, QSize(160, 90));
+                    }
+                    m_thumbPopup->adjustSize();
+                    QPoint gp = me->globalPosition().toPoint();
+                    int px = gp.x() - m_thumbPopup->width() / 2;
+                    int py = slider->mapToGlobal(QPoint(0, 0)).y() - m_thumbPopup->height() - 6;
+                    m_thumbPopup->move(px, std::max(0, py));
+                    m_thumbPopup->show();
+                } else {
+                    QToolTip::showText(me->globalPosition().toPoint() + QPoint(-22, -32),
+                                       formatTime(hoverSec), slider);
+                }
             }
             if ((isSeek && m_seekDragging) || (!isSeek && m_volDragging)) {
                 slider->setValue(val);
@@ -408,14 +483,34 @@ bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
             p.setBrush(trackCol);
             p.drawRoundedRect(QRectF(margin, cy - trackH * 0.5, span, trackH), trackH * 0.5, trackH * 0.5);
 
+            // Buffered range indicator (ahead of current position)
+            if (isSeek && m_totalDurationSec > 0.0 && m_bufferedDurationSec > 0.0) {
+                double bufEnd = std::clamp((m_lastCurrentSec + m_bufferedDurationSec) / m_totalDurationSec, 0.0, 1.0);
+                if (bufEnd > frac) {
+                    QColor bufCol = trackCol.lighter(155);
+                    p.setBrush(bufCol);
+                    p.drawRoundedRect(QRectF(knobX, cy - trackH * 0.5, (margin + bufEnd * span) - knobX, trackH),
+                                      trackH * 0.5, trackH * 0.5);
+                }
+            }
+
             // Progress fill
             if (frac > 0.0) {
                 p.setBrush(progCol);
                 p.drawRoundedRect(QRectF(margin, cy - trackH * 0.5, knobX - margin, trackH), trackH * 0.5, trackH * 0.5);
             }
 
-            // A-B repeat ticks on seekbar
+            // Chapter markers & A-B repeat ticks on seekbar
             if (isSeek && m_totalDurationSec > 0.0) {
+                if (!m_chapterTimesSec.empty()) {
+                    p.setBrush(QColor(210, 210, 224, 195));
+                    for (double chSec : m_chapterTimesSec) {
+                        if (chSec > 0.0 && chSec < m_totalDurationSec) {
+                            qreal cx = margin + (chSec / m_totalDurationSec) * span;
+                            p.drawRect(QRectF(cx - 0.8, cy - 4.0, 1.6, 8.0));
+                        }
+                    }
+                }
                 if (m_loopASec >= 0.0 && m_loopASec <= m_totalDurationSec) {
                     qreal ax = margin + (m_loopASec / m_totalDurationSec) * span;
                     p.setBrush(QColor(0, 210, 255));

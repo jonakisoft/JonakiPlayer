@@ -8,6 +8,8 @@
 #include <QFontComboBox>
 #include <QLabel>
 #include <QPushButton>
+#include <QTableWidget>
+#include <QKeySequenceEdit>
 
 namespace Jonaki {
 
@@ -61,6 +63,12 @@ private:
 
     // Sub-page 5: Keyboard / Hotkeys (Dialog 367)
     QCheckBox* m_chkGlobalMediaKeys = nullptr;
+    QTableWidget* m_tblShortcuts = nullptr;
+    QKeySequenceEdit* m_keySeqEdit = nullptr;
+    QPushButton* m_btnAssignHotkey = nullptr;
+    QPushButton* m_btnClearHotkey = nullptr;
+    QPushButton* m_btnResetHotkeys = nullptr;
+    void populateShortcutTable();
 
     // Sub-page 6: Skin / Theme (Dialog 376)
     QComboBox* m_cmbActiveSkin = nullptr;

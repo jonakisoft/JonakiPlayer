@@ -196,12 +196,18 @@ def stage_package(build_dir: Path, dist_dir: Path, version: str) -> Path:
         print(f"Bundling platforms/qoffscreen.dll from {qoffscreen_src}...")
         shutil.copy2(qoffscreen_src, platforms_dir / "qoffscreen.dll")
 
-    # 2. Copy clean-room themes into stage/themes (single location)
+    # 2. Copy clean-room themes & shaders into stage/
     themes_src = PROJECT_ROOT / "resources" / "themes"
     themes_dest = stage_dir / "themes"
     if themes_src.exists():
         print(f"Copying themes from {themes_src} -> {themes_dest}")
         shutil.copytree(themes_src, themes_dest)
+
+    shaders_src = PROJECT_ROOT / "resources" / "shaders"
+    shaders_dest = stage_dir / "shaders"
+    if shaders_src.exists():
+        print(f"Copying shaders from {shaders_src} -> {shaders_dest}")
+        shutil.copytree(shaders_src, shaders_dest)
 
     # 3. Copy license notices
     notices_src = PROJECT_ROOT / "packaging" / "THIRD_PARTY_NOTICES.txt"

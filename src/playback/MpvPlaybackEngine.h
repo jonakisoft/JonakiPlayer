@@ -41,6 +41,7 @@ public:
     // --- Seeking & Timing ---
     void seek(double seconds, bool exact = false) override;
     void seekRelative(double seconds) override;
+    void seekRelativeWithMode(double seconds, bool keyframe) override;
     void stepFrame(int direction) override;
     double getCurrentTime() const override;
     double getDuration() const override;
@@ -57,6 +58,17 @@ public:
     // --- Tracks ---
     std::vector<TrackInfo> getTracks() const override;
     bool selectTrack(const std::string& type, int trackId) override;
+    bool selectSecondarySubtitle(int trackId) override;
+    int getSecondarySubtitleId() const override;
+    void reloadSubtitles() override;
+    void loadExternalAudio(const std::string& audioPath) override;
+
+    // --- Chapters, Buffering & Detailed Info ---
+    std::vector<ChapterInfo> getChapters() const override;
+    int getCurrentChapter() const override;
+    void jumpToChapter(int index) override;
+    double getBufferedDuration() const override;
+    MediaDetailedInfo getDetailedMediaInfo() const override;
 
     // --- Subtitles & Audio Delay ---
     void setSubtitleDelay(double seconds) override;
@@ -105,9 +117,35 @@ public:
     void setVideoRotation(int degrees) override;
     int getVideoRotation() const override;
     void setAutoRotate(bool enabled) override;
+    void setColorRange(const std::string& range) override;
+    void setNetworkCacheKb(int kb) override;
+    void setDecoderThreads(int threads) override;
+    void setPreventScreenSaver(bool prevent) override;
     void setSubtitleStyle(const std::string& fontName, int fontSize, const std::string& fontColor, int borderSize) override;
+    void setSubtitleStyleExtended(bool bold, bool italic, bool opaqueBox, int shadowOffset, bool renderInMargins) override;
     void setSubtitleMargin(int verticalPercent) override;
     void setNormalizerParams(double targetPeak, int maxGainDb) override;
+
+    // --- Audio Output Routing & Passthrough ---
+    std::vector<AudioDeviceInfo> getAudioDevices() const override;
+    void setAudioDevice(const std::string& deviceName) override;
+    std::string getAudioDevice() const override;
+    void setSpeakerChannels(const std::string& channels, bool expandStereo) override;
+    void setAudioPassthrough(bool enabled) override;
+
+    // --- HTTP Headers, Video Transforms, Shaders & Recording ---
+    void setHttpOptions(const std::string& userAgent, const std::string& referer, const std::string& headers) override;
+    void setVideoFlip(bool horizontal, bool vertical) override;
+    bool isVideoFlipHorizontal() const override;
+    bool isVideoFlipVertical() const override;
+    void setVideoStretch(double scaleX, double scaleY) override;
+    double getVideoScaleX() const override;
+    double getVideoScaleY() const override;
+    void setGlslShaders(const std::vector<std::string>& shaderPaths) override;
+    std::vector<std::string> getGlslShaders() const override;
+    bool startRecording(const std::string& outputPath) override;
+    void stopRecording() override;
+    bool isRecording() const override;
     // --- Hardware Decoding Introspection & Configuration ---
     void setHwdecProfile(const std::string& profile) override;
     std::string getRequestedHwdecProfile() const override;
@@ -147,6 +185,7 @@ public:
     void setOnError(ErrorCallback cb) override;
     void addOnEndOfFile(EndOfFileCallback cb) override;
     void clearOnEndOfFile() override;
+    void setOnChaptersChanged(ChaptersChangedCallback cb) override;
 
     // Direct access to underlying mpv_handle for rendering contexts
 #if defined(HAVE_MPV)
@@ -157,11 +196,14 @@ private:
     void eventLoopWorker();
     void handleMpvEvent(void* eventPtr);
     void updateTracks();
+    void updateChapters();
     void applyAudioFilters();
+    void applyVideoFilters();
     void notifyStateChanged(PlaybackState state);
     void notifyTimeChanged(double currentTime, double duration);
     void notifyError(PlaybackError error, const std::string& message);
     void notifyEndOfFile();
+    void updateScreenSaverInhibit(PlaybackState state);
 
 #if defined(HAVE_MPV)
     mpv_handle* m_mpv = nullptr;
@@ -209,6 +251,7 @@ private:
     double m_videoPanY = 0.0;
     bool m_videoFillMode = false;
     bool m_eofNotified = false;
+    bool m_preventScreenSaver = true;
     std::string m_requestedHwdec = "auto-safe";
     mutable std::string m_hwdecActive = "no";
     mutable std::string m_videoCodec;
@@ -218,6 +261,17 @@ private:
     double m_loopB = -1.0;
     bool m_loopActive = false;
     std::vector<TrackInfo> m_tracks;
+    std::vector<ChapterInfo> m_chapters;
+    int m_currentChapter = -1;
+    double m_bufferedDuration = 0.0;
+    int m_secondarySubId = -1;
+    std::string m_audioDevice = "auto";
+    bool m_flipH = false;
+    bool m_flipV = false;
+    double m_videoScaleX = 1.0;
+    double m_videoScaleY = 1.0;
+    std::vector<std::string> m_glslShaders;
+    bool m_recording = false;
 
     struct PendingCapture {
         uint64_t id{0};
@@ -235,6 +289,7 @@ private:
     std::vector<EndOfFileCallback> m_endOfFileListeners;
     TrackListChangedCallback m_onTrackListChanged;
     ErrorCallback m_onError;
+    ChaptersChangedCallback m_onChaptersChanged;
 };
 
 } // namespace Jonaki

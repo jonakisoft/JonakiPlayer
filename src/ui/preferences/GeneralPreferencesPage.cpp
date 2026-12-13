@@ -1,4 +1,5 @@
 #include "GeneralPreferencesPage.h"
+#include "../../input/ActionManager.h"
 #include "../../settings/SettingsTransaction.h"
 #include "../../theme/ThemeManager.h"
 #include <QVBoxLayout>
@@ -163,32 +164,60 @@ void GeneralPreferencesPage::setupUi() {
     m_chkGlobalMediaKeys = new QCheckBox("Enable global multimedia control keys (Play, Pause, Stop)", grp5);
     v5->addWidget(m_chkGlobalMediaKeys);
 
-    auto* tblShortcuts = new QTableWidget(12, 2, grp5);
-    tblShortcuts->setHorizontalHeaderLabels({"Action", "Default Shortcut"});
-    tblShortcuts->horizontalHeader()->setStretchLastSection(true);
-    tblShortcuts->verticalHeader()->setVisible(false);
-    tblShortcuts->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_tblShortcuts = new QTableWidget(0, 2, grp5);
+    m_tblShortcuts->setHorizontalHeaderLabels({"Action", "Shortcut"});
+    m_tblShortcuts->horizontalHeader()->setStretchLastSection(true);
+    m_tblShortcuts->setColumnWidth(0, 260);
+    m_tblShortcuts->verticalHeader()->setVisible(false);
+    m_tblShortcuts->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_tblShortcuts->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_tblShortcuts->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    v5->addWidget(m_tblShortcuts, 1);
 
-    struct ShortcutRow { const char* act; const char* key; };
-    const ShortcutRow sRows[] = {
-        {"Play / Pause", "Space"},
-        {"Preferences Window", "F5"},
-        {"Open File", "Ctrl+O"},
-        {"Open URL / Stream", "Ctrl+U"},
-        {"Save Source Frame", "Ctrl+E"},
-        {"Save Screen Frame (with subs)", "Ctrl+Alt+E"},
-        {"Copy Frame to Clipboard", "Ctrl+C"},
-        {"A-B Repeat: Set Point A", "["},
-        {"A-B Repeat: Set Point B", "]"},
-        {"A-B Repeat: Start / Stop Loop", "\\"},
-        {"Audio Sync Delay Adjust", "Shift+< / Shift+>"},
-        {"Subtitle Sync Delay Adjust", "< / >"}
-    };
-    for (int i = 0; i < 12; ++i) {
-        tblShortcuts->setItem(i, 0, new QTableWidgetItem(sRows[i].act));
-        tblShortcuts->setItem(i, 1, new QTableWidgetItem(sRows[i].key));
-    }
-    v5->addWidget(tblShortcuts);
+    auto* hkEditRow = new QHBoxLayout();
+    m_keySeqEdit = new QKeySequenceEdit(grp5);
+    m_btnAssignHotkey = new QPushButton("Assign", grp5);
+    m_btnClearHotkey = new QPushButton("Clear", grp5);
+    m_btnResetHotkeys = new QPushButton("Reset All", grp5);
+    hkEditRow->addWidget(new QLabel("New Shortcut:", grp5));
+    hkEditRow->addWidget(m_keySeqEdit, 1);
+    hkEditRow->addWidget(m_btnAssignHotkey);
+    hkEditRow->addWidget(m_btnClearHotkey);
+    hkEditRow->addWidget(m_btnResetHotkeys);
+    v5->addLayout(hkEditRow);
+
+    populateShortcutTable();
+
+    connect(m_tblShortcuts, &QTableWidget::currentCellChanged, this, [this](int row, int, int, int) {
+        if (!m_tblShortcuts || row < 0) return;
+        if (auto* keyItem = m_tblShortcuts->item(row, 1)) {
+            m_keySeqEdit->setKeySequence(QKeySequence::fromString(keyItem->text(), QKeySequence::PortableText));
+        }
+    });
+    connect(m_btnAssignHotkey, &QPushButton::clicked, this, [this]() {
+        int row = m_tblShortcuts->currentRow();
+        if (row < 0) return;
+        QString id = m_tblShortcuts->item(row, 0)->data(Qt::UserRole).toString();
+        QString seq = m_keySeqEdit->keySequence().toString(QKeySequence::PortableText);
+        ActionManager::instance().setCustomHotkey(id.toStdString(), seq.toStdString());
+        m_tblShortcuts->item(row, 1)->setText(seq);
+        markDirty();
+    });
+    connect(m_btnClearHotkey, &QPushButton::clicked, this, [this]() {
+        int row = m_tblShortcuts->currentRow();
+        if (row < 0) return;
+        QString id = m_tblShortcuts->item(row, 0)->data(Qt::UserRole).toString();
+        ActionManager::instance().setCustomHotkey(id.toStdString(), "");
+        m_tblShortcuts->item(row, 1)->setText("");
+        m_keySeqEdit->clear();
+        markDirty();
+    });
+    connect(m_btnResetHotkeys, &QPushButton::clicked, this, [this]() {
+        ActionManager::instance().resetAllHotkeys();
+        populateShortcutTable();
+        markDirty();
+    });
+
     l5->addWidget(grp5);
 
     // ==========================================
@@ -387,6 +416,20 @@ void GeneralPreferencesPage::setupUi() {
     updateThemeDetails();
 }
 
+void GeneralPreferencesPage::populateShortcutTable() {
+    if (!m_tblShortcuts) return;
+    const auto& actions = ActionManager::instance().getAllActions();
+    m_tblShortcuts->setRowCount(static_cast<int>(actions.size()));
+    for (int i = 0; i < static_cast<int>(actions.size()); ++i) {
+        const auto& a = actions[i];
+        auto* nameItem = new QTableWidgetItem(QString::fromStdString(a.displayName));
+        nameItem->setData(Qt::UserRole, QString::fromStdString(a.identifier));
+        auto* keyItem = new QTableWidgetItem(QString::fromStdString(ActionManager::instance().effectiveHotkey(a.identifier)));
+        m_tblShortcuts->setItem(i, 0, nameItem);
+        m_tblShortcuts->setItem(i, 1, keyItem);
+    }
+}
+
 void GeneralPreferencesPage::populateThemeList() {
     if (!m_cmbActiveSkin) return;
     QString currentSel = m_cmbActiveSkin->currentData().toString();
@@ -456,9 +499,13 @@ void GeneralPreferencesPage::updateThemeDetails() {
         if (m_lblThemeDescription) m_lblThemeDescription->setText(manifest->description);
 
         if (m_lblThemePreview) {
-            QString prevPath = manifest->themeDirectory + "/" + manifest->previewImage;
-            if (QFile::exists(prevPath)) {
-                m_lblThemePreview->setPixmap(QPixmap(prevPath));
+            if (!manifest->previewImage.isEmpty()) {
+                QString prevPath = manifest->themeDirectory + "/" + manifest->previewImage;
+                if (QFile::exists(prevPath)) {
+                    m_lblThemePreview->setPixmap(QPixmap(prevPath));
+                } else {
+                    m_lblThemePreview->clear();
+                }
             } else {
                 m_lblThemePreview->clear();
             }
@@ -510,6 +557,8 @@ void GeneralPreferencesPage::loadFrom(const SettingsTransaction& tx) {
     m_chkMousePreventOutsideDrag->setChecked(tx.getBool("Mouse", "PreventOutsideDrag", false));
 
     m_chkGlobalMediaKeys->setChecked(tx.getBool("Keyboard", "GlobalMediaKeys", true));
+    ActionManager::instance().loadFromSettings();
+    populateShortcutTable();
 
     populateThemeList();
     std::string savedTheme = tx.getString("General", "Theme", "default_dark");
@@ -554,6 +603,7 @@ void GeneralPreferencesPage::saveTo(SettingsTransaction& tx) {
     tx.setBool("Mouse", "PreventOutsideDrag", m_chkMousePreventOutsideDrag->isChecked());
 
     tx.setBool("Keyboard", "GlobalMediaKeys", m_chkGlobalMediaKeys->isChecked());
+    ActionManager::instance().saveToSettings();
 
     QString selTheme = m_cmbActiveSkin->currentData().toString();
     if (selTheme.isEmpty()) selTheme = m_cmbActiveSkin->currentText();

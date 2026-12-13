@@ -28,6 +28,38 @@ struct TrackInfo {
     bool selected = false;
 };
 
+struct ChapterInfo {
+    int index = 0;
+    std::string title;
+    double timeSec = 0.0;
+};
+
+struct AudioDeviceInfo {
+    std::string name;
+    std::string description;
+};
+
+struct MediaDetailedInfo {
+    std::string filePath;
+    std::string fileFormat;
+    int64_t fileSizeBytes = 0;
+    std::string mediaTitle;
+    std::string demuxer;
+    std::string videoCodec;
+    int videoWidth = 0;
+    int videoHeight = 0;
+    double fps = 0.0;
+    std::string pixelFormat;
+    int64_t videoBitrate = 0;
+    std::string hwdecCurrent;
+    std::string audioCodec;
+    int audioSampleRate = 0;
+    int audioChannels = 0;
+    std::string audioFormat;
+    int64_t audioBitrate = 0;
+    std::vector<std::pair<std::string, std::string>> metadata;
+};
+
 /**
  * @brief Common playback error categories.
  */
@@ -107,6 +139,10 @@ public:
     // --- Seeking & Timing ---
     virtual void seek(double seconds, bool exact = false) = 0;
     virtual void seekRelative(double seconds) = 0;
+    virtual void seekRelativeWithMode(double seconds, bool keyframe) {
+        (void)keyframe;
+        seekRelative(seconds);
+    }
     virtual void stepFrame(int direction) = 0; // +1 forward, -1 backward
     virtual double getCurrentTime() const = 0;
     virtual double getDuration() const = 0;
@@ -123,6 +159,17 @@ public:
     // --- Stream & Track Management ---
     virtual std::vector<TrackInfo> getTracks() const = 0;
     virtual bool selectTrack(const std::string& type, int trackId) = 0;
+    virtual bool selectSecondarySubtitle(int trackId) { (void)trackId; return false; }
+    virtual int getSecondarySubtitleId() const { return -1; }
+    virtual void reloadSubtitles() {}
+    virtual void loadExternalAudio(const std::string& audioPath) { (void)audioPath; }
+
+    // --- Chapters, Buffering & Detailed Info ---
+    virtual std::vector<ChapterInfo> getChapters() const { return {}; }
+    virtual int getCurrentChapter() const { return -1; }
+    virtual void jumpToChapter(int index) { (void)index; }
+    virtual double getBufferedDuration() const { return 0.0; }
+    virtual MediaDetailedInfo getDetailedMediaInfo() const { return {}; }
 
     // --- Subtitles ---
     virtual void setSubtitleDelay(double seconds) = 0;
@@ -187,13 +234,45 @@ public:
     virtual void setVideoRotation(int degrees) { (void)degrees; }
     virtual int getVideoRotation() const { return 0; }
     virtual void setAutoRotate(bool enabled) { (void)enabled; }
+    virtual void setColorRange(const std::string& range) { (void)range; }
+    virtual void setNetworkCacheKb(int kb) { (void)kb; }
+    virtual void setDecoderThreads(int threads) { (void)threads; }
+    virtual void setPreventScreenSaver(bool prevent) { (void)prevent; }
     virtual void setSubtitleStyle(const std::string& fontName, int fontSize, const std::string& fontColor, int borderSize) {
         (void)fontName; (void)fontSize; (void)fontColor; (void)borderSize;
+    }
+    virtual void setSubtitleStyleExtended(bool bold, bool italic, bool opaqueBox, int shadowOffset, bool renderInMargins) {
+        (void)bold; (void)italic; (void)opaqueBox; (void)shadowOffset; (void)renderInMargins;
     }
     virtual void setSubtitleMargin(int verticalPercent) { (void)verticalPercent; }
     virtual void setNormalizerParams(double targetPeak, int maxGainDb) {
         (void)targetPeak; (void)maxGainDb;
     }
+
+    // --- Audio Output Routing & Passthrough ---
+    virtual std::vector<AudioDeviceInfo> getAudioDevices() const { return {}; }
+    virtual void setAudioDevice(const std::string& deviceName) { (void)deviceName; }
+    virtual std::string getAudioDevice() const { return "auto"; }
+    virtual void setSpeakerChannels(const std::string& channels, bool expandStereo) {
+        (void)channels; (void)expandStereo;
+    }
+    virtual void setAudioPassthrough(bool enabled) { (void)enabled; }
+
+    // --- HTTP Headers, Video Transforms, Shaders & Recording ---
+    virtual void setHttpOptions(const std::string& userAgent, const std::string& referer, const std::string& headers) {
+        (void)userAgent; (void)referer; (void)headers;
+    }
+    virtual void setVideoFlip(bool horizontal, bool vertical) { (void)horizontal; (void)vertical; }
+    virtual bool isVideoFlipHorizontal() const { return false; }
+    virtual bool isVideoFlipVertical() const { return false; }
+    virtual void setVideoStretch(double scaleX, double scaleY) { (void)scaleX; (void)scaleY; }
+    virtual double getVideoScaleX() const { return 1.0; }
+    virtual double getVideoScaleY() const { return 1.0; }
+    virtual void setGlslShaders(const std::vector<std::string>& shaderPaths) { (void)shaderPaths; }
+    virtual std::vector<std::string> getGlslShaders() const { return {}; }
+    virtual bool startRecording(const std::string& outputPath) { (void)outputPath; return false; }
+    virtual void stopRecording() {}
+    virtual bool isRecording() const { return false; }
 
     // --- Hardware Decoding Introspection & Configuration ---
     virtual void setHwdecProfile(const std::string& profile) = 0; // "auto-safe", "d3d11va", "d3d11va-copy", "dxva2", "dxva2-copy", "no"
@@ -232,6 +311,7 @@ public:
     using TrackListChangedCallback = std::function<void(const std::vector<TrackInfo>&)>;
     using ErrorCallback = std::function<void(PlaybackError error, const std::string& message)>;
     using EndOfFileCallback = std::function<void()>;
+    using ChaptersChangedCallback = std::function<void(const std::vector<ChapterInfo>&)>;
 
     virtual void setOnStateChanged(StateChangedCallback cb) = 0;
     virtual void addOnStateChanged(StateChangedCallback cb) { setOnStateChanged(std::move(cb)); }
@@ -241,6 +321,7 @@ public:
     virtual void setOnError(ErrorCallback cb) = 0;
     virtual void addOnEndOfFile(EndOfFileCallback cb) { (void)cb; }
     virtual void clearOnEndOfFile() {}
+    virtual void setOnChaptersChanged(ChaptersChangedCallback cb) { (void)cb; }
 };
 
 } // namespace Jonaki

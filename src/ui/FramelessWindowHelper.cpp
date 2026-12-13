@@ -6,6 +6,8 @@
 #if defined(Q_OS_WIN)
 #include <windows.h>
 #include <windowsx.h>
+#include <QKeyEvent>
+#include <QCoreApplication>
 #endif
 
 namespace Jonaki {
@@ -103,6 +105,29 @@ bool FramelessWindowHelper::handleNativeEvent(const QByteArray& eventType, void*
 
                 if (std::abs(wp->y - wa.top) <= snapPx) wp->y = wa.top;
                 else if (std::abs((wp->y + h) - wa.bottom) <= snapPx) wp->y = wa.bottom - h;
+                break;
+            }
+            case WM_APPCOMMAND: {
+                if (!SettingsManager::instance().getBool("Keyboard", "GlobalMediaKeys", true)) {
+                    break;
+                }
+                int cmd = GET_APPCOMMAND_LPARAM(msg->lParam);
+                int qtKey = 0;
+                switch (cmd) {
+                    case APPCOMMAND_MEDIA_PLAY_PAUSE: qtKey = Qt::Key_MediaTogglePlayPause; break;
+                    case APPCOMMAND_MEDIA_PLAY:       qtKey = Qt::Key_MediaPlay; break;
+                    case APPCOMMAND_MEDIA_PAUSE:      qtKey = Qt::Key_MediaPause; break;
+                    case APPCOMMAND_MEDIA_STOP:       qtKey = Qt::Key_MediaStop; break;
+                    case APPCOMMAND_MEDIA_NEXTTRACK:  qtKey = Qt::Key_MediaNext; break;
+                    case APPCOMMAND_MEDIA_PREVIOUSTRACK: qtKey = Qt::Key_MediaPrevious; break;
+                    default: break;
+                }
+                if (qtKey != 0) {
+                    QKeyEvent ev(QEvent::KeyPress, qtKey, Qt::NoModifier);
+                    QCoreApplication::sendEvent(m_window, &ev);
+                    *result = 1;
+                    return true;
+                }
                 break;
             }
             default:

@@ -16,6 +16,7 @@ class VideoPreferencesPage;
 class AudioPreferencesPage;
 class SubtitlePreferencesPage;
 class FilterControlPreferencesPage;
+class IPlaybackEngine;
 
 /**
  * @brief Preferences dialog for JonakiPlayer.
@@ -32,6 +33,7 @@ public:
     explicit PreferencesDialog(QWidget* parent = nullptr);
     ~PreferencesDialog() override = default;
 
+    void setPlaybackEngine(IPlaybackEngine* engine);
     void selectCategoryAndSubPage(int categoryIndex, int subPageIndex = 0);
     bool hasUnappliedChanges() const;
     void applyTheme(const SkinThemeModel& model);

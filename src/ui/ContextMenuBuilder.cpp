@@ -5,6 +5,7 @@
 #include "OpenUrlDialog.h"
 #include "../playback/IPlaybackEngine.h"
 #include "../playlist/PlaylistController.h"
+#include "../playlist/BookmarkManager.h"
 #include "../theme/ThemeManager.h"
 #include "../network/UrlValidator.h"
 #include "core/Constants.h"
@@ -52,6 +53,15 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
     openMenu->addAction("Open URL...\tCtrl+U", [parentWindow]() {
         parentWindow->openUrlDialog();
     });
+    openMenu->addAction("Load External Audio...", [parentWindow]() {
+        QString file = QFileDialog::getOpenFileName(
+            parentWindow, "Open External Audio", "",
+            "Audio Files (*.mp3 *.flac *.wav *.aac *.ogg *.m4a *.opus *.ac3 *.dts);;All Files (*.*)");
+        if (!file.isEmpty() && parentWindow->engine()) {
+            parentWindow->engine()->loadExternalAudio(file.toStdString());
+            parentWindow->engine()->showOsdMessage("Audio loaded: " + QFileInfo(file).fileName().toStdString());
+        }
+    });
     openMenu->addSeparator();
     auto* recentMenu = openMenu->addMenu("Recent Files");
     {
@@ -90,9 +100,36 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
         parentWindow->engine()->seek(0.0, true);
         parentWindow->engine()->showOsdMessage("Jump to Beginning (00:00:00)");
     });
+    playMenu->addAction("Jump to Time...\tG", [parentWindow]() {
+        parentWindow->openJumpToTimeDialog();
+    });
     playMenu->addAction("Show Playback Info\tTab", [parentWindow]() {
         parentWindow->showPlaybackInfoOsd();
     });
+    auto* chapterMenu = playMenu->addMenu("Chapters");
+    {
+        auto chapters = parentWindow->engine()->getChapters();
+        int curCh = parentWindow->engine()->getCurrentChapter();
+        if (chapters.empty()) {
+            QAction* none = chapterMenu->addAction("(No Chapters)");
+            none->setEnabled(false);
+        } else {
+            for (const auto& ch : chapters) {
+                int t = static_cast<int>(std::max(0.0, ch.timeSec));
+                QString label = QString("%1. %2 [%3:%4:%5]")
+                                    .arg(ch.index + 1)
+                                    .arg(QString::fromStdString(ch.title))
+                                    .arg(t / 3600, 2, 10, QChar('0'))
+                                    .arg((t % 3600) / 60, 2, 10, QChar('0'))
+                                    .arg(t % 60, 2, 10, QChar('0'));
+                QAction* a = chapterMenu->addAction(label, [parentWindow, idx = ch.index]() {
+                    parentWindow->engine()->jumpToChapter(idx);
+                });
+                a->setCheckable(true);
+                a->setChecked(curCh == ch.index);
+            }
+        }
+    }
     playMenu->addSeparator();
     playMenu->addAction("Frame Step Forward\tF", [parentWindow]() {
         parentWindow->engine()->stepFrame(1);
@@ -113,6 +150,28 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
         double s = std::max(0.2, parentWindow->engine()->getSpeed() - 0.1);
         parentWindow->engine()->setSpeed(s);
     });
+    playMenu->addSeparator();
+    auto* bmMenu = playMenu->addMenu("Bookmarks");
+    {
+        bmMenu->addAction("Add Bookmark at Current Position\tH", [parentWindow]() {
+            parentWindow->addBookmarkAtCurrentPos();
+        });
+        QString curMedia = parentWindow->currentMediaPath();
+        auto bookmarks = BookmarkManager::loadBookmarks(curMedia);
+        if (!bookmarks.empty()) {
+            bmMenu->addSeparator();
+            for (const auto& bm : bookmarks) {
+                double sec = bm.timeMs / 1000.0;
+                bmMenu->addAction(bm.title, [parentWindow, sec]() {
+                    parentWindow->engine()->seek(sec, true);
+                });
+            }
+            bmMenu->addSeparator();
+            bmMenu->addAction("Clear All Bookmarks", [curMedia]() {
+                BookmarkManager::saveBookmarks(curMedia, {});
+            });
+        }
+    }
     playMenu->addSeparator();
     auto* orderMenu = playMenu->addMenu("Repeat / Playback Order");
     if (parentWindow->playlistController()) {
@@ -188,6 +247,36 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
         if (!anyAudio) {
             QAction* none = audioTrackMenu->addAction("(No Audio Tracks)");
             none->setEnabled(false);
+        }
+    }
+    audioMenu->addAction("Load External Audio...", [parentWindow]() {
+        QString file = QFileDialog::getOpenFileName(
+            parentWindow, "Open External Audio", "",
+            "Audio Files (*.mp3 *.flac *.wav *.aac *.ogg *.m4a *.opus *.ac3 *.dts);;All Files (*.*)");
+        if (!file.isEmpty() && parentWindow->engine()) {
+            parentWindow->engine()->loadExternalAudio(file.toStdString());
+            parentWindow->engine()->showOsdMessage("Audio loaded: " + QFileInfo(file).fileName().toStdString());
+        }
+    });
+    auto* audioDevMenu = audioMenu->addMenu("Audio Output Device");
+    {
+        std::string curDev = parentWindow->engine()->getAudioDevice();
+        auto devs = parentWindow->engine()->getAudioDevices();
+        if (devs.empty()) {
+            QAction* autoAct = audioDevMenu->addAction("Default (Auto)");
+            autoAct->setCheckable(true);
+            autoAct->setChecked(true);
+        } else {
+            for (const auto& d : devs) {
+                QString lbl = d.description.empty() ? QString::fromStdString(d.name)
+                                                    : QString::fromStdString(d.description);
+                QAction* a = audioDevMenu->addAction(lbl, [parentWindow, name = d.name, lbl]() {
+                    parentWindow->engine()->setAudioDevice(name);
+                    parentWindow->engine()->showOsdMessage("Audio Device: " + lbl.toStdString());
+                });
+                a->setCheckable(true);
+                a->setChecked(curDev == d.name);
+            }
         }
     }
     audioMenu->addSeparator();
@@ -348,6 +437,62 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
 
     videoMenu->addSeparator();
 
+    auto* shaderMenu = videoMenu->addMenu("Pixel Shaders");
+    {
+        QString active = parentWindow->activeShader();
+        QAction* offAct = shaderMenu->addAction("Off (No Shader)", [parentWindow]() {
+            parentWindow->applyPixelShader("");
+        });
+        offAct->setCheckable(true);
+        offAct->setChecked(active.isEmpty());
+        shaderMenu->addSeparator();
+        struct ShaderItem { const char* label; const char* file; };
+        const ShaderItem list[] = {
+            {"Sharpen (3x3)", "sharpen.glsl"},
+            {"Spatial Denoise", "denoise.glsl"},
+            {"Grayscale (Rec.709)", "grayscale.glsl"},
+            {"Invert Colors", "invert.glsl"},
+            {"Night Vision", "night_vision.glsl"},
+            {"Levels (16-235 -> 0-255)", "levels_16_235.glsl"}
+        };
+        for (const auto& s : list) {
+            QAction* a = shaderMenu->addAction(s.label, [parentWindow, f = QString(s.file)]() {
+                parentWindow->applyPixelShader(f);
+            });
+            a->setCheckable(true);
+            a->setChecked(active == s.file);
+        }
+    }
+
+    auto* txMenu = videoMenu->addMenu("Video Transform");
+    {
+        bool fh = parentWindow->engine()->isVideoFlipHorizontal();
+        bool fv = parentWindow->engine()->isVideoFlipVertical();
+        QAction* actH = txMenu->addAction("Flip Horizontal", [parentWindow, fh, fv]() {
+            parentWindow->engine()->setVideoFlip(!fh, fv);
+        });
+        actH->setCheckable(true);
+        actH->setChecked(fh);
+        QAction* actV = txMenu->addAction("Flip Vertical", [parentWindow, fh, fv]() {
+            parentWindow->engine()->setVideoFlip(fh, !fv);
+        });
+        actV->setCheckable(true);
+        actV->setChecked(fv);
+        txMenu->addSeparator();
+        txMenu->addAction("Stretch Horizontally (+10%)", [parentWindow]() {
+            parentWindow->engine()->setVideoStretch(parentWindow->engine()->getVideoScaleX() + 0.1,
+                                                    parentWindow->engine()->getVideoScaleY());
+        });
+        txMenu->addAction("Stretch Vertically (+10%)", [parentWindow]() {
+            parentWindow->engine()->setVideoStretch(parentWindow->engine()->getVideoScaleX(),
+                                                    parentWindow->engine()->getVideoScaleY() + 0.1);
+        });
+        txMenu->addAction("Reset Transforms", [parentWindow]() {
+            parentWindow->engine()->setVideoFlip(false, false);
+            parentWindow->engine()->setVideoStretch(1.0, 1.0);
+        });
+    }
+
     auto* capMenu = videoMenu->addMenu("Video Capture");
     capMenu->addAction("Save Current Source Frame\tCtrl+E", [parentWindow]() {
         FrameCaptureHelper::captureToFile(parentWindow->engine(), CaptureMode::Video, parentWindow);
@@ -362,6 +507,20 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
     capMenu->addAction("Copy Current Screen Frame\tCtrl+Alt+C", [parentWindow]() {
         FrameCaptureHelper::captureToClipboard(parentWindow->engine(), CaptureMode::Subtitles, parentWindow);
     });
+    capMenu->addSeparator();
+    {
+        QAction* seqAct = capMenu->addAction("Sequential Frame Capture (1 fps)\tCtrl+G", [parentWindow]() {
+            FrameCaptureHelper::toggleSequentialCapture(parentWindow->engine(), parentWindow);
+        });
+        seqAct->setCheckable(true);
+        seqAct->setChecked(FrameCaptureHelper::isSequentialCaptureActive());
+
+        QAction* recAct = capMenu->addAction("Record Stream / Video\tCtrl+A", [parentWindow]() {
+            FrameCaptureHelper::toggleRecording(parentWindow->engine());
+        });
+        recAct->setCheckable(true);
+        recAct->setChecked(parentWindow->engine()->isRecording());
+    }
     capMenu->addSeparator();
     capMenu->addAction("Open Image Storage Folder", [parentWindow]() {
         FrameCaptureHelper::openCaptureFolder(parentWindow);
@@ -401,12 +560,49 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
         }
     }
     subMenu->addSeparator();
+    auto* secSubMenu = subMenu->addMenu("Secondary Subtitle");
+    {
+        int secId = parentWindow->engine()->getSecondarySubtitleId();
+        QAction* offAct = secSubMenu->addAction("Disable Secondary Subtitle", [parentWindow]() {
+            parentWindow->engine()->selectSecondarySubtitle(-1);
+            parentWindow->engine()->showOsdMessage("Secondary Subtitle: Disabled");
+        });
+        offAct->setCheckable(true);
+        offAct->setChecked(secId <= 0);
+        secSubMenu->addSeparator();
+        auto tracks = parentWindow->engine()->getTracks();
+        bool anySec = false;
+        for (const auto& t : tracks) {
+            if (t.type == "sub") {
+                anySec = true;
+                QString name = QString::fromStdString(!t.title.empty() ? t.title : "Subtitle");
+                if (!t.language.empty()) name += QString(" [%1]").arg(QString::fromStdString(t.language));
+                QAction* a = secSubMenu->addAction(name, [parentWindow, id = t.id, name]() {
+                    parentWindow->engine()->selectSecondarySubtitle(id);
+                    parentWindow->engine()->showOsdMessage("Secondary Subtitle: " + name.toStdString());
+                });
+                a->setCheckable(true);
+                a->setChecked(secId == t.id);
+            }
+        }
+        if (!anySec) {
+            QAction* none = secSubMenu->addAction("(No Subtitle Tracks)");
+            none->setEnabled(false);
+        }
+    }
     subMenu->addAction("Load Subtitle...\tAlt+O", [parentWindow]() {
         QString file = QFileDialog::getOpenFileName(parentWindow, "Open Subtitle File", "", "Subtitles (*.srt *.ass *.ssa *.vtt *.sub *.smi)");
         if (!file.isEmpty()) {
             parentWindow->engine()->loadExternalSubtitle(file.toStdString());
             parentWindow->engine()->showOsdMessage("Subtitle loaded: " + QFileInfo(file).fileName().toStdString());
         }
+    });
+    subMenu->addAction("Reload Subtitles\tCtrl+Alt+Y", [parentWindow]() {
+        parentWindow->engine()->reloadSubtitles();
+        parentWindow->engine()->showOsdMessage("Subtitles: Reloaded");
+    });
+    subMenu->addAction("Browse / Sync Subtitles...\tAlt+E", [parentWindow]() {
+        parentWindow->openSubtitleBrowser();
     });
     subMenu->addAction("Show/Hide Subtitles\tAlt+H", [parentWindow]() {
         bool vis = !parentWindow->engine()->isSubtitleVisible();
@@ -442,6 +638,29 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
         if (parentWindow->isFullScreen()) parentWindow->showNormal();
         else parentWindow->showFullScreen();
     });
+    menu->addAction("Desktop Wallpaper Mode\tShift+Enter", [parentWindow]() {
+        parentWindow->toggleDesktopMode();
+    });
+    menu->addAction("Minimize to System Tray", [parentWindow]() {
+        parentWindow->minimizeToTray();
+    });
+    auto* opacityMenu = menu->addMenu("Window Opacity");
+    for (int pct : {100, 90, 75, 50}) {
+        opacityMenu->addAction(QString("%1%").arg(pct), [parentWindow, pct]() {
+            parentWindow->setWindowOpacityPercent(pct);
+        });
+    }
+    auto* skinsMenu = menu->addMenu("Skins / Themes");
+    {
+        QString activeId = ThemeManager::instance().activeThemeId();
+        for (const auto& tm : ThemeManager::instance().availableThemes()) {
+            QAction* ta = skinsMenu->addAction(tm.name, [id = tm.id]() {
+                ThemeManager::instance().applyTheme(id);
+            });
+            ta->setCheckable(true);
+            ta->setChecked(tm.id == activeId);
+        }
+    }
     {
         QAction* onTopAct = menu->addAction("Always on Top\tCtrl+T", [parentWindow]() {
             parentWindow->toggleAlwaysOnTop();
@@ -455,6 +674,9 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
     // 6. Preferences & About
     menu->addAction("Preferences...\tF5", [parentWindow]() {
         parentWindow->openPreferencesDialog();
+    });
+    menu->addAction("Playback / System Info...\tCtrl+F1", [parentWindow]() {
+        parentWindow->openMediaInfoDialog();
     });
     menu->addAction("About JonakiPlayer...\tF1", [parentWindow]() {
         QMessageBox::about(parentWindow, "About JonakiPlayer",

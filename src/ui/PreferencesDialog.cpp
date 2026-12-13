@@ -1,4 +1,5 @@
 #include "PreferencesDialog.h"
+#include "../playback/IPlaybackEngine.h"
 #include "preferences/GeneralPreferencesPage.h"
 #include "preferences/PlaybackPreferencesPage.h"
 #include "preferences/VideoPreferencesPage.h"
@@ -213,6 +214,15 @@ void PreferencesDialog::onTreeItemChanged(QTreeWidgetItem* current, QTreeWidgetI
         if (page) {
             page->showSubPage(subIdx);
         }
+    }
+}
+
+void PreferencesDialog::setPlaybackEngine(IPlaybackEngine* engine) {
+    if (m_videoPage) {
+        m_videoPage->setPlaybackEngine(engine);
+    }
+    if (m_audioPage) {
+        m_audioPage->setPlaybackEngine(engine);
     }
 }
 

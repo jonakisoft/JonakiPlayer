@@ -11,11 +11,15 @@
 
 namespace Jonaki {
 
+class IPlaybackEngine;
+
 class VideoPreferencesPage : public PreferencesPageBase {
     Q_OBJECT
 
 public:
     explicit VideoPreferencesPage(QWidget* parent = nullptr);
+
+    void setPlaybackEngine(IPlaybackEngine* engine);
 
     void loadFrom(const SettingsTransaction& tx) override;
     void saveTo(SettingsTransaction& tx) override;
@@ -53,7 +57,9 @@ private:
     QCheckBox* m_chkCorrectAspectOnCapture = nullptr;
 
     bool m_dirty = false;
+    IPlaybackEngine* m_engine = nullptr;
     void markDirty();
+    void updateHwdecStatus();
 };
 
 } // namespace Jonaki

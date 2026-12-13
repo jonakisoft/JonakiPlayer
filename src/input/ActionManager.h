@@ -2,7 +2,9 @@
 
 #include <string>
 #include <vector>
-#include <functional>
+#include <unordered_map>
+
+class QKeyEvent;
 
 namespace Jonaki {
 
@@ -14,6 +16,8 @@ enum class PlayerAction {
     Pause,
     TogglePlayPause,
     Stop,
+    JumpToBeginning,
+    JumpToTime,
     SeekForwardSmall,   // 5s
     SeekBackwardSmall,  // 5s
     SeekForwardMedium,  // 30s
@@ -28,12 +32,50 @@ enum class PlayerAction {
     SpeedUp,
     SpeedDown,
     SpeedReset,
+    NextTrack,
+    PreviousTrack,
     ToggleFullscreen,
+    ToggleFillMode,
+    ToggleAlwaysOnTop,
+    ToggleDesktopMode,
     TogglePlaylist,
     ToggleControlBox,
     OpenPreferences,
+    OpenMediaInfo,
+    ShowPlaybackInfoOsd,
     OpenFile,
+    OpenFolder,
     OpenUrl,
+    LoadSubtitle,
+    ReloadSubtitles,
+    SubtitleBrowser,
+    CycleAudioTrack,
+    CycleSubtitleTrack,
+    ToggleSubtitles,
+    SubDelaySlower,
+    SubDelayFaster,
+    SubDelayReset,
+    AudioDelaySlower,
+    AudioDelayFaster,
+    AudioDelayReset,
+    ToggleEqualizer,
+    ToggleNormalizer,
+    CycleAspectRatio,
+    CycleDeinterlacing,
+    CaptureSourceFrame,
+    CaptureScreenFrame,
+    CopySourceFrame,
+    CopyScreenFrame,
+    ToggleSequentialCapture,
+    ToggleRecording,
+    CycleShader,
+    LoopSetA,
+    LoopSetB,
+    LoopToggle,
+    AddBookmark,
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
     ExitApplication
 };
 
@@ -52,9 +94,21 @@ public:
     const ActionDefinition* getAction(PlayerAction action) const;
     const ActionDefinition* findByIdentifier(const std::string& id) const;
 
+    std::string effectiveHotkey(const std::string& id) const;
+    std::string effectiveHotkey(PlayerAction action) const;
+    void setCustomHotkey(const std::string& id, const std::string& keySeq);
+    void resetAllHotkeys();
+
+    void loadFromSettings();
+    void saveToSettings() const;
+
+    // Matches a Qt key event against effective hotkeys (custom overrides first, or all registered).
+    bool matchAction(const QKeyEvent* event, PlayerAction& outAction, bool customOnly = false) const;
+
 private:
     ActionManager();
     std::vector<ActionDefinition> m_actions;
+    std::unordered_map<std::string, std::string> m_customHotkeys;
 };
 
 } // namespace Jonaki

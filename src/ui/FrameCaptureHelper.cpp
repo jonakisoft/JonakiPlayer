@@ -11,6 +11,7 @@
 #include <QGuiApplication>
 #include <QClipboard>
 #include <QDesktopServices>
+#include <QTimer>
 #include <QUrl>
 #include <atomic>
 #include <mutex>
@@ -23,6 +24,7 @@ static std::atomic<int> s_activeCapturesCount{0};
 static std::atomic<bool> s_cancellationRequested{false};
 static std::mutex s_activeMutex;
 static std::condition_variable s_activeCv;
+static QTimer* s_seqCaptureTimer = nullptr;
 
 int FrameCaptureHelper::activeCapturesCount() {
     return s_activeCapturesCount.load();
@@ -30,6 +32,11 @@ int FrameCaptureHelper::activeCapturesCount() {
 
 void FrameCaptureHelper::cancelPendingOperations() {
     s_cancellationRequested.store(true);
+    if (s_seqCaptureTimer) {
+        s_seqCaptureTimer->stop();
+        s_seqCaptureTimer->deleteLater();
+        s_seqCaptureTimer = nullptr;
+    }
 }
 
 bool FrameCaptureHelper::waitForPendingOperations(int timeoutMs) {
@@ -205,6 +212,59 @@ bool FrameCaptureHelper::captureToClipboard(IPlaybackEngine* engine, CaptureMode
         s_activeCv.notify_all();
     }
     return dispatched;
+}
+
+void FrameCaptureHelper::toggleSequentialCapture(IPlaybackEngine* engine, QWidget* parent, int intervalMs) {
+    if (s_seqCaptureTimer && s_seqCaptureTimer->isActive()) {
+        s_seqCaptureTimer->stop();
+        if (engine) engine->showOsdMessage("Sequential Capture: Stopped");
+        return;
+    }
+    if (!engine || !engine->isInitialized() || engine->getState() == PlaybackState::Stopped) {
+        if (engine) engine->showOsdMessage("Sequential Capture failed: No active playback");
+        return;
+    }
+    if (!s_seqCaptureTimer) {
+        s_seqCaptureTimer = new QTimer(parent);
+    }
+    QObject::disconnect(s_seqCaptureTimer, nullptr, nullptr, nullptr);
+    QObject::connect(s_seqCaptureTimer, &QTimer::timeout, parent ? static_cast<QObject*>(parent) : static_cast<QObject*>(qApp), [engine, parent]() {
+        if (!engine || engine->getState() == PlaybackState::Stopped) {
+            if (s_seqCaptureTimer) s_seqCaptureTimer->stop();
+            return;
+        }
+        captureToFile(engine, CaptureMode::Subtitles, parent);
+    });
+    s_seqCaptureTimer->start(std::max(250, intervalMs));
+    engine->showOsdMessage("Sequential Capture: Started (1 fps)");
+}
+
+bool FrameCaptureHelper::isSequentialCaptureActive() {
+    return s_seqCaptureTimer && s_seqCaptureTimer->isActive();
+}
+
+void FrameCaptureHelper::toggleRecording(IPlaybackEngine* engine) {
+    if (!engine) return;
+    if (engine->isRecording()) {
+        engine->stopRecording();
+        engine->showOsdMessage("Recording: Stopped");
+        return;
+    }
+    if (engine->getState() == PlaybackState::Stopped) {
+        engine->showOsdMessage("Recording failed: No active playback");
+        return;
+    }
+    QString dir = getCaptureDirectory();
+    if (!ensureDirectoryExists(dir)) {
+        engine->showOsdMessage("Recording failed: Cannot access folder");
+        return;
+    }
+    QString outPath = generateUniqueFilePath(dir, "JonakiRec", "mkv");
+    if (engine->startRecording(outPath.toStdString())) {
+        engine->showOsdMessage("Recording started: " + QFileInfo(outPath).fileName().toStdString(), 2500);
+    } else {
+        engine->showOsdMessage("Recording failed to start");
+    }
 }
 
 void FrameCaptureHelper::openCaptureFolder(QWidget* parent) {
