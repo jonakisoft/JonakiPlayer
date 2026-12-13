@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.1.3] - 2026-12-13
+
+### Added
+- **Chapters, Seekbar Thumbnails & Jump-to-Time (`G`)**: Added mpv chapter enumeration (`chapter-list`/`chapter`), seekbar chapter ticks and buffered-range fill (`demuxer-cache-duration`), asynchronous FFmpeg hover thumbnail previews (`ThumbnailExtractor`), `Playback -> Chapters` menu, and `JumpToTimeDialog` (`G`).
+- **Media & System Info (`Ctrl+F1`)**: Added tabbed `MediaInfoDialog` displaying container, video, audio, subtitle tracks, and live playback telemetry with `Copy Info`.
+- **Secondary Subtitles & Subtitle Browser (`Alt+E`)**: Added `secondary-sid` track selection, subtitle reload (`Ctrl+Alt+Y`), extended `CaptionStyle` (`Bold`, `Italic`, `OpaqueBox`, `ShadowOffset`, `RenderInMargins`), and searchable `SubtitleBrowserDialog` (`Alt+E`).
+- **Audio Output Routing & External Audio**: Added live `audio-device-list` enumeration, channel layout (`audio-channels`), S/PDIF passthrough (`audio-spdif`), and `Load External Audio...` (`audio-add`).
+- **Multi-Tab Playlists, `.pbf` Bookmarks & Sort Modes**: Added persistent `.dpl` album tabs (`<appDataDir>/playlists/`), duration column, multi-select `Del` removal, `.m3u` export, `BookmarkManager` (`.pbf` I/O), and expanded sort modes.
+- **GLSL Pixel Shaders (`S`), Transforms & Capture**: Bundled 6 clean-room GLSL shaders (`resources/shaders/`), `S` shader cycling, H/V flip and stretch, sequential frame capture (`Ctrl+G`), `stream-record`, window opacity presets, minimize-to-tray, and Desktop Wallpaper toggle.
+- **Editable Hotkeys & Extended CLI Parity**: Expanded `ActionManager` to 65+ actions with `[Hotkeys]` persistence, conflict-checked hotkey editor, Win32 `WM_APPCOMMAND` media keys, and `/current`, `/insert`, `/autoplay`, `/sort`, `/randomize`, `/clipboard`, `/folderdlg`, `/aud=`, `/user_agent=`, `/referer=`, `/headers=`, `/title=`, `/volume=`, and `-` (`stdin`).
+
+### Changed & Fixed
+- **Preference & State Synchronization (Phase A)**: Unified 10-band EQ presets (`AudioPresets.h`) and saturation scaling (`VideoColorUtils.h`) across Control Box and Preferences, wired dynamic `m_lblActiveHwdec`, startup window size/position restore, tooltip toggle, `JumpKeyframe`, `PreventScreenSaver` (+ Win32 `SetThreadExecutionState`), `AutoAddSimilarFiles`, bidirectional `RepeatMode`, OSD time/codec toggles, `NetworkCacheKb`, `MultiThreadDecoding`, `ColorRange`, and persistent `.dsf` skin extraction (`<appDataDir>/skins/`).
+
 ## [0.1.2] - 2026-12-13
 
 ### Added

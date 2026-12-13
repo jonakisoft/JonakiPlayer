@@ -57,10 +57,10 @@ void ReleaseReadinessTest::cleanupTestCase() {
 void ReleaseReadinessTest::testVersionConsistency() {
     // Verify C++ Constants match Version.h definitions
     QCOMPARE(QString::fromUtf8(APP_VERSION.data()), QString(JONAKI_VERSION_STRING));
-    QCOMPARE(QString::fromUtf8(APP_VERSION.data()), QString("0.1.2"));
+    QCOMPARE(QString::fromUtf8(APP_VERSION.data()), QString("0.1.3"));
     QCOMPARE(JONAKI_VERSION_MAJOR, 0);
     QCOMPARE(JONAKI_VERSION_MINOR, 1);
-    QCOMPARE(JONAKI_VERSION_PATCH, 2);
+    QCOMPARE(JONAKI_VERSION_PATCH, 3);
 
     // Verify git commit is detected and non-empty
     QString gitCommit = QString::fromUtf8(GIT_COMMIT.data());
@@ -68,7 +68,7 @@ void ReleaseReadinessTest::testVersionConsistency() {
     QVERIFY(gitCommit != "0");
 
     // Verify QCoreApplication version matches
-    QCOMPARE(QCoreApplication::applicationVersion(), QString("0.1.2"));
+    QCOMPARE(QCoreApplication::applicationVersion(), QString("0.1.3"));
 }
 
 void ReleaseReadinessTest::testAppPathsStandardMode() {
