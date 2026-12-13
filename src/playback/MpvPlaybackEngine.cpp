@@ -48,6 +48,8 @@ bool MpvPlaybackEngine::initialize() {
     mpv_set_option_string(m_mpv, "msg-level", "all=warn");
     if (m_embeddedVideoOutput) {
         mpv_set_option_string(m_mpv, "vo", "libmpv");
+    } else if (const char* voEnv = std::getenv("JONAKI_MPV_VO"); voEnv && *voEnv) {
+        mpv_set_option_string(m_mpv, "vo", voEnv);
     }
     mpv_set_option_string(m_mpv, "keep-open", "always");
     mpv_set_option_string(m_mpv, "hwdec", "auto-safe");

@@ -2,6 +2,7 @@
 
 #include <QOpenGLWidget>
 #include <QOpenGLFunctions>
+#include <QMetaObject>
 #include <QPointer>
 #include <memory>
 #include <atomic>
@@ -77,6 +78,7 @@ private:
 
     std::atomic<bool> m_renderAllowed{true};
     std::shared_ptr<RenderUpdateGate> m_callbackGate;
+    QMetaObject::Connection m_glDestroyConn;
 
 #if defined(HAVE_MPV)
     mpv_render_context* m_mpvGL = nullptr;

@@ -39,7 +39,7 @@ done
 
 # Detect version from CMakeLists.txt if not provided
 if [[ -z "$APP_VERSION" ]]; then
-    APP_VERSION=$(grep -m1 'project(JonakiPlayer VERSION' "${REPO_ROOT}/CMakeLists.txt" | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
+    APP_VERSION=$(sed -n '/project(JonakiPlayer/,/)/{s/.*VERSION[[:space:]]\+\([0-9.]\+\).*/\1/p}' "${REPO_ROOT}/CMakeLists.txt" | head -n1 || true)
     if [[ -z "$APP_VERSION" ]]; then
         APP_VERSION="0.1.3"
     fi

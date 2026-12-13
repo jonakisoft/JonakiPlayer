@@ -40,6 +40,7 @@ jobs:
 
       - name: Install System Dependencies
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list || true
           sudo apt-get update
           sudo apt-get install -y \
             build-essential \
@@ -237,6 +238,7 @@ jobs:
 
       - name: Install System Dependencies
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list || true
           sudo apt-get update
           sudo apt-get install -y \
             build-essential \
@@ -319,6 +321,7 @@ jobs:
 
       - name: Install System Dependencies
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list || true
           sudo apt-get update
           sudo apt-get install -y \
             build-essential \
@@ -387,6 +390,7 @@ jobs:
 
       - name: Install System Dependencies
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list || true
           sudo apt-get update
           sudo apt-get install -y \
             build-essential \
@@ -461,6 +465,7 @@ jobs:
 
       - name: Install System Dependencies
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list || true
           sudo apt-get update
           sudo apt-get install -y \
             build-essential \

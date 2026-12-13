@@ -30,6 +30,10 @@ VideoOpenGLWidget::~VideoOpenGLWidget() {
 }
 
 void VideoOpenGLWidget::cleanupRenderContext() {
+    if (m_glDestroyConn) {
+        QObject::disconnect(m_glDestroyConn);
+        m_glDestroyConn = {};
+    }
 #if defined(HAVE_MPV)
     // 1. Prevent any new render calls
     m_renderAllowed.store(false, std::memory_order_release);
@@ -91,8 +95,8 @@ void VideoOpenGLWidget::initializeGL() {
         } else {
             mpv_render_context_set_update_callback(m_mpvGL, onMpvUpdate, m_callbackGate.get());
             if (context()) {
-                connect(context(), &QOpenGLContext::aboutToBeDestroyed, this,
-                        &VideoOpenGLWidget::cleanupRenderContext, Qt::DirectConnection);
+                m_glDestroyConn = connect(context(), &QOpenGLContext::aboutToBeDestroyed, this,
+                                          &VideoOpenGLWidget::cleanupRenderContext, Qt::DirectConnection);
             }
             Logger::info("mpv OpenGL render context initialized successfully.");
         }
