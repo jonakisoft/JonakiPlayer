@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [0.1.2] - 2026-12-13
 
 ### Added
 - **Non-Modal Floating Control Box (`ControlBoxDialog`, `F7` / Gear button)**: PotPlayer-style 4-tab tool window (`Video`, `Audio`, `Subtitles`, `Playback`) with live brightness/contrast/saturation/hue/zoom sliders, aspect/rotation/deinterlace controls, volume/EQ presets/normalizer/audio-sync, subtitle sync/font-size/vertical-margin, playback speed/frame-step/A-B loop, and playback order controls.

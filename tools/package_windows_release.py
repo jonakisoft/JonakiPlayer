@@ -58,12 +58,12 @@ def get_project_version(project_root: Path) -> str:
     """Extract project version from CMakeLists.txt."""
     cmake_path = project_root / "CMakeLists.txt"
     if not cmake_path.exists():
-        return "0.1.1"
+        return "0.1.2"
     content = cmake_path.read_text(encoding="utf-8")
     m = re.search(r"project\s*\(\s*JonakiPlayer\s+VERSION\s+([0-9.]+)", content, re.MULTILINE)
     if m:
         return m.group(1)
-    return "0.1.1"
+    return "0.1.2"
 
 def get_pe_dependencies(pe_path: Path) -> set:
     """Uses objdump -p to extract DLL Name imports from a PE binary."""
