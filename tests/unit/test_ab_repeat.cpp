@@ -30,6 +30,7 @@ private slots:
     void testActualPlaybackWrappingBtoA();
     void testSeekingWhileLoopActive();
     void testChangingMediaClearsNativeLoopProperties();
+    void testFiniteRepeatCountExactPasses();
 
 private:
     std::unique_ptr<MpvPlaybackEngine> m_engine;
@@ -212,6 +213,18 @@ void TestABRepeat::testChangingMediaClearsNativeLoopProperties() {
     QCOMPARE(QString(propB), QString("no"));
     mpv_free(propA);
     mpv_free(propB);
+}
+
+void TestABRepeat::testFiniteRepeatCountExactPasses() {
+    QVERIFY(m_engine->loadMedia(m_testMedia.toStdString()));
+    QTRY_VERIFY_WITH_TIMEOUT(m_engine->getCurrentTime() > 0.05, 5000);
+
+    m_engine->setSpeed(2.0);
+    m_engine->setLoopRange(0.2, 0.7, 1);
+    m_engine->seek(0.2, true);
+    QTRY_VERIFY_WITH_TIMEOUT(!m_engine->isLoopActive(), 4000);
+    QCOMPARE(m_engine->getLoopCompletedCount(), 1);
+    QVERIFY(m_engine->getCurrentTime() >= 0.7);
 }
 
 QTEST_MAIN(TestABRepeat)

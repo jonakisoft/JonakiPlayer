@@ -1,6 +1,7 @@
 #include <QTest>
 #include <QDir>
 #include <QFile>
+#include <QMimeData>
 #include <QTemporaryDir>
 #include <QCoreApplication>
 
@@ -406,6 +407,43 @@ private slots:
         QCOMPARE(engine.getCurrentTime(), 65.0);
         QCoreApplication::processEvents();
         QCOMPARE(controller.model()->getItem(1)->durationMs, static_cast<int64_t>(55000));
+    }
+
+    void testRound8QueueTrackingManualNextAndDragReorder() {
+        MockPlaybackEngine engine;
+        QVERIFY(engine.initialize());
+        PlaylistController controller(&engine);
+
+        PlaylistItem a; a.id = 1; a.filePath = "alpha.mp4"; a.title = "Alpha";
+        PlaylistItem b; b.id = 2; b.filePath = "beta.mp4"; b.title = "Beta";
+        PlaylistItem c; c.id = 3; c.filePath = "gamma.mp4"; c.title = "Gamma";
+        controller.model()->setItems({a, b, c});
+
+        // 1. RepeatOne repeats on EOF/auto next, but manual Next advances to next track
+        QVERIFY(controller.playIndex(0));
+        controller.setPlaybackOrder(PlaybackOrder::RepeatOne);
+        QVERIFY(controller.playNext(false));
+        QCOMPARE(controller.currentIndex(), 0);
+        QVERIFY(controller.playNext(true));
+        QCOMPARE(controller.currentIndex(), 1);
+        controller.setPlaybackOrder(PlaybackOrder::Sequential);
+
+        // 2. Enqueue row 2 (gamma.mp4), then delete row 0 (alpha.mp4): queue index must track gamma -> row 1!
+        controller.enqueueIndex(2);
+        QCOMPARE(controller.playbackQueue().size(), static_cast<size_t>(1));
+        QCOMPARE(controller.playbackQueue()[0], 2);
+        controller.model()->removeItem(0);
+        QCOMPARE(controller.playbackQueue().size(), static_cast<size_t>(1));
+        QCOMPARE(controller.playbackQueue()[0], 1);
+
+        // 3. Verify PlaylistModel MIME drag-and-drop reorder moves item cleanly and preserves current item
+        QMimeData* mime = controller.model()->mimeData({controller.model()->index(1, 0)});
+        QVERIFY(mime != nullptr);
+        QVERIFY(controller.model()->dropMimeData(mime, Qt::MoveAction, 0, 0, QModelIndex()));
+        QVERIFY(controller.model()->removeRows(2, 1));
+        delete mime;
+        QCOMPARE(QString::fromStdString(controller.model()->getItem(0)->filePath), QString("gamma.mp4"));
+        QCOMPARE(controller.currentIndex(), 1); // beta.mp4 shifted from 0 to 1
     }
 };
 

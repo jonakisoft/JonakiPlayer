@@ -1,16 +1,16 @@
 ---
-updated: 2026-12-15T09:15:00+06:00
+updated: 2026-12-15T20:10:00+06:00
 ---
 
 # Project State
 
 ## Current Position
 
-**Milestone:** Milestone M10 — Packaging & Cross-Platform Release Engineering (COMPLETED) + Rounds 1–7 PotPlayer Gap Closure (COMPLETED)
-**Phase:** Phase 10 / Round-7 Parity Closure (Waves 1–5)
-**Wave:** Round-7 Wave 5 — Regression Tests, Docs & Full Verification (COMPLETED)
-**Status:** milestone-completed (Milestone M10 completed; Rounds 1–7 PotPlayer Gap Closure implemented and verified via 23/23 CTest 100% in 86.41s and static validators)
-**Plan:** Round-7 PotPlayer Gap Closure Plan (`docs/feature-parity/potplayer-gap-audit-round7.md`)
+**Milestone:** Milestone M10 — Packaging & Cross-Platform Release Engineering (COMPLETED) + Rounds 1–8 PotPlayer Gap Closure (COMPLETED)
+**Phase:** Phase 10 / Round-8 Bug Remediation & Parity Closure (Waves 1–5)
+**Wave:** Round-8 Wave 5 — Regression Tests, Docs & Full Verification (COMPLETED)
+**Status:** milestone-completed (Milestone M10 completed; Rounds 1–8 PotPlayer Gap Closure & Bug Fixes verified via 23/23 CTest 100% in 93.25s and static validators)
+**Plan:** Round-8 PotPlayer Gap & Bug Audit Plan (`docs/feature-parity/potplayer-gap-audit-round8.md`)
 
 ## Last Action
 

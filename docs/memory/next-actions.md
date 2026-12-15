@@ -269,6 +269,16 @@ Do NOT begin Milestone M10 until authorized.
 
 ---
 
+## Active Round-8 Closure Summary (2026-12-15)
+
+- [x] **Wave 1 (`BUG-01` – `BUG-05`):** Fixed `SettingsManager` schema preservation + `SettingsTransaction` bool/string/dirty consistency, `MpvPlaybackEngine` N-pass A-B loop accuracy + `loadMedia()` track/loop reset, `FrameCaptureHelper` `StoreInMediaFolder` + `s_lastSavedMutex`, `SubtitleBrowserDialog` delay baking / embedded track order / UTF-8 BOM & UTF-16BE decoding, and `VideoOpenGLWidget` `Alt+Drag` 0..100 margin clamping.
+- [x] **Wave 2 (`BUG-06` – `BUG-08`):** Fixed `BottomControlBar` `m_thumbPopup` cleanup & `setTouchMode()` sprite/model preservation, `MainWindow` folder open / sibling extension filter / external sub reset / `AutoHide` chrome width math / DesktopMode AoT restore / ControlBox 4.0x speed sync, and `PlaylistController`/`PlaylistDrawer` identity-based queue tracking, manual `RepeatOne` Next, CUE Track 1 resume guard, and `.dpl` `playName` persistence.
+- [x] **Wave 3 (`GAP-R8-01` – `GAP-R8-06`):** Added internal drag-and-drop playlist reorder (`PlaylistModel` MIME + `QListView::InternalMove`), 3-way `When Files Opened`, Startup `PlayLastPlayed` & `RestoreWindowState`, CLI `/simple` & writable `config=<name>` profile override & `/autoplay` playlist fallback, Capture `StoreInMediaFolder`/`IncludeSubtitles` toggles, `CopyMediaName` & `CopyMediaPathAndName`, `DisableDefaultHotkeys`, Skin `TouchMode` pref checkbox, `9` Recall Custom Window Size, and refined keyframe step.
+- [x] **Wave 4 (`GAP-R8-07` – `GAP-R8-11`):** Added `Add Subtitle...`, `Align Center`, `H/V Spacing` (`Alt+Num+4/6/2/8`), numeric ms Sync dialog, `Save Subtitle As...` (`Ctrl+Alt+S`), conditional bottom margin (`MarginOnlyWhenSubExists`) & `Use Fade Effect`, Audio Stereo Balance (`L<->R` pan), 3D `Swap L/R` + filename auto-detect, `AutoRotate` `180/270`, fine 0.1s A-B shift + `Alt+\` Marked Section, and 4 clean-room GLSL shaders (`wave`, `sphere`, `letterbox`, `mask_box`) + Video FX (`Gradual Denoise`, `Deband`, `Motion Blur`).
+- [x] **Wave 5 (Verification):** Added regression tests in `SettingsTest`, `PlaylistTest`, `ABRepeatTest`, `AudioVideoFilterTest`, and `AppVisualRegressionTest`; rebuilt cleanly and verified `23/23` CTest passing (100% in `93.25s`), Linux asset/workflow validators passing, and Win32 headers isolated to `src/platform/` & `src/application/main.cpp:8`.
+
+---
+
 ## Next Wave: Wave 9.2 — Corrupted, Fuzzed & Malformed Media Resilience
 
 *Awaiting explicit user authorization before starting Wave 9.2.*

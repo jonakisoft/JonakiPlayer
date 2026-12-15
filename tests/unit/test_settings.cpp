@@ -1,5 +1,6 @@
 #include <QTest>
 #include "../../src/settings/SettingsManager.h"
+#include "../../src/settings/SettingsTransaction.h"
 #include <QDir>
 #include <QFile>
 
@@ -146,6 +147,40 @@ private slots:
         QCOMPARE(mgr.getBool("Logo", "RandomOnLoad", true), false);
         QCOMPARE(mgr.getString("Logo", "CustomBgColor", "x"), std::string(""));
         QCOMPARE(mgr.getBool("Skin", "TouchMode", true), false);
+    }
+
+    void testSchemaPreservationAndTransactionConsistency() {
+        auto& mgr = Jonaki::SettingsManager::instance();
+        mgr.resetToDefaults();
+        mgr.setInt("Window", "OnTop", 1);
+        mgr.setInt("Playback", "RepeatMode", 0);
+        mgr.setString("Hotkeys", "window.custom_size", "0");
+        mgr.setString("Hotkeys", "window.scale_05x", "1");
+
+        QString tempPath = QDir::temp().filePath("jonaki_schema_pres_test.ini");
+        QVERIFY(mgr.saveToFile(tempPath.toStdString()));
+
+        mgr.resetToDefaults();
+        QVERIFY(mgr.loadFromFile(tempPath.toStdString()));
+
+        auto onTopVal = mgr.getValue("Window", "OnTop", -1);
+        QVERIFY(std::holds_alternative<int>(onTopVal));
+        QCOMPARE(std::get<int>(onTopVal), 1);
+
+        auto hkZero = mgr.getValue("Hotkeys", "window.custom_size", std::string(""));
+        QVERIFY(std::holds_alternative<std::string>(hkZero));
+        QCOMPARE(std::get<std::string>(hkZero), std::string("0"));
+
+        Jonaki::SettingsTransaction tx(mgr);
+        QCOMPARE(tx.getInt("Window", "OnTop", -1), 1);
+        tx.setInt("Window", "OnTop", 1);
+        QVERIFY(!tx.isKeyDirty("Window", "OnTop"));
+
+        tx.setBool("Playback", "Mute", false);
+        QVERIFY(!tx.isKeyDirty("Playback", "Mute"));
+
+        QCOMPARE(tx.getString("Hotkeys", "window.scale_05x", ""), std::string("1"));
+        QFile::remove(tempPath);
     }
 };
 

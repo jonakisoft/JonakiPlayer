@@ -10,6 +10,7 @@ set(JONAKI_TEST_QPA_PLATFORM "offscreen" CACHE STRING "Default QT_QPA_PLATFORM f
 add_executable(SettingsTest
     unit/test_settings.cpp
     ../src/settings/SettingsManager.cpp
+    ../src/settings/SettingsTransaction.cpp
     ../src/core/Logger.cpp
 )
 

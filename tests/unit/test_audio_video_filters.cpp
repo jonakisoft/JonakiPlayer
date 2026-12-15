@@ -229,6 +229,38 @@ private slots:
         QCOMPARE(settings.getString("Video", "DeinterlaceMode"), "auto");
         QCOMPARE(settings.getString("Video", "AspectRatio"), "16:9");
     }
+
+    void testRound8BalanceVideoFxSwap3DAndNewShaders() {
+        MpvPlaybackEngine engine;
+        QVERIFY(engine.initialize());
+
+        engine.setAudioBalance(-0.5);
+        QCOMPARE(engine.getAudioBalance(), -0.5);
+        const std::string af = engine.getActiveAudioFilterString();
+        QVERIFY(af.find("pan=stereo|c0=1.00*c0|c1=0.50*c1") != std::string::npos);
+
+        VideoEffects vfx;
+        vfx.gradualDenoise = true;
+        vfx.deband = true;
+        vfx.motionBlur = true;
+        engine.setVideoEffects(vfx);
+        const std::string vf = engine.getActiveVideoFilterString();
+        QVERIFY(vf.find("hqdn3d=1.6:1.2:4.5:3.5") != std::string::npos);
+        QVERIFY(vf.find("gradfun=") != std::string::npos);
+        QVERIFY(vf.find("tblend=all_mode=average") != std::string::npos);
+
+        engine.setStereo3DMode("SBS -> Anaglyph");
+        engine.setStereo3DSwapLeftRight(true);
+        QVERIFY(engine.isStereo3DSwapLeftRight());
+        QVERIFY(engine.getActiveVideoFilterString().find("stereo3d=sbsr:arcd") != std::string::npos);
+
+        engine.shutdown();
+
+        QDir shaderDir(QString(JONAKI_SOURCE_DIR) + "/resources/shaders");
+        for (const char* name : {"wave.glsl", "sphere.glsl", "letterbox.glsl", "mask_box.glsl"}) {
+            QVERIFY2(QFileInfo::exists(shaderDir.filePath(name)), name);
+        }
+    }
 };
 
 QTEST_MAIN(TestAudioVideoFilters)

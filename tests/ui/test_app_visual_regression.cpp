@@ -1256,6 +1256,95 @@ void AppVisualRegressionTest::testRound7GapClosureRegression() {
         QVERIFY(joined7.contains("Convert Subtitle FPS..."));
         QVERIFY(joined7.contains("Touchscreen Enlarged Toolbar"));
     }
+
+    // 9. Round-8 Regressions: TouchMode sprite preservation, UTF-16BE/BOM SRT, new hotkeys & menu items
+    {
+        BottomControlBar bar;
+        SkinThemeModel model;
+        model.id = "custom_skin_check";
+        model.palette.windowBackground = QColor("#181820");
+        model.palette.bottomBarBackground = QColor("#202028");
+        model.palette.primaryText = QColor("#e8e8ee");
+        bar.applyTheme(model);
+        QCOMPARE(bar.height(), 62);
+        bar.setTouchMode(true);
+        QVERIFY(bar.height() >= 76);
+        bar.setTouchMode(false);
+        QCOMPARE(bar.height(), 62);
+
+        // UTF-8 BOM & UTF-16BE subtitle parsing checks
+        QTemporaryDir subTmp;
+        QVERIFY(subTmp.isValid());
+        const QString bomSrt = subTmp.filePath("bom_test.srt");
+        {
+            QFile f(bomSrt);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("\xEF\xBB\xBF" "1\n00:00:01,000 --> 00:00:03,000\nBOM Line\n");
+        }
+        auto bomCues = SubtitleBrowserDialog::parseSubtitleFile(bomSrt);
+        QCOMPARE(bomCues.size(), static_cast<size_t>(1));
+        QCOMPARE(bomCues[0].text, QString("BOM Line"));
+
+        const QString beSrt = subTmp.filePath("utf16be_test.srt");
+        {
+            QFile f(beSrt);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            QByteArray raw;
+            raw.append("\xFE\xFF", 2);
+            QString s = QStringLiteral("1\n00:00:02,000 --> 00:00:04,500\nBE Line\n");
+            for (QChar ch : s) {
+                raw.append(static_cast<char>((ch.unicode() >> 8) & 0xFF));
+                raw.append(static_cast<char>(ch.unicode() & 0xFF));
+            }
+            f.write(raw);
+        }
+        auto beCues = SubtitleBrowserDialog::parseSubtitleFile(beSrt);
+        QCOMPARE(beCues.size(), static_cast<size_t>(1));
+        QCOMPARE(beCues[0].text, QString("BE Line"));
+
+        // ActionManager bindings (Ctrl+Alt+S -> SaveAs, Alt+\ -> RepeatMarkedSection, 9 -> RecallCustomSize, Alt+Num+6 -> SubSpacingHInc)
+        PlayerAction actMatch = PlayerAction::Play;
+        QKeyEvent evCtrlAltS(QEvent::KeyPress, Qt::Key_S, Qt::ControlModifier | Qt::AltModifier);
+        QVERIFY(ActionManager::instance().matchAction(&evCtrlAltS, actMatch, false));
+        QCOMPARE(actMatch, PlayerAction::SubtitleSaveAs);
+
+        QKeyEvent evAltBackslash(QEvent::KeyPress, Qt::Key_Backslash, Qt::AltModifier);
+        QVERIFY(ActionManager::instance().matchAction(&evAltBackslash, actMatch, false));
+        QCOMPARE(actMatch, PlayerAction::RepeatMarkedSection);
+
+        QKeyEvent evNine(QEvent::KeyPress, Qt::Key_9, Qt::NoModifier);
+        QVERIFY(ActionManager::instance().matchAction(&evNine, actMatch, false));
+        QCOMPARE(actMatch, PlayerAction::WindowRecallCustomSize);
+
+        QKeyEvent evAltNum6(QEvent::KeyPress, Qt::Key_6, Qt::AltModifier | Qt::KeypadModifier);
+        QVERIFY(ActionManager::instance().matchAction(&evAltNum6, actMatch, false));
+        QCOMPARE(actMatch, PlayerAction::SubSpacingHInc);
+
+        SettingsManager::instance().setBool("Keyboard", "DisableDefaultHotkeys", true);
+        QVERIFY(!ActionManager::instance().matchAction(&evNine, actMatch, false));
+        SettingsManager::instance().setBool("Keyboard", "DisableDefaultHotkeys", false);
+
+        MainWindow w8;
+        QStringList labels8;
+        std::function<void(QMenu*)> collect8 = [&](QMenu* m) {
+            for (QAction* a : m->actions()) {
+                labels8.append(a->text());
+                if (a->menu()) collect8(a->menu());
+            }
+        };
+        auto menu8 = ContextMenuBuilder::buildMenu(&w8);
+        collect8(menu8.get());
+        const QString joined8 = labels8.join("\n");
+        QVERIFY(joined8.contains("When Files Opened"));
+        QVERIFY(joined8.contains("Add Subtitle (Keep Existing)..."));
+        QVERIFY(joined8.contains("Adjust Subtitle Sync (ms)..."));
+        QVERIFY(joined8.contains("Align Subtitle Center"));
+        QVERIFY(joined8.contains("Store captured images into play folders"));
+        QVERIFY(joined8.contains("Include message and subtitles in image"));
+        QVERIFY(joined8.contains("Swap Left / Right Images"));
+        QVERIFY(joined8.contains("Deband (Gradient Smooth)"));
+        QVERIFY(joined8.contains("Disable Default Hotkeys"));
+    }
 }
 
 QTEST_MAIN(AppVisualRegressionTest)
