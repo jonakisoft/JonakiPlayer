@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Top-back wing: vibrant emerald-teal to luminous aqua-cyan -->
+    <linearGradient id="topWingGrad" x1="16%" y1="12%" x2="84%" y2="52%">
+      <stop offset="0%" stop-color="#00E0C6"/>
+      <stop offset="42%" stop-color="#00B0BA"/>
+      <stop offset="78%" stop-color="#00D9D5"/>
+      <stop offset="100%" stop-color="#5EFFEF"/>
+    </linearGradient>
+
+    <!-- Front-upper wing: vivid ocean-cyan to bright electric aqua -->
+    <linearGradient id="midWingGrad" x1="6%" y1="36%" x2="86%" y2="50%">
+      <stop offset="0%" stop-color="#33F8FF"/>
+      <stop offset="36%" stop-color="#00C8F5"/>
+      <stop offset="70%" stop-color="#009BE8"/>
+      <stop offset="100%" stop-color="#22DCFF"/>
+    </linearGradient>
+
+    <!-- Translucent crest sheen on front wing -->
+    <linearGradient id="wingOverlapGlow" x1="18%" y1="36%" x2="84%" y2="50%">
+      <stop offset="0%" stop-color="#80FFFF" stop-opacity="0.52"/>
+      <stop offset="55%" stop-color="#00E5FF" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#B0FFFF" stop-opacity="0.42"/>
+    </linearGradient>
+
+    <!-- Sleek aerodynamic head & tapered under-body: rich cerulean-azure to bright sky-cyan -->
+    <linearGradient id="bodyGrad" x1="44%" y1="84%" x2="94%" y2="44%">
+      <stop offset="0%" stop-color="#0E76DA"/>
+      <stop offset="44%" stop-color="#158EEB"/>
+      <stop offset="76%" stop-color="#24B4FC"/>
+      <stop offset="100%" stop-color="#60DAFF"/>
+    </linearGradient>
+
+    <!-- Smooth linear glossy sheen on rounded head cap -->
+    <linearGradient id="headRim" x1="80%" y1="40%" x2="96%" y2="58%">
+      <stop offset="0%" stop-color="#DCFDFF" stop-opacity="0.95"/>
+      <stop offset="48%" stop-color="#78E6FF" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#24B4FC" stop-opacity="0.0"/>
+    </linearGradient>
+
+    <!-- Soft inner head arc shading -->
+    <linearGradient id="headCurveGlow" x1="82%" y1="44%" x2="96%" y2="62%">
+      <stop offset="0%" stop-color="#3CC8FF" stop-opacity="0.45"/>
+      <stop offset="60%" stop-color="#1896EE" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#158EEB" stop-opacity="0.0"/>
+    </linearGradient>
+
+    <!-- Lower firefly golden wing: upper/inner warm tangerine-amber -->
+    <linearGradient id="goldInnerGrad" x1="16%" y1="90%" x2="84%" y2="48%">
+      <stop offset="0%" stop-color="#FFE047"/>
+      <stop offset="32%" stop-color="#FFA600"/>
+      <stop offset="72%" stop-color="#F57600"/>
+      <stop offset="100%" stop-color="#FFAE1A"/>
+    </linearGradient>
+
+    <!-- Lower firefly golden wing: outer sunlit gold-yellow -->
+    <linearGradient id="goldOuterGrad" x1="14%" y1="92%" x2="82%" y2="50%">
+      <stop offset="0%" stop-color="#FFF57A"/>
+      <stop offset="28%" stop-color="#FFD41F"/>
+      <stop offset="68%" stop-color="#FFA200"/>
+      <stop offset="100%" stop-color="#FFBA1F"/>
+    </linearGradient>
+
+    <!-- Luminous diagonal fold highlight along the golden wing S-crease -->
+    <linearGradient id="goldRidgeGrad" x1="16%" y1="90%" x2="80%" y2="52%">
+      <stop offset="0%" stop-color="#FFFCE6" stop-opacity="0.92"/>
+      <stop offset="45%" stop-color="#FFE470" stop-opacity="0.56"/>
+      <stop offset="100%" stop-color="#FFC43D" stop-opacity="0.0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 1. Single unified sleek tapered body & rounded head capsule -->
+  <path d="M 796 426
+           C 872 414, 952 452, 956 520
+           C 960 578, 910 624, 834 654
+           C 756 686, 672 722, 578 776
+           C 502 820, 424 862, 344 888
+           C 432 822, 524 736, 616 654
+           C 694 584, 760 510, 796 426 Z"
+        fill="url(#bodyGrad)"/>
+
+  <!-- 2. Top-back wing -->
+  <path d="M 164 112
+           C 226 196, 338 252, 486 270
+           C 632 288, 762 342, 850 474
+           C 756 414, 632 406, 514 430
+           C 382 456, 260 406, 202 308
+           C 168 248, 154 174, 164 112 Z"
+        fill="url(#topWingGrad)"/>
+
+  <!-- 3. Front-upper wing -->
+  <path d="M 68 352
+           C 142 406, 262 422, 402 396
+           C 548 370, 718 376, 846 488
+           C 758 446, 632 458, 514 504
+           C 386 552, 238 560, 148 486
+           C 102 448, 72 402, 68 352 Z"
+        fill="url(#midWingGrad)"/>
+
+  <!-- Subtle translucent upper crest sheen on front wing -->
+  <path d="M 68 352
+           C 142 406, 262 422, 402 396
+           C 548 370, 718 376, 846 488
+           C 720 390, 548 386, 402 414
+           C 262 440, 142 422, 68 352 Z"
+        fill="url(#wingOverlapGlow)"/>
+
+  <!-- 4. Lower glowing firefly wing/tail: inner S-curve warm tangerine facet -->
+  <path d="M 156 912
+           C 258 886, 314 786, 386 704
+           C 464 614, 594 528, 836 486
+           C 726 532, 616 600, 512 696
+           C 412 788, 314 888, 156 912 Z"
+        fill="url(#goldInnerGrad)"/>
+
+  <!-- 5. Lower glowing firefly wing/tail: outer sunlit S-curve golden facet -->
+  <path d="M 156 912
+           C 310 886, 412 788, 512 696
+           C 616 600, 726 532, 836 486
+           C 756 564, 682 652, 590 752
+           C 488 866, 342 930, 156 912 Z"
+        fill="url(#goldOuterGrad)"/>
+
+  <!-- Luminous diagonal fold highlight along the golden wing S-crease -->
+  <path d="M 156 912
+           C 308 886, 410 788, 510 696
+           C 612 602, 720 534, 826 490
+           C 722 542, 618 610, 520 704
+           C 420 798, 316 894, 156 912 Z"
+        fill="url(#goldRidgeGrad)"/>
+
+  <!-- 6. Subtle seamless head bevel glow & crisp top specular rim -->
+  <path d="M 804 426
+           C 874 416, 950 452, 956 520
+           C 960 572, 920 612, 864 638
+           C 898 594, 900 530, 868 478
+           C 846 444, 816 432, 804 426 Z"
+        fill="url(#headCurveGlow)"/>
+
+  <path d="M 806 426
+           C 872 416, 944 448, 954 512
+           C 936 470, 884 444, 816 448
+           C 800 450, 796 430, 806 426 Z"
+        fill="url(#headRim)"/>
+</svg>
