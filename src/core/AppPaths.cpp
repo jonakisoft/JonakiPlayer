@@ -8,6 +8,7 @@
 namespace Jonaki {
 
 QString AppPaths::s_appDirOverride;
+QString AppPaths::s_configFileOverride;
 
 void AppPaths::setAppDirOverride(const QString& dir) {
     s_appDirOverride = dir;
@@ -15,6 +16,14 @@ void AppPaths::setAppDirOverride(const QString& dir) {
 
 void AppPaths::clearAppDirOverride() {
     s_appDirOverride.clear();
+}
+
+void AppPaths::setConfigFilePathOverride(const QString& filePath) {
+    s_configFileOverride = filePath;
+}
+
+void AppPaths::clearConfigFilePathOverride() {
+    s_configFileOverride.clear();
 }
 
 QString AppPaths::currentAppDir() {
@@ -76,6 +85,9 @@ QString AppPaths::appDataDir() {
 }
 
 QString AppPaths::configFilePath() {
+    if (!s_configFileOverride.isEmpty()) {
+        return s_configFileOverride;
+    }
     return resolveConfigFilePath(currentAppDir(), currentStandardAppDataDir());
 }
 

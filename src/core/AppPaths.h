@@ -34,12 +34,15 @@ public:
     // Testing/override hooks
     static void setAppDirOverride(const QString& dir);
     static void clearAppDirOverride();
+    static void setConfigFilePathOverride(const QString& filePath);
+    static void clearConfigFilePathOverride();
 
 private:
     static QString currentAppDir();
     static QString currentStandardAppDataDir();
 
     static QString s_appDirOverride;
+    static QString s_configFileOverride;
 };
 
 } // namespace Jonaki

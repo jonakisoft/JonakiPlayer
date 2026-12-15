@@ -74,6 +74,7 @@ public:
     void setSubtitleDelay(double seconds) override;
     double getSubtitleDelay() const override;
     void loadExternalSubtitle(const std::string& subPath) override;
+    void addExternalSubtitle(const std::string& subPath) override;
     void setSubtitleVisibility(bool visible) override;
     bool isSubtitleVisible() const override;
     std::string getCurrentSubtitleText() const override;
@@ -131,6 +132,8 @@ public:
     void setSubtitleStyle(const std::string& fontName, int fontSize, const std::string& fontColor, int borderSize) override;
     void setSubtitleStyleExtended(bool bold, bool italic, bool opaqueBox, int shadowOffset, bool renderInMargins) override;
     void setSubtitleMargin(int verticalPercent) override;
+    void setSubtitleSpacing(int spacing) override;
+    int getSubtitleSpacing() const override;
     void setSubtitleAlignment(const std::string& alignX) override;
     void setSecondarySubtitlePos(int verticalPercent) override;
     void setSubtitleCodepage(const std::string& codepage) override;
@@ -142,6 +145,8 @@ public:
     std::string getExtendCropPreset() const override;
     void setStereo3DMode(const std::string& mode) override;
     std::string getStereo3DMode() const override;
+    void setStereo3DSwapLeftRight(bool swap) override;
+    bool isStereo3DSwapLeftRight() const override;
     void setHdrToneMapping(const std::string& algo, int targetPeak, bool iccAuto) override;
     void setDeinterlaceMethod(const std::string& method) override;
     void setVideoScaler(const std::string& scaler) override;
@@ -150,6 +155,8 @@ public:
     VideoEffects getVideoEffects() const override;
     void setAudioPreampDb(double db) override;
     double getAudioPreampDb() const override;
+    void setAudioBalance(double balance) override;
+    double getAudioBalance() const override;
     void setAudioPitchCorrection(bool enabled) override;
     bool isAudioPitchCorrectionEnabled() const override;
     void setAudioOutputSampleRate(int hz) override;
@@ -346,9 +353,11 @@ private:
     bool m_expandStereo = false;
     AudioEffects m_audioEffects;
     double m_audioPreampDb = 0.0;
+    double m_audioBalance = 0.0;
     bool m_audioPitchCorrection = true;
     int m_audioSampleRate = 0;
     double m_subBottomMarginRatio = 0.0;
+    int m_subSpacing = 0;
     std::string m_extendCropPreset = "Off";
     int m_cropTop = 0;
     int m_cropBottom = 0;
@@ -362,6 +371,7 @@ private:
     std::string m_normMethod = "dynaudnorm";
     bool m_audioMeteringEnabled = false;
     std::string m_stereo3DMode = "Off";
+    bool m_stereo3DSwap = false;
     VideoEffects m_videoEffects;
     std::string m_activeAudioFilter;
     std::string m_activeVideoFilter;

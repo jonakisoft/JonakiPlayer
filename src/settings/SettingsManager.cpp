@@ -38,11 +38,16 @@ void SettingsManager::resetToDefaults() {
 
     m_settings[makeKey("Window", "Width")] = 960;
     m_settings[makeKey("Window", "Height")] = 540;
+    m_settings[makeKey("Window", "CustomWidth")] = 960;
+    m_settings[makeKey("Window", "CustomHeight")] = 540;
+    m_settings[makeKey("Window", "LastWindowState")] = 0;
     m_settings[makeKey("Window", "OnTop")] = 0; // 0=Never, 1=Always, 2=While Playing
     m_settings[makeKey("Window", "Opacity")] = 100;
 
     m_settings[makeKey("Startup", "WindowSize")] = std::string("723x399 (PotPlayer Baseline)");
     m_settings[makeKey("Startup", "RestorePosition")] = true;
+    m_settings[makeKey("Startup", "RestoreWindowState")] = false;
+    m_settings[makeKey("Startup", "PlayLastPlayed")] = false;
     m_settings[makeKey("Startup", "DefaultVolume")] = 100;
 
     m_settings[makeKey("OSD", "ShowFilename")] = true;
@@ -66,6 +71,7 @@ void SettingsManager::resetToDefaults() {
     m_settings[makeKey("Mouse", "PreventOutsideDrag")] = false;
 
     m_settings[makeKey("Keyboard", "GlobalMediaKeys")] = true;
+    m_settings[makeKey("Keyboard", "DisableDefaultHotkeys")] = false;
 
     m_settings[makeKey("Playlist", "AutoHide")] = false;
     m_settings[makeKey("Playback", "RestoreLastPlaylist")] = true;
@@ -81,6 +87,7 @@ void SettingsManager::resetToDefaults() {
     m_settings[makeKey("Playback", "KeepSubSync")] = false;
     m_settings[makeKey("Playback", "RecursiveFolderAdd")] = true;
     m_settings[makeKey("Playback", "AutoAddSimilarFiles")] = true;
+    m_settings[makeKey("Playback", "FileOpenAddMode")] = 1; // 0=SelectedOnly, 1=SimilarFiles, 2=AllMediaFiles
     m_settings[makeKey("Playback", "PreventScreenSaver")] = true;
     m_settings[makeKey("Playback", "JumpKeyframe")] = true;
     m_settings[makeKey("Playback", "ShortJumpSec")] = 5;
@@ -117,6 +124,9 @@ void SettingsManager::resetToDefaults() {
     m_settings[makeKey("Video", "ToneMapping")] = std::string("auto");
     m_settings[makeKey("Video", "TargetPeak")] = 0;
     m_settings[makeKey("Video", "IccProfileAuto")] = false;
+    m_settings[makeKey("Video", "Swap3DLeftRight")] = false;
+    m_settings[makeKey("Video", "AutoDetect3D")] = true;
+    m_settings[makeKey("Video", "AutoRotateMode")] = 0; // 0=Container/0-90 AR, 1=0/90 by AR, 2=180/270 by AR
     m_settings[makeKey("Video", "PreResizeShaders")] = std::string("");
     m_settings[makeKey("Video", "PostResizeShaders")] = std::string("");
 
@@ -127,6 +137,7 @@ void SettingsManager::resetToDefaults() {
     m_settings[makeKey("Audio", "EqualizerEnabled")] = false;
     m_settings[makeKey("Audio", "EqualizerBands")] = std::string("0;0;0;0;0;0;0;0;0;0");
     m_settings[makeKey("Audio", "AudioDelay")] = 0.0;
+    m_settings[makeKey("Audio", "Balance")] = 0.0;
     m_settings[makeKey("Audio", "OutputDevice")] = std::string("auto");
     m_settings[makeKey("Audio", "SpeakerChannels")] = std::string("Stereo (2.0 channels)");
     m_settings[makeKey("Audio", "ExpandStereo")] = false;
@@ -144,6 +155,10 @@ void SettingsManager::resetToDefaults() {
     m_settings[makeKey("Subtitles", "ShadowOffset")] = 1;
     m_settings[makeKey("Subtitles", "RenderInMargins")] = true;
     m_settings[makeKey("Subtitles", "VerticalMargin")] = 90;
+    m_settings[makeKey("Subtitles", "Spacing")] = 0;
+    m_settings[makeKey("Subtitles", "Alignment")] = std::string("center");
+    m_settings[makeKey("Subtitles", "MarginOnlyWhenSubExists")] = false;
+    m_settings[makeKey("Subtitles", "FadeEffect")] = false;
     m_settings[makeKey("Subtitles", "SecondaryPos")] = 5;
     m_settings[makeKey("Subtitles", "DelayStep")] = 0.5;
     m_settings[makeKey("Subtitles", "LanguagePriority")] = std::string("eng, ben");
@@ -167,6 +182,8 @@ void SettingsManager::resetToDefaults() {
     m_settings[makeKey("Capture", "Format")] = std::string("png");
     m_settings[makeKey("Capture", "Quality")] = 92;
     m_settings[makeKey("Capture", "FilenameTemplate")] = std::string("%title%_%date%_%time%");
+    m_settings[makeKey("Capture", "StoreInMediaFolder")] = false;
+    m_settings[makeKey("Capture", "IncludeSubtitles")] = false;
     m_settings[makeKey("Skin", "TouchMode")] = false;
 }
 
@@ -213,27 +230,70 @@ bool SettingsManager::loadFromFile(const std::string& filePath) {
                 val.erase(val.find_last_not_of(" \t") + 1);
             }
 
-            // Guess type (bool, int, double, string)
-            if (val == "true" || val == "True" || val == "1") {
-                m_settings[makeKey(currentSection, key)] = true;
-            } else if (val == "false" || val == "False" || val == "0") {
-                m_settings[makeKey(currentSection, key)] = false;
+            // Preserve existing typed schema (e.g. int 0/1/2, string Hotkeys "0"/"1") before guessing types
+            const std::string fullKey = makeKey(currentSection, key);
+            auto existingIt = m_settings.find(fullKey);
+            if (currentSection == "Hotkeys") {
+                m_settings[fullKey] = val;
+                continue;
+            }
+            if (existingIt != m_settings.end()) {
+                if (std::holds_alternative<std::string>(existingIt->second)) {
+                    m_settings[fullKey] = val;
+                    continue;
+                } else if (std::holds_alternative<bool>(existingIt->second)) {
+                    m_settings[fullKey] = (val == "true" || val == "True" || val == "TRUE" || val == "1" || val == "yes");
+                    continue;
+                } else if (std::holds_alternative<int>(existingIt->second)) {
+                    try {
+                        size_t idx = 0;
+                        int intVal = std::stoi(val, &idx);
+                        if (idx == val.size()) {
+                            m_settings[fullKey] = intVal;
+                            continue;
+                        }
+                    } catch (...) {}
+                    if (val == "true" || val == "True" || val == "TRUE") {
+                        m_settings[fullKey] = 1;
+                        continue;
+                    }
+                    if (val == "false" || val == "False" || val == "FALSE") {
+                        m_settings[fullKey] = 0;
+                        continue;
+                    }
+                } else if (std::holds_alternative<double>(existingIt->second)) {
+                    try {
+                        size_t idx = 0;
+                        double dblVal = std::stod(val, &idx);
+                        if (idx == val.size()) {
+                            m_settings[fullKey] = dblVal;
+                            continue;
+                        }
+                    } catch (...) {}
+                }
+            }
+
+            // Guess type for previously unknown keys (bool, int, double, string)
+            if (val == "true" || val == "True" || val == "TRUE") {
+                m_settings[fullKey] = true;
+            } else if (val == "false" || val == "False" || val == "FALSE") {
+                m_settings[fullKey] = false;
             } else {
                 try {
                     size_t idx = 0;
                     int intVal = std::stoi(val, &idx);
                     if (idx == val.size()) {
-                        m_settings[makeKey(currentSection, key)] = intVal;
+                        m_settings[fullKey] = intVal;
                         continue;
                     }
                     double dblVal = std::stod(val, &idx);
                     if (idx == val.size()) {
-                        m_settings[makeKey(currentSection, key)] = dblVal;
+                        m_settings[fullKey] = dblVal;
                         continue;
                     }
                 } catch (...) {}
 
-                m_settings[makeKey(currentSection, key)] = val;
+                m_settings[fullKey] = val;
             }
         }
     }

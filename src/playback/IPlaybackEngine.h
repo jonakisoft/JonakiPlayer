@@ -55,6 +55,9 @@ struct VideoEffects {
     bool sharpen = false;
     bool deblock = false;
     bool denoise3d = false;
+    bool gradualDenoise = false;
+    bool deband = false;
+    bool motionBlur = false;
     bool autoLevels = false;
 };
 
@@ -199,6 +202,7 @@ public:
     virtual void setSubtitleDelay(double seconds) = 0;
     virtual double getSubtitleDelay() const = 0;
     virtual void loadExternalSubtitle(const std::string& subPath) = 0;
+    virtual void addExternalSubtitle(const std::string& subPath) { loadExternalSubtitle(subPath); }
     virtual void setSubtitleVisibility(bool visible) = 0;
     virtual bool isSubtitleVisible() const = 0;
     virtual std::string getCurrentSubtitleText() const { return ""; }
@@ -278,6 +282,8 @@ public:
         (void)bold; (void)italic; (void)opaqueBox; (void)shadowOffset; (void)renderInMargins;
     }
     virtual void setSubtitleMargin(int verticalPercent) { (void)verticalPercent; }
+    virtual void setSubtitleSpacing(int spacing) { (void)spacing; }
+    virtual int getSubtitleSpacing() const { return 0; }
     virtual void setSubtitleAlignment(const std::string& alignX) { (void)alignX; }
     virtual void setSecondarySubtitlePos(int verticalPercent) { (void)verticalPercent; }
     virtual void setSubtitleCodepage(const std::string& codepage) { (void)codepage; }
@@ -303,6 +309,8 @@ public:
     }
     virtual void setStereo3DMode(const std::string& mode) { (void)mode; }
     virtual std::string getStereo3DMode() const { return "Off"; }
+    virtual void setStereo3DSwapLeftRight(bool swap) { (void)swap; }
+    virtual bool isStereo3DSwapLeftRight() const { return false; }
     virtual void setHdrToneMapping(const std::string& algo, int targetPeak, bool iccAuto) {
         (void)algo; (void)targetPeak; (void)iccAuto;
     }
@@ -313,6 +321,8 @@ public:
     virtual VideoEffects getVideoEffects() const { return {}; }
     virtual void setAudioPreampDb(double db) { (void)db; }
     virtual double getAudioPreampDb() const { return 0.0; }
+    virtual void setAudioBalance(double balance) { (void)balance; }
+    virtual double getAudioBalance() const { return 0.0; }
     virtual void setAudioPitchCorrection(bool enabled) { (void)enabled; }
     virtual bool isAudioPitchCorrectionEnabled() const { return true; }
     virtual void setAudioOutputSampleRate(int hz) { (void)hz; }

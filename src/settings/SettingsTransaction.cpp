@@ -76,20 +76,27 @@ std::string SettingsTransaction::getString(const std::string& section, const std
     if (std::holds_alternative<std::string>(val)) {
         return std::get<std::string>(val);
     } else if (std::holds_alternative<bool>(val)) {
-        return std::get<bool>(val) ? "true" : "false";
+        return std::get<bool>(val) ? "1" : "0";
     } else if (std::holds_alternative<int>(val)) {
         return std::to_string(std::get<int>(val));
     } else if (std::holds_alternative<double>(val)) {
-        return std::to_string(std::get<double>(val));
+        std::ostringstream oss;
+        oss.imbue(std::locale::classic());
+        oss << std::get<double>(val);
+        return oss.str();
     }
     return defaultValue;
 }
 
 void SettingsTransaction::setValue(const std::string& section, const std::string& key, SettingValue val) {
     std::string fullKey = makeKey(section, key);
-    auto current = m_manager.getValue(section, key, {});
+    auto current = m_manager.getValue(section, key, val);
+    const bool matchesMissingDefault = false;
     m_staged[fullKey] = val;
-    if (val != current) {
+    (void)matchesMissingDefault;
+    auto snap = m_manager.snapshotAll();
+    const bool existsInManager = (snap.find(fullKey) != snap.end());
+    if (!existsInManager || val != current) {
         m_dirtyKeys.insert(fullKey);
     } else {
         m_dirtyKeys.erase(fullKey);

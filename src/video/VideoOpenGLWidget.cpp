@@ -249,9 +249,10 @@ void VideoOpenGLWidget::mouseMoveEvent(QMouseEvent* event) {
                     const double nextZoom = std::clamp(m_dragStartZoom + delta.x() * 0.004, -1.5, 3.0);
                     m_engine->setVideoZoom(nextZoom);
                 } else {
-                    const int nextMargin = std::clamp(m_dragStartSubMargin + delta.y() / 3, 0, 150);
+                    const int nextMargin = std::clamp(m_dragStartSubMargin + delta.y() / 3, 0, 100);
                     SettingsManager::instance().setInt("Subtitles", "VerticalMargin", nextMargin);
                     m_engine->setSubtitleMargin(nextMargin);
+                    m_engine->showOsdMessage("Subtitle Bottom Margin: " + std::to_string(nextMargin) + "%", 1000);
                 }
             }
             return;
@@ -279,6 +280,7 @@ void VideoOpenGLWidget::mouseMoveEvent(QMouseEvent* event) {
             m_didDragMove = true;
             if (window()->windowHandle() && window()->windowHandle()->startSystemMove()) {
                 m_leftPressed = false;
+                emit windowDragged();
                 return;
             }
         }
