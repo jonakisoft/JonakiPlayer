@@ -151,7 +151,7 @@ def verify_portable_zip(zip_path: Path, evidence_dir: Path | None = None) -> Non
         import re
         cmake_txt = (PROJECT_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
         m_ver = re.search(r"project\s*\(\s*JonakiPlayer\s+VERSION\s+([0-9.]+)", cmake_txt)
-        expected_ver = m_ver.group(1) if m_ver else "0.1.3"
+        expected_ver = m_ver.group(1) if m_ver else "0.1.4"
         assert "JonakiPlayer" in res.stdout and expected_ver in res.stdout, f"Unexpected --version output: {res.stdout}"
         print(f"  PASS: --version returned: {res.stdout.strip()}")
 

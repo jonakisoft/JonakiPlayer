@@ -12,7 +12,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 PREFIX_DIR=""
 DEB_FILE=""
-EXPECTED_VERSION="0.1.3"
+EXPECTED_VERSION="0.1.4"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -30,7 +30,7 @@ while [[ $# -gt 0 ]]; do
             ;;
         *)
             echo "Unknown argument: $1" >&2
-            echo "Usage: $0 [--prefix <install-prefix>] [--deb <path.deb>] [--version <0.1.3>]" >&2
+            echo "Usage: $0 [--prefix <install-prefix>] [--deb <path.deb>] [--version <0.1.4>]" >&2
             exit 1
             ;;
     esac

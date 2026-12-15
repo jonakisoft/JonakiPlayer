@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.1.4] - 2026-12-15
+
+### Added
+- **Clean Transparent Logo & Hicolor Icons**: Regenerated transparent RGBA SVG/PNG/ICO brand logo assets (`resources/icons/`, `packaging/linux/icons/hicolor/`).
+- **Rounds 2–7 PotPlayer Parity Closure**: Added 21 clean-room GLSL shaders (`resources/shaders/`), `ShaderStackDialog` (`Shift+P`/`Ctrl+Alt+P`) with genuine `PREKERNEL`/`OUTPUT` stage separation, `ExtendCropDialog` (`Ctrl+Shift+Q`) & presets, `FilterManagerDialog` (`Ctrl+F`), `ChapterBookmarkDialog` (`H`) with URL bookmarks & editable timestamps, `SceneBrowserDialog` (`Shift+Z`/`Alt+Z`), `AbRepeatListDialog` (`Shift+\`) with sequential section advancement & `delayMs` pauses, `FileNavigatorDialog` (`F12`), `.cue`/`.xspf`/`.pls`/`.asx`/`.wpl` playlists, `PlaylistDrawer` multi-tab albums/Auto-Hide/Queue (`Alt+Q`)/Undo (`Ctrl+Z`)/Filter (`Ctrl+S`), `AudioSkin.xml` & `TouchTop/TouchBottom` compilation, `360° VR` projection, `BossKey`, top-level subtitle save/FPS actions (`Alt+S`, `Ctrl+Shift+S`), capture filename templates, modifier mouse gestures (`Ctrl/Alt+Drag`), sibling-window snapping, and full `src/platform/` isolation (`PlatformWindowHelper`, `PlatformScreensaver`, `PlatformSystemInfo`, `MprisController`).
+
+### Fixed
+- **Parity & Stability Hardening (Rounds 2–7)**: Eliminated duplicate `Ctrl+H` hotkey (`VideoFxDeblock` -> `Ctrl+Shift+D`), preserved `Audio/OutputDevice` across deferred engine setup, guarded `PlaylistDrawer::leaveEvent()` against popups/modals, preserved `PreResizeShaders` across quick pixel-shader switches, isolated CUE `ResumeStore` entries, added deferred `DeleteCurrentMedia` retry + `.pbf` cleanup, synced `Audio/PitchCorrection`, and unified `TrayBehavior` taskbar/tray handling.
+
 ## [0.1.3] - 2026-12-13
 
 ### Added

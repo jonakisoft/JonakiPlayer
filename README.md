@@ -2,7 +2,7 @@
 
 > Autonomous Cross-Platform PotPlayer Reimplementation for Windows and Linux.
 
-[![Version](https://img.shields.io/badge/version-0.1.3-blue.svg)](https://github.com/jonakisoft/JonakiPlayer/releases)
+[![Version](https://img.shields.io/badge/version-0.1.4-blue.svg)](https://github.com/jonakisoft/JonakiPlayer/releases)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-green.svg)](file:///F:/Projects/JonakiPlayer/LICENSE)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
 [![Qt](https://img.shields.io/badge/Qt-6.12.0-brightgreen.svg)](https://www.qt.io/)
@@ -32,7 +32,7 @@ The project is developed using an evidence-driven engineering approach powered b
 
 ## Current Project Status
 
-- **Version:** `0.1.3` (Production-Ready Release).
+- **Version:** `0.1.4` (Production-Ready Release).
 - **Milestone Progress:** **Milestones M0 through M10 are COMPLETED and empirically verified.**
 - **Automated Verification:** **23/23 CTest targets passing (100%)** covering unit logic, libmpv integration, GUI interactions, security boundaries, live sprite rendering, theme management, multi-resolution visual regression, and release readiness.
 - **User Guide & Documentation:** Complete user guide is available in [docs/user-guide/installation-and-usage.md](file:///F:/Projects/JonakiPlayer/docs/user-guide/installation-and-usage.md). Release notes are available in [docs/releases/v0.1.0-release-notes.md](file:///F:/Projects/JonakiPlayer/docs/releases/v0.1.0-release-notes.md).
@@ -43,10 +43,10 @@ The project is developed using an evidence-driven engineering approach powered b
 
 | Package | Format | Description |
 |---|---|---|
-| **Windows Installer** | `JonakiPlayer-0.1.3-windows-x64-setup.exe` | Inno Setup 6 installer with per-user/all-users install, shortcuts, and opt-in media file associations. |
-| **Windows Portable** | `JonakiPlayer-0.1.3-windows-x64-portable.zip` | Standalone portable ZIP with `portable.flag` routing data to `data/` without `%APPDATA%` writes. |
-| **Debian / Ubuntu** | `jonakiplayer_0.1.3_amd64.deb` | Native `.deb` package with XDG desktop launcher, hicolor icons, and Wayland application ID. |
-| **Linux AppImage** | `JonakiPlayer-0.1.3-x86_64.AppImage` | Standalone universal 64-bit Linux executable bundling Qt 6 runtimes. |
+| **Windows Installer** | `JonakiPlayer-0.1.4-windows-x64-setup.exe` | Inno Setup 6 installer with per-user/all-users install, shortcuts, and opt-in media file associations. |
+| **Windows Portable** | `JonakiPlayer-0.1.4-windows-x64-portable.zip` | Standalone portable ZIP with `portable.flag` routing data to `data/` without `%APPDATA%` writes. |
+| **Debian / Ubuntu** | `jonakiplayer_0.1.4_amd64.deb` | Native `.deb` package with XDG desktop launcher, hicolor icons, and Wayland application ID. |
+| **Linux AppImage** | `JonakiPlayer-0.1.4-x86_64.AppImage` | Standalone universal 64-bit Linux executable bundling Qt 6 runtimes. |
 
 ---
 
@@ -107,7 +107,7 @@ The project is developed using an evidence-driven engineering approach powered b
 - **Transactional Switching:** 7-step atomic theme switching with preflight validation and rollback to embedded fallback on error.
 
 ### 8. Release Engineering & Desktop Integration (Milestone M10)
-- **Single-Source Versioning:** Version `0.1.3` defined centrally in `CMakeLists.txt` feeding generated `src/core/Version.h`, `JonakiApplication::applicationVersion()`, CLI `--version`, and Windows PE resource metadata.
+- **Single-Source Versioning:** Version `0.1.4` defined centrally in `CMakeLists.txt` feeding generated `src/core/Version.h`, `JonakiApplication::applicationVersion()`, CLI `--version`, and Windows PE resource metadata.
 - **3-Tier Data Routing & Portable Mode:** Centralized `AppPaths` subsystem with automatic portable mode activation via `portable.flag`, writing all user data to local `data/` without `%APPDATA%` pollution.
 - **Windows Application Manifest:** Embedded manifest declaring `PerMonitorV2` DPI awareness, Windows 10/11 compatibility GUIDs, Common Controls v6, and long path awareness.
 - **Cross-Platform Single-Instance IPC:** Single-instance lock via `QLocalServer`/`QLocalSocket` forwarding media files to active window (`--new-instance` bypass).
@@ -170,7 +170,7 @@ $env:PATH = "C:\msys64\ucrt64\bin;" + $env:PATH
 
 ### From the Standalone Portable Package
 ```powershell
-.\dist\JonakiPlayer-0.1.3-windows-x64-portable\JonakiPlayer.exe [options] [path_to_media_or_url]
+.\dist\JonakiPlayer-0.1.4-windows-x64-portable\JonakiPlayer.exe [options] [path_to_media_or_url]
 ```
 
 ---

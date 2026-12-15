@@ -2,7 +2,7 @@
 ; Clean-room packaging script for Windows x64 installer
 
 #ifndef AppVersion
-  #define AppVersion "0.1.3"
+  #define AppVersion "0.1.4"
 #endif
 #ifndef StagingDir
   #define StagingDir "..\..\dist\stage-windows-x64"

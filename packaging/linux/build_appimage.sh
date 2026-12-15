@@ -41,7 +41,7 @@ done
 if [[ -z "$APP_VERSION" ]]; then
     APP_VERSION=$(sed -n '/project(JonakiPlayer/,/)/{s/.*VERSION[[:space:]]\+\([0-9.]\+\).*/\1/p}' "${REPO_ROOT}/CMakeLists.txt" | head -n1 || true)
     if [[ -z "$APP_VERSION" ]]; then
-        APP_VERSION="0.1.3"
+        APP_VERSION="0.1.4"
     fi
 fi
 
