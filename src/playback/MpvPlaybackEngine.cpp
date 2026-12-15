@@ -1,6 +1,7 @@
 #include "MpvPlaybackEngine.h"
 #include "../core/Logger.h"
 #include "../network/UrlValidator.h"
+#include "../platform/PlatformScreensaver.h"
 #include <sstream>
 #include <iomanip>
 #include <clocale>
@@ -9,10 +10,8 @@
 #include <cstring>
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <cmath>
-#ifdef _WIN32
-#include <windows.h>
-#endif
 
 namespace Jonaki {
 
@@ -250,13 +249,50 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
         case MPV_EVENT_FILE_LOADED: {
             Logger::info("Media file loaded and demuxed successfully.");
             if (!m_shuttingDown.load(std::memory_order_acquire)) {
+                double pendingSeek = -1.0;
+                bool pendingExact = true;
+                std::vector<std::string> pendingSubs;
+                std::vector<std::string> pendingAudios;
+                {
+                    std::lock_guard<std::mutex> lock(m_stateMutex);
+                    m_fileLoaded = true;
+                    pendingSeek = m_pendingSeekSec;
+                    pendingExact = m_pendingSeekExact;
+                    m_pendingSeekSec = -1.0;
+                    pendingSubs.swap(m_pendingExternalSubs);
+                    pendingAudios.swap(m_pendingExternalAudios);
+                }
+                for (const auto& s : pendingSubs) {
+                    loadExternalSubtitle(s);
+                }
+                for (const auto& a : pendingAudios) {
+                    loadExternalAudio(a);
+                }
                 updateTracks();
                 updateChapters();
+                if (pendingSeek > 0.0) {
+                    seek(pendingSeek, pendingExact);
+                }
             }
             break;
         }
         case MPV_EVENT_END_FILE: {
             mpv_event_end_file* endEvent = static_cast<mpv_event_end_file*>(event->data);
+            bool restoreVid = false;
+            {
+                std::lock_guard<std::mutex> lock(m_stateMutex);
+                m_fileLoaded = false;
+                m_pendingSeekSec = -1.0;
+                m_pendingExternalSubs.clear();
+                m_pendingExternalAudios.clear();
+                m_recording = false;
+                restoreVid = m_audioOnlyRecording;
+                m_audioOnlyRecording = false;
+            }
+            if (restoreVid && m_mpv) {
+                mpv_set_property_string(m_mpv, "stream-record", "");
+                mpv_set_property_string(m_mpv, "vid", "auto");
+            }
             if (m_shuttingDown.load(std::memory_order_acquire)) {
                 m_shutdownStopAcknowledged.store(true, std::memory_order_release);
                 m_shutdownStopCv.notify_all();
@@ -403,10 +439,28 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
                 if (prop->format == MPV_FORMAT_DOUBLE) {
                     double t = *static_cast<double*>(prop->data);
                     double d = 0.0;
+                    bool finishLoopNow = false;
                     {
                         std::lock_guard<std::mutex> lock(m_stateMutex);
+                        if (m_loopActive && m_loopMaxCount > 0 && m_loopB > m_loopA) {
+                            if (m_lastLoopObservedSec >= m_loopB - 0.8 &&
+                                t < m_lastLoopObservedSec &&
+                                t <= m_loopA + 0.8) {
+                                ++m_loopCompletedCount;
+                                if (m_loopCompletedCount >= m_loopMaxCount) {
+                                    m_loopActive = false;
+                                    finishLoopNow = true;
+                                }
+                            }
+                        }
+                        m_lastLoopObservedSec = t;
                         m_currentTime = t;
                         d = m_duration;
+                    }
+                    if (finishLoopNow) {
+                        mpv_set_property_string(m_mpv, "ab-loop-a", "no");
+                        mpv_set_property_string(m_mpv, "ab-loop-b", "no");
+                        showOsdMessage("A-B repeat completed", 1500);
                     }
                     notifyTimeChanged(t, d);
                 }
@@ -527,6 +581,8 @@ void MpvPlaybackEngine::updateTracks() {
                             info.codec = val->u.string;
                         } else if (std::strcmp(key, "selected") == 0 && val->format == MPV_FORMAT_FLAG) {
                             info.selected = (val->u.flag != 0);
+                        } else if (std::strcmp(key, "external") == 0 && val->format == MPV_FORMAT_FLAG) {
+                            info.external = (val->u.flag != 0);
                         }
                     }
                     newTracks.push_back(info);
@@ -607,12 +663,26 @@ bool MpvPlaybackEngine::loadMedia(const std::string& pathOrUrl) {
         mpv_set_property_string(m_mpv, "ab-loop-a", "no");
         mpv_set_property_string(m_mpv, "ab-loop-b", "no");
         mpv_set_property_string(m_mpv, "secondary-sid", "no");
+        mpv_set_property_string(m_mpv, "stream-record", "");
     }
 #endif
 
+    bool keepAudio = false;
+    bool keepSub = false;
+    bool restoreVid = false;
+    bool clearHttp = false;
     {
         std::lock_guard<std::mutex> lock(m_stateMutex);
         m_currentMediaUri = pathOrUrl;
+        m_fileLoaded = false;
+        m_recording = false;
+        restoreVid = m_audioOnlyRecording;
+        m_audioOnlyRecording = false;
+        clearHttp = !m_httpOptionsArmed;
+        m_httpOptionsArmed = false;
+        m_pendingSeekSec = -1.0;
+        m_pendingExternalSubs.clear();
+        m_pendingExternalAudios.clear();
         m_loopA = -1.0;
         m_loopB = -1.0;
         m_loopActive = false;
@@ -620,7 +690,21 @@ bool MpvPlaybackEngine::loadMedia(const std::string& pathOrUrl) {
         m_currentChapter = -1;
         m_bufferedDuration = 0.0;
         m_secondarySubId = -1;
+        keepAudio = m_keepAudioDelay;
+        keepSub = m_keepSubDelay;
     }
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        if (restoreVid) mpv_set_property_string(m_mpv, "vid", "auto");
+        if (clearHttp) {
+            mpv_set_property_string(m_mpv, "user-agent", "");
+            mpv_set_property_string(m_mpv, "referrer", "");
+            mpv_set_property_string(m_mpv, "http-header-fields", "");
+        }
+    }
+#endif
+    if (!keepAudio) setAudioDelay(0.0);
+    if (!keepSub) setSubtitleDelay(0.0);
 
 #if defined(HAVE_MPV)
     if (!m_mpv) return false;
@@ -693,10 +777,12 @@ void MpvPlaybackEngine::stop() {
     if (m_mpv) {
         mpv_set_property_string(m_mpv, "ab-loop-a", "no");
         mpv_set_property_string(m_mpv, "ab-loop-b", "no");
+        mpv_set_property_string(m_mpv, "stream-record", "");
         const char* cmd[] = {"stop", nullptr};
         mpv_command_async(m_mpv, 0, cmd);
     }
 #endif
+    bool restoreVid = false;
     {
         std::lock_guard<std::mutex> lock(m_stateMutex);
         m_state = PlaybackState::Stopped;
@@ -704,12 +790,29 @@ void MpvPlaybackEngine::stop() {
         m_loopA = -1.0;
         m_loopB = -1.0;
         m_loopActive = false;
+        m_recording = false;
+        restoreVid = m_audioOnlyRecording;
+        m_audioOnlyRecording = false;
     }
+#if defined(HAVE_MPV)
+    if (restoreVid && m_mpv) {
+        mpv_set_property_string(m_mpv, "vid", "auto");
+    }
+#endif
     notifyStateChanged(PlaybackState::Stopped);
 }
 
 void MpvPlaybackEngine::seek(double seconds, bool exact) {
     seconds = std::max(0.0, seconds);
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_currentTime = seconds;
+        if (!m_fileLoaded && !m_currentMediaUri.empty()) {
+            m_pendingSeekSec = seconds;
+            m_pendingSeekExact = exact;
+            return;
+        }
+    }
 #if defined(HAVE_MPV)
     if (m_mpv) {
         std::ostringstream oss;
@@ -723,8 +826,6 @@ void MpvPlaybackEngine::seek(double seconds, bool exact) {
 #else
     (void)exact;
 #endif
-    std::lock_guard<std::mutex> lock(m_stateMutex);
-    m_currentTime = seconds;
 }
 
 void MpvPlaybackEngine::seekRelative(double seconds) {
@@ -874,6 +975,14 @@ double MpvPlaybackEngine::getSubtitleDelay() const {
 }
 
 void MpvPlaybackEngine::loadExternalSubtitle(const std::string& subPath) {
+    if (subPath.empty()) return;
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        if (!m_fileLoaded && !m_currentMediaUri.empty()) {
+            m_pendingExternalSubs.push_back(subPath);
+            return;
+        }
+    }
     Logger::info("Loading external subtitle track: " + subPath);
 #if defined(HAVE_MPV)
     if (m_mpv) {
@@ -904,16 +1013,34 @@ bool MpvPlaybackEngine::isSubtitleVisible() const {
     return m_subVisibility;
 }
 
+std::string MpvPlaybackEngine::getCurrentSubtitleText() const {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return "";
+    char* txt = mpv_get_property_string(m_mpv, "sub-text");
+    if (!txt) return "";
+    std::string res(txt);
+    mpv_free(txt);
+    return res;
+#else
+    return "";
+#endif
+}
+
+void MpvPlaybackEngine::setDefaultOsdDurationMs(int durationMs) {
+    m_defaultOsdDurationMs = std::clamp(durationMs, 300, 10000);
+}
+
 void MpvPlaybackEngine::showOsdMessage(const std::string& text, int durationMs) {
+    int effectiveMs = (durationMs > 0) ? durationMs : m_defaultOsdDurationMs;
 #if defined(HAVE_MPV)
     if (m_mpv) {
-        std::string durStr = std::to_string(durationMs);
+        std::string durStr = std::to_string(effectiveMs);
         const char* cmd[] = {"show-text", text.c_str(), durStr.c_str(), nullptr};
         mpv_command_async(m_mpv, 0, cmd);
     }
 #else
     (void)text;
-    (void)durationMs;
+    (void)effectiveMs;
 #endif
 }
 
@@ -966,33 +1093,107 @@ double MpvPlaybackEngine::getAudioDelay() const {
 }
 
 void MpvPlaybackEngine::applyAudioFilters() {
-    std::string eqStr;
-    if (m_equalizerEnabled) {
-        static const int centerFreqs[10] = {31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000};
-        std::ostringstream ss;
-        ss << "lavfi=[";
-        for (int i = 0; i < 10; ++i) {
-            if (i > 0) ss << ",";
-            ss << "equalizer=f=" << centerFreqs[i] << ":width_type=o:w=1:g=" << m_equalizerBands[i];
-        }
-        ss << "]";
-        eqStr = ss.str();
+    std::vector<std::string> lavfiNodes;
+
+    AudioEffects fx;
+    bool eqEnabled = false;
+    std::vector<double> eqBands;
+    bool normEnabled = false;
+    std::string normMethod = "dynaudnorm";
+    double normPeak = 0.95;
+    int normGain = 10;
+    bool expandStereo = false;
+    std::string spkCh;
+    double preampDb = 0.0;
+    bool meteringEnabled = false;
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        fx = m_audioEffects;
+        eqEnabled = m_equalizerEnabled;
+        eqBands = m_equalizerBands;
+        normEnabled = m_audioNormalizationEnabled;
+        normMethod = m_normMethod;
+        normPeak = m_normTargetPeak;
+        normGain = m_normMaxGainDb;
+        expandStereo = m_expandStereo;
+        spkCh = m_speakerChannels;
+        preampDb = m_audioPreampDb;
+        meteringEnabled = m_audioMeteringEnabled;
     }
 
-    std::string normStr;
-    if (m_audioNormalizationEnabled) {
+    if (std::abs(preampDb) > 0.01) {
+        std::ostringstream vs;
+        vs.imbue(std::locale::classic());
+        vs << "volume=" << preampDb << "dB";
+        lavfiNodes.push_back(vs.str());
+    }
+
+    if (fx.channelMode == 1) {
+        lavfiNodes.push_back("pan=stereo|c0=c0|c1=c0");
+    } else if (fx.channelMode == 2) {
+        lavfiNodes.push_back("pan=stereo|c0=c1|c1=c1");
+    } else if (fx.swapStereo) {
+        lavfiNodes.push_back("pan=stereo|c0=c1|c1=c0");
+    }
+
+    if (fx.voiceRemoval) {
+        lavfiNodes.push_back("pan=stereo|c0=c0-c1|c1=c1-c0");
+    }
+    if (fx.voiceEmphasis) {
+        lavfiNodes.push_back("equalizer=f=1000:width_type=o:w=1.5:g=5");
+        lavfiNodes.push_back("equalizer=f=2500:width_type=o:w=1.2:g=4");
+    }
+    if (fx.crystal) {
+        lavfiNodes.push_back("treble=g=4:f=3000");
+    }
+    if (fx.noiseReduction) {
+        lavfiNodes.push_back("afftdn=nf=-25");
+    }
+    if (fx.echo) {
+        lavfiNodes.push_back("aecho=0.8:0.88:60:0.4");
+    }
+    if (expandStereo && (spkCh.find("5.1") != std::string::npos || spkCh.find("7.1") != std::string::npos)) {
+        lavfiNodes.push_back("surround");
+    }
+    if (eqEnabled) {
+        static const int centerFreqs[10] = {31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000};
+        for (int i = 0; i < 10; ++i) {
+            std::ostringstream ss;
+            ss << "equalizer=f=" << centerFreqs[i] << ":width_type=o:w=1:g=" << eqBands[i];
+            lavfiNodes.push_back(ss.str());
+        }
+    }
+    if (normEnabled) {
         std::ostringstream ns;
-        ns << "lavfi=[dynaudnorm=f=500:g=31:p=" << m_normTargetPeak << ":m=" << m_normMaxGainDb << "]";
-        normStr = ns.str();
+        ns.imbue(std::locale::classic());
+        if (normMethod == "loudnorm") {
+            ns << "loudnorm=I=-16:TP=-1.5:LRA=11";
+        } else if (normMethod == "acompressor") {
+            ns << "acompressor=threshold=-18dB:ratio=4:attack=20:release=250";
+        } else {
+            ns << "dynaudnorm=f=500:g=31:p=" << normPeak << ":m=" << normGain;
+        }
+        lavfiNodes.push_back(ns.str());
+    }
+    if (meteringEnabled) {
+        lavfiNodes.push_back("astats=metadata=1:reset=1:measure_perchannel=none");
     }
 
     std::string combinedFilter;
-    if (!eqStr.empty() && !normStr.empty()) {
-        combinedFilter = eqStr + "," + normStr;
-    } else if (!eqStr.empty()) {
-        combinedFilter = eqStr;
-    } else if (!normStr.empty()) {
-        combinedFilter = normStr;
+    if (!lavfiNodes.empty()) {
+        std::ostringstream fs;
+        fs << "lavfi=[";
+        for (size_t i = 0; i < lavfiNodes.size(); ++i) {
+            if (i > 0) fs << ",";
+            fs << lavfiNodes[i];
+        }
+        fs << "]";
+        combinedFilter = fs.str();
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_activeAudioFilter = combinedFilter;
     }
 
 #if defined(HAVE_MPV)
@@ -1058,13 +1259,16 @@ bool MpvPlaybackEngine::isAudioNormalizationEnabled() const {
 }
 
 void MpvPlaybackEngine::setDeinterlacing(const std::string& mode) {
+    bool useFilter = false;
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_deinterlaceMode = mode;
+        useFilter = (mode != "off" && m_deinterlaceMethod != "Auto (Default)");
+    }
     std::string mpvMode = "no";
-    if (mode == "on" || mode == "yes") {
-        mpvMode = "yes";
-    } else if (mode == "auto") {
-        mpvMode = "auto";
-    } else {
-        mpvMode = "no";
+    if (!useFilter) {
+        if (mode == "on" || mode == "yes") mpvMode = "yes";
+        else if (mode == "auto") mpvMode = "auto";
     }
 
 #if defined(HAVE_MPV)
@@ -1072,8 +1276,7 @@ void MpvPlaybackEngine::setDeinterlacing(const std::string& mode) {
         mpv_set_property_string(m_mpv, "deinterlace", mpvMode.c_str());
     }
 #endif
-    std::lock_guard<std::mutex> lock(m_stateMutex);
-    m_deinterlaceMode = mode;
+    applyVideoFilters();
 }
 
 std::string MpvPlaybackEngine::getDeinterlacing() const {
@@ -1082,14 +1285,16 @@ std::string MpvPlaybackEngine::getDeinterlacing() const {
 }
 
 void MpvPlaybackEngine::setAspectRatio(const std::string& ratio) {
+    bool isDefault = ratio.empty() || ratio == "default" || ratio == "Default" || ratio == "Default (Source)";
+    std::string canonical = isDefault ? "default" : ratio;
 #if defined(HAVE_MPV)
     if (m_mpv) {
-        std::string val = (ratio == "default" || ratio.empty()) ? "-1" : ratio;
+        std::string val = isDefault ? "-1" : canonical;
         mpv_set_property_string(m_mpv, "video-aspect-override", val.c_str());
     }
 #endif
     std::lock_guard<std::mutex> lock(m_stateMutex);
-    m_aspectRatio = ratio;
+    m_aspectRatio = canonical;
 }
 
 std::string MpvPlaybackEngine::getAspectRatio() const {
@@ -1191,6 +1396,8 @@ void MpvPlaybackEngine::setLoopPointA(double seconds) {
         currentB = m_loopB;
         shouldActivate = (m_loopA >= 0.0 && m_loopB >= 0.0 && m_loopB > m_loopA);
         m_loopActive = shouldActivate;
+        m_loopCompletedCount = 0;
+        m_lastLoopObservedSec = -1.0;
     }
 #if defined(HAVE_MPV)
     if (m_mpv) {
@@ -1218,6 +1425,8 @@ void MpvPlaybackEngine::setLoopPointB(double seconds) {
         currentA = m_loopA;
         shouldActivate = (m_loopA >= 0.0 && m_loopB >= 0.0 && m_loopB > m_loopA);
         m_loopActive = shouldActivate;
+        m_loopCompletedCount = 0;
+        m_lastLoopObservedSec = -1.0;
     }
 #if defined(HAVE_MPV)
     if (m_mpv) {
@@ -1288,6 +1497,83 @@ bool MpvPlaybackEngine::isLoopActive() const {
     return m_loopActive;
 }
 
+void MpvPlaybackEngine::setLoopRepeatCount(int count) {
+    bool reactivate = false;
+    double aVal = -1.0;
+    double bVal = -1.0;
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_loopMaxCount = std::max(0, count);
+        m_loopCompletedCount = 0;
+        m_lastLoopObservedSec = -1.0;
+        if (m_loopA >= 0.0 && m_loopB > m_loopA) {
+            m_loopActive = true;
+            reactivate = true;
+            aVal = m_loopA;
+            bVal = m_loopB;
+        }
+    }
+#if defined(HAVE_MPV)
+    if (m_mpv && reactivate) {
+        mpv_set_property_string(m_mpv, "ab-loop-a", std::to_string(aVal).c_str());
+        mpv_set_property_string(m_mpv, "ab-loop-b", std::to_string(bVal).c_str());
+    }
+#endif
+}
+
+int MpvPlaybackEngine::getLoopRepeatCount() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_loopMaxCount;
+}
+
+int MpvPlaybackEngine::getLoopCompletedCount() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_loopCompletedCount;
+}
+
+void MpvPlaybackEngine::setLoopRange(double startSec, double endSec, int repeatCount) {
+    double a = std::max(0.0, startSec);
+    double b = std::max(a + 0.05, endSec);
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_loopA = a;
+        m_loopB = b;
+        m_loopMaxCount = std::max(0, repeatCount);
+        m_loopCompletedCount = 0;
+        m_lastLoopObservedSec = -1.0;
+        m_loopActive = true;
+    }
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        mpv_set_property_string(m_mpv, "ab-loop-a", std::to_string(a).c_str());
+        mpv_set_property_string(m_mpv, "ab-loop-b", std::to_string(b).c_str());
+    }
+#endif
+}
+
+void MpvPlaybackEngine::shiftLoopRange(double deltaSec) {
+    double a = -1.0;
+    double b = -1.0;
+    bool active = false;
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        if (m_loopA < 0.0 || m_loopB <= m_loopA) return;
+        double span = m_loopB - m_loopA;
+        a = std::max(0.0, m_loopA + deltaSec);
+        b = a + span;
+        m_loopA = a;
+        m_loopB = b;
+        active = m_loopActive;
+    }
+#if defined(HAVE_MPV)
+    if (m_mpv && active) {
+        mpv_set_property_string(m_mpv, "ab-loop-a", std::to_string(a).c_str());
+        mpv_set_property_string(m_mpv, "ab-loop-b", std::to_string(b).c_str());
+    }
+#endif
+    showOsdMessage("Shifted A-B loop to " + std::to_string(static_cast<int>(a)) + "s-" + std::to_string(static_cast<int>(b)) + "s", 1500);
+}
+
 void MpvPlaybackEngine::toggleLoop() {
     bool hasBoth = false;
     {
@@ -1303,6 +1589,10 @@ void MpvPlaybackEngine::toggleLoop() {
             std::lock_guard<std::mutex> lock(m_stateMutex);
             m_loopActive = !m_loopActive;
             nowActive = m_loopActive;
+            if (nowActive) {
+                m_loopCompletedCount = 0;
+                m_lastLoopObservedSec = -1.0;
+            }
             aVal = m_loopA;
             bVal = m_loopB;
         }
@@ -1631,13 +1921,29 @@ int MpvPlaybackEngine::getVideoRotation() const {
 }
 
 void MpvPlaybackEngine::setAutoRotate(bool enabled) {
+    int manualRot = 0;
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        manualRot = m_videoRotation;
+    }
 #if defined(HAVE_MPV)
     if (m_mpv) {
-        mpv_set_property_string(m_mpv, "video-rotate", enabled ? "auto" : "no");
+        if (manualRot != 0) {
+            std::string rotStr = std::to_string(manualRot);
+            mpv_set_property_string(m_mpv, "video-rotate", rotStr.c_str());
+        } else {
+            mpv_set_property_string(m_mpv, "video-rotate", enabled ? "auto" : "no");
+        }
     }
 #else
     (void)enabled;
 #endif
+}
+
+void MpvPlaybackEngine::setKeepSyncAcrossFiles(bool keepAudio, bool keepSub) {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    m_keepAudioDelay = keepAudio;
+    m_keepSubDelay = keepSub;
 }
 
 void MpvPlaybackEngine::setColorRange(const std::string& range) {
@@ -1691,17 +1997,12 @@ void MpvPlaybackEngine::setPreventScreenSaver(bool prevent) {
 }
 
 void MpvPlaybackEngine::updateScreenSaverInhibit(PlaybackState state) {
-#ifdef _WIN32
     bool inhibit = false;
     {
         std::lock_guard<std::mutex> lock(m_stateMutex);
         inhibit = m_preventScreenSaver && (state == PlaybackState::Playing);
     }
-    SetThreadExecutionState(inhibit ? (ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED)
-                                    : ES_CONTINUOUS);
-#else
-    (void)state;
-#endif
+    PlatformScreensaver::setDisplaySleepInhibited(inhibit);
 }
 
 void MpvPlaybackEngine::setSubtitleMargin(int verticalPercent) {
@@ -1712,6 +2013,158 @@ void MpvPlaybackEngine::setSubtitleMargin(int verticalPercent) {
         mpv_set_property_async(m_mpv, 0, "sub-pos", MPV_FORMAT_INT64, &pos);
     }
 #endif
+}
+
+void MpvPlaybackEngine::setSubtitleAlignment(const std::string& alignX) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    std::string val = "center";
+    if (alignX == "left" || alignX == "right" || alignX == "center") val = alignX;
+    mpv_set_property_string(m_mpv, "sub-align-x", val.c_str());
+#else
+    (void)alignX;
+#endif
+}
+
+void MpvPlaybackEngine::setSecondarySubtitlePos(int verticalPercent) {
+    int clamped = std::clamp(verticalPercent, 0, 100);
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        int64_t pos = clamped;
+        mpv_set_property_async(m_mpv, 0, "secondary-sub-pos", MPV_FORMAT_INT64, &pos);
+    }
+#else
+    (void)clamped;
+#endif
+}
+
+void MpvPlaybackEngine::setSubtitleCodepage(const std::string& codepage) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    mpv_set_property_string(m_mpv, "sub-codepage", codepage.empty() ? "auto" : codepage.c_str());
+#else
+    (void)codepage;
+#endif
+}
+
+void MpvPlaybackEngine::setSubtitleAssOverride(const std::string& mode) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    std::string m = (mode == "yes" || mode == "force" || mode == "scale") ? mode : "no";
+    mpv_set_property_string(m_mpv, "sub-ass-override", m.c_str());
+#else
+    (void)mode;
+#endif
+}
+
+void MpvPlaybackEngine::setSubtitleBottomMarginRatio(double ratio) {
+    double r = std::clamp(ratio, 0.0, 0.35);
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_subBottomMarginRatio = r;
+    }
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        mpv_set_property_async(m_mpv, 0, "video-margin-ratio-bottom", MPV_FORMAT_DOUBLE, &r);
+    }
+#endif
+}
+
+double MpvPlaybackEngine::getSubtitleBottomMarginRatio() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_subBottomMarginRatio;
+}
+
+void MpvPlaybackEngine::setExtendCropPreset(const std::string& preset) {
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_extendCropPreset = preset.empty() ? "Off" : preset;
+    }
+    applyVideoFilters();
+}
+
+std::string MpvPlaybackEngine::getExtendCropPreset() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_extendCropPreset;
+}
+
+void MpvPlaybackEngine::setStereo3DMode(const std::string& mode) {
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_stereo3DMode = mode.empty() ? "Off" : mode;
+    }
+    applyVideoFilters();
+}
+
+std::string MpvPlaybackEngine::getStereo3DMode() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_stereo3DMode;
+}
+
+void MpvPlaybackEngine::setHdrToneMapping(const std::string& algo, int targetPeak, bool iccAuto) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    mpv_set_property_string(m_mpv, "tone-mapping", algo.empty() ? "auto" : algo.c_str());
+    int64_t peak = std::clamp(targetPeak, 0, 10000);
+    if (peak <= 0) {
+        mpv_set_property_string(m_mpv, "target-peak", "auto");
+    } else {
+        mpv_set_property_async(m_mpv, 0, "target-peak", MPV_FORMAT_INT64, &peak);
+    }
+    mpv_set_property_string(m_mpv, "icc-profile-auto", iccAuto ? "yes" : "no");
+#else
+    (void)algo; (void)targetPeak; (void)iccAuto;
+#endif
+}
+
+void MpvPlaybackEngine::setAudioPreampDb(double db) {
+    double clamped = std::clamp(db, -12.0, 18.0);
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_audioPreampDb = clamped;
+    }
+    applyAudioFilters();
+}
+
+double MpvPlaybackEngine::getAudioPreampDb() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_audioPreampDb;
+}
+
+void MpvPlaybackEngine::setAudioPitchCorrection(bool enabled) {
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_audioPitchCorrection = enabled;
+    }
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        mpv_set_property_string(m_mpv, "audio-pitch-correction", enabled ? "yes" : "no");
+    }
+#endif
+}
+
+bool MpvPlaybackEngine::isAudioPitchCorrectionEnabled() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_audioPitchCorrection;
+}
+
+void MpvPlaybackEngine::setAudioOutputSampleRate(int hz) {
+    int clean = (hz == 44100 || hz == 48000 || hz == 88200 || hz == 96000 || hz == 192000) ? hz : 0;
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_audioSampleRate = clean;
+    }
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        int64_t v = clean;
+        mpv_set_property_async(m_mpv, 0, "audio-samplerate", MPV_FORMAT_INT64, &v);
+    }
+#endif
+}
+
+int MpvPlaybackEngine::getAudioOutputSampleRate() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_audioSampleRate;
 }
 
 void MpvPlaybackEngine::setNormalizerParams(double targetPeak, int maxGainDb) {
@@ -1859,6 +2312,31 @@ bool MpvPlaybackEngine::getVideoDimensions(int& width, int& height) const {
     return false;
 }
 
+bool MpvPlaybackEngine::getVideoDisplayDimensions(int& width, int& height) const {
+    width = 0;
+    height = 0;
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        int64_t dw = 0, dh = 0;
+        if (mpv_get_property(m_mpv, "video-params/dw", MPV_FORMAT_INT64, &dw) >= 0 &&
+            mpv_get_property(m_mpv, "video-params/dh", MPV_FORMAT_INT64, &dh) >= 0 &&
+            dw > 0 && dh > 0) {
+            width = static_cast<int>(dw);
+            height = static_cast<int>(dh);
+            return true;
+        }
+        if (mpv_get_property(m_mpv, "dwidth", MPV_FORMAT_INT64, &dw) >= 0 &&
+            mpv_get_property(m_mpv, "dheight", MPV_FORMAT_INT64, &dh) >= 0 &&
+            dw > 0 && dh > 0) {
+            width = static_cast<int>(dw);
+            height = static_cast<int>(dh);
+            return true;
+        }
+    }
+#endif
+    return getVideoDimensions(width, height);
+}
+
 void MpvPlaybackEngine::setSubtitleStyle(const std::string& fontName, int fontSize, const std::string& fontColor, int borderSize) {
 #if defined(HAVE_MPV)
     if (!m_mpv) return;
@@ -1933,6 +2411,13 @@ void MpvPlaybackEngine::reloadSubtitles() {
 
 void MpvPlaybackEngine::loadExternalAudio(const std::string& audioPath) {
     if (audioPath.empty()) return;
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        if (!m_fileLoaded && !m_currentMediaUri.empty()) {
+            m_pendingExternalAudios.push_back(audioPath);
+            return;
+        }
+    }
 #if defined(HAVE_MPV)
     if (!m_mpv) return;
     const char* cmd[] = {"audio-add", audioPath.c_str(), "select", nullptr};
@@ -2008,13 +2493,18 @@ MediaDetailedInfo MpvPlaybackEngine::getDetailedMediaInfo() const {
     info.videoHeight = static_cast<int>(readI64("video-params/h"));
     info.fps = readDbl("estimated-vf-fps");
     info.pixelFormat = readStr("video-params/pixelformat");
-    info.videoBitrate = readI64("video-bitrate");
+    info.colorPrimaries = readStr("video-params/primaries");
+    info.colorGamma = readStr("video-params/gamma");
+    info.colorMatrix = readStr("video-params/colormatrix");
+    info.hdrSigPeak = readDbl("video-params/sig-peak");
+    info.videoBitrate = static_cast<int64_t>(readDbl("video-bitrate"));
     info.hwdecCurrent = readStr("hwdec-current");
     info.audioCodec = readStr("audio-codec");
     info.audioSampleRate = static_cast<int>(readI64("audio-params/samplerate"));
     info.audioChannels = static_cast<int>(readI64("audio-params/channel-count"));
+    info.audioChannelLayout = readStr("audio-params/hr-channels");
     info.audioFormat = readStr("audio-params/format");
-    info.audioBitrate = readI64("audio-bitrate");
+    info.audioBitrate = static_cast<int64_t>(readDbl("audio-bitrate"));
 
     mpv_node metaNode;
     if (mpv_get_property(m_mpv, "metadata", MPV_FORMAT_NODE, &metaNode) >= 0) {
@@ -2083,6 +2573,11 @@ std::string MpvPlaybackEngine::getAudioDevice() const {
 }
 
 void MpvPlaybackEngine::setSpeakerChannels(const std::string& channels, bool expandStereo) {
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_speakerChannels = channels;
+        m_expandStereo = expandStereo;
+    }
 #if defined(HAVE_MPV)
     if (!m_mpv) return;
     std::string chVal = "auto-safe";
@@ -2093,8 +2588,70 @@ void MpvPlaybackEngine::setSpeakerChannels(const std::string& channels, bool exp
         chVal = expandStereo ? "5.1" : "stereo";
     }
     mpv_set_property_string(m_mpv, "audio-channels", chVal.c_str());
+#endif
+    applyAudioFilters();
+}
+
+void MpvPlaybackEngine::setVideoResizeMethod(const std::string& method) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    if (method == "Match Window Size") {
+        mpv_set_property_string(m_mpv, "video-unscaled", "no");
+        mpv_set_property_string(m_mpv, "keepaspect", "no");
+    } else if (method == "Original Size (1:1)" || method == "Downscale Only") {
+        mpv_set_property_string(m_mpv, "video-unscaled", "downscale-big");
+        mpv_set_property_string(m_mpv, "keepaspect", "yes");
+    } else {
+        // Default "Original" / "Fit Inside Window": preserve source/override aspect ratio and scale cleanly
+        mpv_set_property_string(m_mpv, "video-unscaled", "no");
+        mpv_set_property_string(m_mpv, "keepaspect", "yes");
+    }
 #else
-    (void)channels; (void)expandStereo;
+    (void)method;
+#endif
+}
+
+void MpvPlaybackEngine::setDemuxer(const std::string& demuxer) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    if (demuxer.find("Lavf") != std::string::npos) {
+        mpv_set_property_string(m_mpv, "demuxer", "lavf");
+    } else if (demuxer.find("MKV") != std::string::npos) {
+        mpv_set_property_string(m_mpv, "demuxer", "mkv");
+    } else {
+        mpv_set_property_string(m_mpv, "demuxer", "");
+    }
+#else
+    (void)demuxer;
+#endif
+}
+
+void MpvPlaybackEngine::setAudioDecoderProfile(const std::string& profile) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    if (profile.find("Float32") != std::string::npos) {
+        mpv_set_property_string(m_mpv, "audio-format", "float");
+    } else {
+        mpv_set_property_string(m_mpv, "audio-format", "no");
+    }
+    if (profile.find("Pass-through") != std::string::npos || profile.find("S/PDIF") != std::string::npos) {
+        mpv_set_property_string(m_mpv, "audio-spdif", "ac3,dts,eac3,truehd,dts-hd");
+    }
+#else
+    (void)profile;
+#endif
+}
+
+void MpvPlaybackEngine::setSubtitleLanguagePriority(const std::string& langs) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    std::string cleaned;
+    for (char c : langs) {
+        if (c != ' ' && c != '\t') cleaned.push_back(c);
+    }
+    mpv_set_property_string(m_mpv, "slang", cleaned.c_str());
+#else
+    (void)langs;
 #endif
 }
 
@@ -2108,31 +2665,183 @@ void MpvPlaybackEngine::setAudioPassthrough(bool enabled) {
 }
 
 void MpvPlaybackEngine::setHttpOptions(const std::string& userAgent, const std::string& referer, const std::string& headers) {
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_httpOptionsArmed = (!userAgent.empty() || !referer.empty() || !headers.empty());
+    }
 #if defined(HAVE_MPV)
     if (!m_mpv) return;
-    if (!userAgent.empty()) {
-        mpv_set_property_string(m_mpv, "user-agent", userAgent.c_str());
-    }
-    if (!referer.empty()) {
-        mpv_set_property_string(m_mpv, "referrer", referer.c_str());
-    }
-    if (!headers.empty()) {
-        mpv_set_property_string(m_mpv, "http-header-fields", headers.c_str());
-    }
+    mpv_set_property_string(m_mpv, "user-agent", userAgent.c_str());
+    mpv_set_property_string(m_mpv, "referrer", referer.c_str());
+    mpv_set_property_string(m_mpv, "http-header-fields", headers.c_str());
 #else
     (void)userAgent; (void)referer; (void)headers;
 #endif
 }
 
+void MpvPlaybackEngine::setAudioEffects(const AudioEffects& fx) {
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_audioEffects = fx;
+    }
+    applyAudioFilters();
+}
+
+AudioEffects MpvPlaybackEngine::getAudioEffects() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_audioEffects;
+}
+
+std::string MpvPlaybackEngine::getActiveAudioFilterString() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_activeAudioFilter;
+}
+
+std::string MpvPlaybackEngine::getActiveVideoFilterString() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_activeVideoFilter;
+}
+
 void MpvPlaybackEngine::applyVideoFilters() {
+    std::vector<std::string> nodes;
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        if (m_deinterlaceMode != "off") {
+            const std::string deintFlag = (m_deinterlaceMode == "auto") ? ":deint=1" : "";
+            if (m_deinterlaceMethod == "Yadif") {
+                nodes.push_back("lavfi=[yadif=0" + deintFlag + "]");
+            } else if (m_deinterlaceMethod == "Bwdif") {
+                nodes.push_back("lavfi=[bwdif=0" + deintFlag + "]");
+            } else if (m_deinterlaceMethod == "Bob (2x)") {
+                nodes.push_back("lavfi=[bwdif=mode=send_field" + deintFlag + "]");
+            }
+        }
+        if (m_extendCropPreset == "4:3 Crop") {
+            nodes.push_back("lavfi=[crop=min(iw\\,round(ih*4/3)):min(ih\\,round(iw*3/4))]");
+        } else if (m_extendCropPreset == "16:10 Crop") {
+            nodes.push_back("lavfi=[crop=min(iw\\,round(ih*16/10)):min(ih\\,round(iw*10/16))]");
+        } else if (m_extendCropPreset == "16:9 Crop") {
+            nodes.push_back("lavfi=[crop=min(iw\\,round(ih*16/9)):min(ih\\,round(iw*9/16))]");
+        } else if (m_extendCropPreset == "1.85:1 Crop") {
+            nodes.push_back("lavfi=[crop=iw:min(ih\\,round(iw*100/185))]");
+        } else if (m_extendCropPreset == "2.35:1 Cinema Crop") {
+            nodes.push_back("lavfi=[crop=iw:min(ih\\,round(iw*100/235))]");
+        } else if (m_extendCropPreset == "16:9 Expand") {
+            nodes.push_back("lavfi=[pad=max(iw\\,round(ih*16/9)):max(ih\\,round(iw*9/16)):(ow-iw)/2:(oh-ih)/2]");
+        } else if (m_extendCropPreset == "16:10 Expand") {
+            nodes.push_back("lavfi=[pad=max(iw\\,round(ih*16/10)):max(ih\\,round(iw*10/16)):(ow-iw)/2:(oh-ih)/2]");
+        } else if (m_extendCropPreset == "4:3 Expand") {
+            nodes.push_back("lavfi=[pad=max(iw\\,round(ih*4/3)):max(ih\\,round(iw*3/4)):(ow-iw)/2:(oh-ih)/2]");
+        } else if (m_extendCropPreset == "1.85:1 Expand") {
+            nodes.push_back("lavfi=[pad=max(iw\\,round(ih*185/100)):max(ih\\,round(iw*100/185)):(ow-iw)/2:(oh-ih)/2]");
+        } else if (m_extendCropPreset == "2.35:1 Expand") {
+            nodes.push_back("lavfi=[pad=max(iw\\,round(ih*235/100)):max(ih\\,round(iw*100/235)):(ow-iw)/2:(oh-ih)/2]");
+        } else if (m_extendCropPreset == "Custom" && (m_cropTop > 0 || m_cropBottom > 0 || m_cropLeft > 0 || m_cropRight > 0)) {
+            if (m_cropExtendMode) {
+                nodes.push_back("lavfi=[pad=iw+" + std::to_string(m_cropLeft + m_cropRight) +
+                                ":ih+" + std::to_string(m_cropTop + m_cropBottom) +
+                                ":" + std::to_string(m_cropLeft) + ":" + std::to_string(m_cropTop) + "]");
+            } else {
+                nodes.push_back("lavfi=[crop=max(16\\,iw-" + std::to_string(m_cropLeft + m_cropRight) +
+                                "):max(16\\,ih-" + std::to_string(m_cropTop + m_cropBottom) +
+                                "):" + std::to_string(m_cropLeft) + ":" + std::to_string(m_cropTop) + "]");
+            }
+        }
+
+        if (m_vr360Enabled) {
+            std::ostringstream v360;
+            v360.imbue(std::locale::classic());
+            v360 << "lavfi=[v360=equirect:rectilinear:yaw=" << m_vrYawDeg
+                 << ":pitch=" << m_vrPitchDeg
+                 << ":h_fov=" << m_vrFovDeg
+                 << ":v_fov=" << std::clamp(m_vrFovDeg * 0.62, 20.0, 120.0)
+                 << ":interp=linear]";
+            nodes.push_back(v360.str());
+        }
+
+        if (m_videoEffects.soften) nodes.push_back("lavfi=[gblur=sigma=0.8]");
+        if (m_videoEffects.sharpen) nodes.push_back("lavfi=[unsharp=5:5:0.8:5:5:0.0]");
+        if (m_videoEffects.deblock) nodes.push_back("lavfi=[deblock]");
+        if (m_videoEffects.denoise3d) nodes.push_back("lavfi=[hqdn3d]");
+        if (m_videoEffects.autoLevels) nodes.push_back("lavfi=[eq=gamma=1.06:contrast=1.08]");
+
+        if (m_stereo3DMode == "SBS -> 2D Left") {
+            nodes.push_back("lavfi=[stereo3d=sbsl:ml]");
+        } else if (m_stereo3DMode == "TAB -> 2D Top") {
+            nodes.push_back("lavfi=[stereo3d=abl:ml]");
+        } else if (m_stereo3DMode == "SBS -> Anaglyph") {
+            nodes.push_back("lavfi=[stereo3d=sbsl:arcd]");
+        } else if (m_stereo3DMode == "TAB -> Anaglyph") {
+            nodes.push_back("lavfi=[stereo3d=abl:arcd]");
+        }
+
+        if (m_flipH) nodes.push_back("hflip");
+        if (m_flipV) nodes.push_back("vflip");
+
+        std::string vf;
+        for (size_t i = 0; i < nodes.size(); ++i) {
+            if (i > 0) vf += ",";
+            vf += nodes[i];
+        }
+        m_activeVideoFilter = vf;
+    }
+    std::string vfCopy = getActiveVideoFilterString();
 #if defined(HAVE_MPV)
     if (!m_mpv) return;
-    std::string vf;
-    if (m_flipH && m_flipV) vf = "hflip,vflip";
-    else if (m_flipH) vf = "hflip";
-    else if (m_flipV) vf = "vflip";
-    mpv_set_property_string(m_mpv, "vf", vf.c_str());
+    mpv_set_property_string(m_mpv, "vf", vfCopy.c_str());
 #endif
+}
+
+void MpvPlaybackEngine::setDeinterlaceMethod(const std::string& method) {
+    std::string modeCopy;
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_deinterlaceMethod = method.empty() ? "Auto (Default)" : method;
+        modeCopy = m_deinterlaceMode;
+    }
+    setDeinterlacing(modeCopy);
+}
+
+void MpvPlaybackEngine::setVideoScaler(const std::string& scaler) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    std::string val = "spline36";
+    if (scaler.find("Bilinear") != std::string::npos) val = "bilinear";
+    else if (scaler.find("Bicubic") != std::string::npos) val = "bicubic";
+    else if (scaler.find("EWA") != std::string::npos) val = "ewa_lanczos";
+    else if (scaler.find("Lanczos") != std::string::npos) val = "lanczos";
+    mpv_set_property_string(m_mpv, "scale", val.c_str());
+    mpv_set_property_string(m_mpv, "cscale", val.c_str());
+    mpv_set_property_string(m_mpv, "dscale", val == "bilinear" ? "bilinear" : "mitchell");
+#else
+    (void)scaler;
+#endif
+}
+
+void MpvPlaybackEngine::setOutputColorSpace(const std::string& colorspace) {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return;
+    std::string val = "auto";
+    if (colorspace.find("709") != std::string::npos) val = "bt.709";
+    else if (colorspace.find("601") != std::string::npos) val = "bt.601-525";
+    else if (colorspace.find("2020") != std::string::npos) val = "bt.2020";
+    mpv_set_property_string(m_mpv, "target-prim", val.c_str());
+#else
+    (void)colorspace;
+#endif
+}
+
+void MpvPlaybackEngine::setVideoEffects(const VideoEffects& fx) {
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_videoEffects = fx;
+    }
+    applyVideoFilters();
+}
+
+VideoEffects MpvPlaybackEngine::getVideoEffects() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_videoEffects;
 }
 
 void MpvPlaybackEngine::setVideoFlip(bool horizontal, bool vertical) {
@@ -2204,6 +2913,186 @@ void MpvPlaybackEngine::setGlslShaders(const std::vector<std::string>& shaderPat
 #endif
 }
 
+static std::string stageShaderForPipeline(const std::string& path, bool postResize) {
+    std::error_code ec;
+    const auto u8p = std::filesystem::path(std::u8string_view(reinterpret_cast<const char8_t*>(path.data()), path.size()));
+    if (!std::filesystem::exists(u8p, ec) || !std::filesystem::is_regular_file(u8p, ec)) {
+        return path;
+    }
+    std::ifstream in(u8p, std::ios::binary);
+    if (!in.is_open()) return path;
+    std::ostringstream buf;
+    buf << in.rdbuf();
+    std::string content = buf.str();
+    const std::string targetHook = postResize ? "//!HOOK OUTPUT" : "//!HOOK PREKERNEL";
+    std::string out;
+    out.reserve(content.size() + 32);
+    std::istringstream lines(content);
+    std::string line;
+    bool rewritten = false;
+    while (std::getline(lines, line)) {
+        std::string trimmed = line;
+        if (!trimmed.empty() && trimmed.back() == '\r') trimmed.pop_back();
+        if (trimmed == "//!HOOK MAIN" || trimmed == "//!HOOK LUMA") {
+            out += targetHook;
+            rewritten = true;
+        } else {
+            out += trimmed;
+        }
+        out += '\n';
+    }
+    if (!rewritten) return path;
+
+    const auto cacheDir = std::filesystem::temp_directory_path(ec) / "jonaki_shaders";
+    if (ec) return path;
+    std::filesystem::create_directories(cacheDir, ec);
+    if (ec) return path;
+
+    const size_t h = std::hash<std::string>{}(path + (postResize ? ":post" : ":pre"));
+    std::ostringstream name;
+    name << (postResize ? "post_" : "pre_") << std::hex << h << "_" << u8p.filename().string();
+    const auto stagedPath = cacheDir / name.str();
+    std::ofstream fout(stagedPath, std::ios::binary | std::ios::trunc);
+    if (!fout.is_open()) return path;
+    fout.write(out.data(), static_cast<std::streamsize>(out.size()));
+    return stagedPath.string();
+}
+
+void MpvPlaybackEngine::setGlslShaderStacks(const std::vector<std::string>& preResize,
+                                              const std::vector<std::string>& postResize) {
+    std::vector<std::string> combined;
+    combined.reserve(preResize.size() + postResize.size());
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_preResizeShaders = preResize;
+        m_postResizeShaders = postResize;
+    }
+    for (const auto& s : preResize) {
+        combined.push_back(stageShaderForPipeline(s, false));
+    }
+    for (const auto& s : postResize) {
+        combined.push_back(stageShaderForPipeline(s, true));
+    }
+    setGlslShaders(combined);
+}
+
+std::vector<std::string> MpvPlaybackEngine::getPreResizeShaders() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_preResizeShaders;
+}
+
+std::vector<std::string> MpvPlaybackEngine::getPostResizeShaders() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_postResizeShaders;
+}
+
+void MpvPlaybackEngine::setAudioNormalizationMethod(const std::string& method) {
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        if (method == "loudnorm" || method == "acompressor" || method == "dynaudnorm") {
+            m_normMethod = method;
+        } else {
+            m_normMethod = "dynaudnorm";
+        }
+    }
+    applyAudioFilters();
+}
+
+std::string MpvPlaybackEngine::getAudioNormalizationMethod() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_normMethod;
+}
+
+void MpvPlaybackEngine::setAudioMeteringEnabled(bool enabled) {
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        if (m_audioMeteringEnabled == enabled) return;
+        m_audioMeteringEnabled = enabled;
+    }
+    applyAudioFilters();
+}
+
+double MpvPlaybackEngine::getAudioLevelNormalized() const {
+#if defined(HAVE_MPV)
+    if (!m_mpv) return 0.0;
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        if (!m_audioMeteringEnabled) return 0.0;
+    }
+    mpv_node node;
+    if (mpv_get_property(m_mpv, "af-metadata", MPV_FORMAT_NODE, &node) >= 0) {
+        double rmsDb = -60.0;
+        if (node.format == MPV_FORMAT_NODE_MAP && node.u.list) {
+            for (int i = 0; i < node.u.list->num; ++i) {
+                const char* key = node.u.list->keys[i];
+                mpv_node* val = &node.u.list->values[i];
+                if (key && val && std::string(key).find("RMS_level") != std::string::npos &&
+                    val->format == MPV_FORMAT_STRING && val->u.string) {
+                    try { rmsDb = std::stod(val->u.string); } catch (...) {}
+                }
+            }
+        }
+        mpv_free_node_contents(&node);
+        return std::clamp((rmsDb + 54.0) / 54.0, 0.0, 1.0);
+    }
+#endif
+    return 0.0;
+}
+
+void MpvPlaybackEngine::setCustomExtendCrop(int top, int bottom, int left, int right, bool extendMode) {
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_cropTop = std::max(0, top);
+        m_cropBottom = std::max(0, bottom);
+        m_cropLeft = std::max(0, left);
+        m_cropRight = std::max(0, right);
+        m_cropExtendMode = extendMode;
+        if (m_cropTop > 0 || m_cropBottom > 0 || m_cropLeft > 0 || m_cropRight > 0) {
+            m_extendCropPreset = "Custom";
+        }
+    }
+    applyVideoFilters();
+}
+
+void MpvPlaybackEngine::getCustomExtendCrop(int& top, int& bottom, int& left, int& right, bool& extendMode) const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    top = m_cropTop;
+    bottom = m_cropBottom;
+    left = m_cropLeft;
+    right = m_cropRight;
+    extendMode = m_cropExtendMode;
+}
+
+void MpvPlaybackEngine::setVr360Enabled(bool enabled) {
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_vr360Enabled = enabled;
+    }
+    applyVideoFilters();
+}
+
+bool MpvPlaybackEngine::isVr360Enabled() const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    return m_vr360Enabled;
+}
+
+void MpvPlaybackEngine::setVr360View(double yawDeg, double pitchDeg, double fovDeg) {
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        m_vrYawDeg = std::clamp(yawDeg, -180.0, 180.0);
+        m_vrPitchDeg = std::clamp(pitchDeg, -90.0, 90.0);
+        m_vrFovDeg = std::clamp(fovDeg, 35.0, 120.0);
+    }
+    applyVideoFilters();
+}
+
+void MpvPlaybackEngine::getVr360View(double& yawDeg, double& pitchDeg, double& fovDeg) const {
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    yawDeg = m_vrYawDeg;
+    pitchDeg = m_vrPitchDeg;
+    fovDeg = m_vrFovDeg;
+}
+
 std::vector<std::string> MpvPlaybackEngine::getGlslShaders() const {
     std::lock_guard<std::mutex> lock(m_stateMutex);
     return m_glslShaders;
@@ -2227,14 +3116,48 @@ bool MpvPlaybackEngine::startRecording(const std::string& outputPath) {
 #endif
 }
 
+bool MpvPlaybackEngine::startAudioRecording(const std::string& outputPath) {
+    if (outputPath.empty()) return false;
+#if defined(HAVE_MPV)
+    if (!m_mpv) return false;
+    mpv_set_property_string(m_mpv, "vid", "no");
+    int err = mpv_set_property_string(m_mpv, "stream-record", outputPath.c_str());
+    if (err < 0) {
+        mpv_set_property_string(m_mpv, "vid", "auto");
+        Logger::error("Failed to start audio recording: " + std::string(mpv_error_string(err)));
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+    m_recording = true;
+    m_audioOnlyRecording = true;
+    return true;
+#else
+    (void)outputPath;
+    return false;
+#endif
+}
+
 void MpvPlaybackEngine::stopRecording() {
+    bool restoreVid = false;
+    {
+        std::lock_guard<std::mutex> lock(m_stateMutex);
+        restoreVid = m_audioOnlyRecording;
+        m_recording = false;
+        m_audioOnlyRecording = false;
+    }
 #if defined(HAVE_MPV)
     if (m_mpv) {
         mpv_set_property_string(m_mpv, "stream-record", "");
+        if (restoreVid) mpv_set_property_string(m_mpv, "vid", "auto");
     }
+#else
+    (void)restoreVid;
 #endif
+}
+
+bool MpvPlaybackEngine::isAudioOnlyRecording() const {
     std::lock_guard<std::mutex> lock(m_stateMutex);
-    m_recording = false;
+    return m_recording && m_audioOnlyRecording;
 }
 
 bool MpvPlaybackEngine::isRecording() const {

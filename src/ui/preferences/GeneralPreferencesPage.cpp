@@ -1,4 +1,5 @@
 #include "GeneralPreferencesPage.h"
+#include "../../core/AppPaths.h"
 #include "../../input/ActionManager.h"
 #include "../../settings/SettingsTransaction.h"
 #include "../../theme/ThemeManager.h"
@@ -11,7 +12,10 @@
 #include <QHeaderView>
 #include <QPixmap>
 #include <QFile>
+#include <QFileInfo>
+#include <QCoreApplication>
 #include <QFileDialog>
+#include <QColorDialog>
 #include <QMessageBox>
 
 namespace Jonaki {
@@ -46,9 +50,16 @@ void GeneralPreferencesPage::setupUi() {
     m_chkSnapToEdge->setObjectName("chkSnapToEdge");
     m_chkShowTooltips = new QCheckBox("Show informative tooltips on control bar buttons", grp0);
     m_chkStoreIniFile = new QCheckBox("Store settings into .ini file (portable mode)", grp0);
+    if (QFileInfo::exists(QCoreApplication::applicationDirPath() + "/portable.flag")) {
+        m_chkStoreIniFile->setText("Store settings into .ini file (locked by portable.flag)");
+        m_chkStoreIniFile->setEnabled(false);
+    }
     m_chkPauseOnFocusLost = new QCheckBox("Pause playback when window loses focus", grp0);
     m_chkPauseOnMinimize = new QCheckBox("Pause playback when window is minimized", grp0);
     m_chkAutoRotate = new QCheckBox("Auto-rotate video based on container metadata", grp0);
+    m_chkMultipleInstances = new QCheckBox("Allow multiple instances (open new player window per launch)", grp0);
+    m_cmbTrayBehavior = new QComboBox(grp0);
+    m_cmbTrayBehavior->addItems({"Never (Standard Window)", "Minimize to System Tray", "Minimize & Close to Tray", "Always Show in System Tray"});
 
     v0->addWidget(m_chkSnapToEdge);
     v0->addWidget(m_chkShowTooltips);
@@ -56,6 +67,11 @@ void GeneralPreferencesPage::setupUi() {
     v0->addWidget(m_chkPauseOnFocusLost);
     v0->addWidget(m_chkPauseOnMinimize);
     v0->addWidget(m_chkAutoRotate);
+    v0->addWidget(m_chkMultipleInstances);
+    auto* trayRow = new QHBoxLayout();
+    trayRow->addWidget(new QLabel("System Tray Icon:", grp0));
+    trayRow->addWidget(m_cmbTrayBehavior, 1);
+    v0->addLayout(trayRow);
     v0->addStretch();
     l0->addWidget(grp0);
 
@@ -72,7 +88,8 @@ void GeneralPreferencesPage::setupUi() {
     m_cmbStartupWindowSize->addItems({"960x540 (Default)", "723x399 (PotPlayer Baseline)", "Last Closed Size", "Fit to Video Size"});
     m_chkRestorePosition = new QCheckBox("Restore last window position on startup", grp1);
     m_spnDefaultVolume = new QSpinBox(grp1);
-    m_spnDefaultVolume->setRange(0, 100);
+    m_spnDefaultVolume->setRange(0, 200);
+    m_spnDefaultVolume->setSuffix(" %");
     m_spnDefaultVolume->setValue(100);
 
     f1->addRow("Startup Window Size:", m_cmbStartupWindowSize);
@@ -100,6 +117,10 @@ void GeneralPreferencesPage::setupUi() {
     m_fntOsdFont = new QFontComboBox(grp2);
     m_spnOsdFontSize = new QSpinBox(grp2);
     m_spnOsdFontSize->setRange(12, 48);
+    m_spnOsdHideDelayMs = new QSpinBox(grp2);
+    m_spnOsdHideDelayMs->setRange(500, 10000);
+    m_spnOsdHideDelayMs->setSingleStep(250);
+    m_spnOsdHideDelayMs->setSuffix(" ms");
 
     f2->addRow(m_chkOsdShowFilename);
     f2->addRow(m_chkOsdShowPlaybackTime);
@@ -107,6 +128,7 @@ void GeneralPreferencesPage::setupUi() {
     f2->addRow("Display Duration:", m_spnOsdDurationMs);
     f2->addRow("OSD Font Family:", m_fntOsdFont);
     f2->addRow("OSD Font Size:", m_spnOsdFontSize);
+    f2->addRow("Idle Fullscreen / Cursor Hide Delay:", m_spnOsdHideDelayMs);
     l2->addWidget(grp2);
     l2->addStretch();
 
@@ -120,11 +142,54 @@ void GeneralPreferencesPage::setupUi() {
     auto* grp3 = new QGroupBox("Logo & Branding", page3);
     auto* f3 = new QFormLayout(grp3);
     m_cmbLogoType = new QComboBox(grp3);
-    m_cmbLogoType->addItems({"Jonaki Default", "PotPlayer Classic Skinned", "Blank"});
+    m_cmbLogoType->addItems({"Jonaki Default", "PotPlayer Classic Skinned", "Custom Image", "Blank"});
+    m_edtCustomLogoPath = new QLineEdit(grp3);
+    m_edtCustomLogoPath->setPlaceholderText("Path to PNG / JPG / WebP logo image...");
+    m_btnBrowseLogo = new QPushButton("Browse...", grp3);
+    auto* logoPathRow = new QHBoxLayout();
+    logoPathRow->addWidget(m_edtCustomLogoPath, 1);
+    logoPathRow->addWidget(m_btnBrowseLogo);
     m_chkLogoShowOnLoad = new QCheckBox("Show animated logo during file loading", grp3);
+    m_chkLogoRandomOnLoad = new QCheckBox("Randomize built-in logo style on playback start/stop", grp3);
+    m_edtLogoBgColor = new QLineEdit(grp3);
+    m_edtLogoBgColor->setPlaceholderText("Default (Follow Theme Canvas) or #RRGGBB");
+    m_btnLogoBgColor = new QPushButton("Choose...", grp3);
+    m_btnResetLogoBgColor = new QPushButton("Reset", grp3);
+    auto* logoBgRow = new QHBoxLayout();
+    logoBgRow->addWidget(m_edtLogoBgColor, 1);
+    logoBgRow->addWidget(m_btnLogoBgColor);
+    logoBgRow->addWidget(m_btnResetLogoBgColor);
+
+    connect(m_btnLogoBgColor, &QPushButton::clicked, this, [this]() {
+        QColor initCol(m_edtLogoBgColor->text().trimmed());
+        QColor chosen = QColorDialog::getColor(initCol.isValid() ? initCol : QColor("#121216"), this, "Idle Logo Canvas Background");
+        if (chosen.isValid()) {
+            m_edtLogoBgColor->setText(chosen.name());
+            markDirty();
+        }
+    });
+    connect(m_btnResetLogoBgColor, &QPushButton::clicked, this, [this]() {
+        m_edtLogoBgColor->clear();
+        markDirty();
+    });
+    connect(m_edtLogoBgColor, &QLineEdit::textChanged, this, &GeneralPreferencesPage::markDirty);
+
+    connect(m_btnBrowseLogo, &QPushButton::clicked, this, [this]() {
+        QString file = QFileDialog::getOpenFileName(this, "Choose Idle Logo Image", "", "Images (*.png *.jpg *.jpeg *.bmp *.webp);;All Files (*.*)");
+        if (!file.isEmpty()) {
+            m_edtCustomLogoPath->setText(file);
+            int customIdx = m_cmbLogoType->findText("Custom Image");
+            if (customIdx >= 0) m_cmbLogoType->setCurrentIndex(customIdx);
+            markDirty();
+        }
+    });
+    connect(m_edtCustomLogoPath, &QLineEdit::textChanged, this, &GeneralPreferencesPage::markDirty);
 
     f3->addRow("Idle Logo Display:", m_cmbLogoType);
+    f3->addRow("Custom Logo Image:", logoPathRow);
+    f3->addRow("Idle Canvas Background:", logoBgRow);
     f3->addRow("", m_chkLogoShowOnLoad);
+    f3->addRow("", m_chkLogoRandomOnLoad);
     l3->addWidget(grp3);
     l3->addStretch();
 
@@ -138,15 +203,18 @@ void GeneralPreferencesPage::setupUi() {
     auto* grp4 = new QGroupBox("Mouse Click & Gesture Actions", page4);
     auto* f4 = new QFormLayout(grp4);
     m_cmbMouseLeftSingle = new QComboBox(grp4);
-    m_cmbMouseLeftSingle->addItems({"Play/Pause", "Fullscreen", "None"});
+    m_cmbMouseLeftSingle->addItems({"Play/Pause", "Fullscreen", "Mute", "Toggle Playlist", "Control Box", "None"});
     m_cmbMouseLeftDouble = new QComboBox(grp4);
-    m_cmbMouseLeftDouble->addItems({"Fullscreen", "Play/Pause", "None"});
+    m_cmbMouseLeftDouble->addItems({"Fullscreen", "Play/Pause", "Mute", "Toggle Playlist", "Control Box", "None"});
+    m_cmbMouseMiddleClick = new QComboBox(grp4);
+    m_cmbMouseMiddleClick->addItems({"Fullscreen", "Play/Pause", "Mute", "Toggle Playlist", "Control Box", "Boss Key", "Capture Frame", "None"});
     m_cmbMouseWheel = new QComboBox(grp4);
-    m_cmbMouseWheel->addItems({"Volume", "Seek (5 sec)", "None"});
+    m_cmbMouseWheel->addItems({"Volume", "Seek (5 sec)", "Zoom", "Playback Speed", "None"});
     m_chkMousePreventOutsideDrag = new QCheckBox("Prevent window dragging outside title bar", grp4);
 
     f4->addRow("Left Button - Single Click:", m_cmbMouseLeftSingle);
     f4->addRow("Left Button - Double Click:", m_cmbMouseLeftDouble);
+    f4->addRow("Middle Button - Click:", m_cmbMouseMiddleClick);
     f4->addRow("Mouse Wheel:", m_cmbMouseWheel);
     f4->addRow("", m_chkMousePreventOutsideDrag);
     l4->addWidget(grp4);
@@ -163,6 +231,17 @@ void GeneralPreferencesPage::setupUi() {
     auto* v5 = new QVBoxLayout(grp5);
     m_chkGlobalMediaKeys = new QCheckBox("Enable global multimedia control keys (Play, Pause, Stop)", grp5);
     v5->addWidget(m_chkGlobalMediaKeys);
+
+    auto* searchRow = new QHBoxLayout();
+    m_edtShortcutSearch = new QLineEdit(grp5);
+    m_edtShortcutSearch->setPlaceholderText("Filter actions or shortcuts...");
+    m_edtShortcutSearch->setClearButtonEnabled(true);
+    m_lblHotkeyConflict = new QLabel(grp5);
+    m_lblHotkeyConflict->setStyleSheet("color: #ffaa44; font-size: 11px;");
+    searchRow->addWidget(m_edtShortcutSearch, 1);
+    searchRow->addWidget(m_lblHotkeyConflict);
+    v5->addLayout(searchRow);
+    connect(m_edtShortcutSearch, &QLineEdit::textChanged, this, &GeneralPreferencesPage::filterShortcutTable);
 
     m_tblShortcuts = new QTableWidget(0, 2, grp5);
     m_tblShortcuts->setHorizontalHeaderLabels({"Action", "Shortcut"});
@@ -199,8 +278,27 @@ void GeneralPreferencesPage::setupUi() {
         if (row < 0) return;
         QString id = m_tblShortcuts->item(row, 0)->data(Qt::UserRole).toString();
         QString seq = m_keySeqEdit->keySequence().toString(QKeySequence::PortableText);
+        if (!seq.isEmpty()) {
+            for (int r = 0; r < m_tblShortcuts->rowCount(); ++r) {
+                if (r == row) continue;
+                auto* otherKeyItem = m_tblShortcuts->item(r, 1);
+                if (otherKeyItem && otherKeyItem->text().compare(seq, Qt::CaseInsensitive) == 0) {
+                    QString otherName = m_tblShortcuts->item(r, 0)->text();
+                    auto ans = QMessageBox::question(
+                        this,
+                        "Shortcut Conflict",
+                        QString("'%1' is already assigned to '%2'. Reassign it to '%3'?")
+                            .arg(seq, otherName, m_tblShortcuts->item(row, 0)->text()));
+                    if (ans != QMessageBox::Yes) return;
+                    QString otherId = m_tblShortcuts->item(r, 0)->data(Qt::UserRole).toString();
+                    ActionManager::instance().setCustomHotkey(otherId.toStdString(), "");
+                    otherKeyItem->setText("");
+                }
+            }
+        }
         ActionManager::instance().setCustomHotkey(id.toStdString(), seq.toStdString());
         m_tblShortcuts->item(row, 1)->setText(seq);
+        refreshConflictBanner();
         markDirty();
     });
     connect(m_btnClearHotkey, &QPushButton::clicked, this, [this]() {
@@ -210,6 +308,7 @@ void GeneralPreferencesPage::setupUi() {
         ActionManager::instance().setCustomHotkey(id.toStdString(), "");
         m_tblShortcuts->item(row, 1)->setText("");
         m_keySeqEdit->clear();
+        refreshConflictBanner();
         markDirty();
     });
     connect(m_btnResetHotkeys, &QPushButton::clicked, this, [this]() {
@@ -336,11 +435,14 @@ void GeneralPreferencesPage::setupUi() {
     connectWidget(m_chkPauseOnFocusLost);
     connectWidget(m_chkPauseOnMinimize);
     connectWidget(m_chkAutoRotate);
+    connectWidget(m_chkMultipleInstances);
+    connect(m_cmbTrayBehavior, &QComboBox::currentIndexChanged, this, &GeneralPreferencesPage::markDirty);
     connectWidget(m_chkRestorePosition);
     connectWidget(m_chkOsdShowFilename);
     connectWidget(m_chkOsdShowPlaybackTime);
     connectWidget(m_chkOsdShowCodecInfo);
     connectWidget(m_chkLogoShowOnLoad);
+    connectWidget(m_chkLogoRandomOnLoad);
     connectWidget(m_chkMousePreventOutsideDrag);
     connectWidget(m_chkGlobalMediaKeys);
     connectWidget(m_chkDarkMode);
@@ -350,9 +452,11 @@ void GeneralPreferencesPage::setupUi() {
     connect(m_spnOsdDurationMs, &QSpinBox::valueChanged, this, &GeneralPreferencesPage::markDirty);
     connect(m_fntOsdFont, &QFontComboBox::currentFontChanged, this, &GeneralPreferencesPage::markDirty);
     connect(m_spnOsdFontSize, &QSpinBox::valueChanged, this, &GeneralPreferencesPage::markDirty);
+    connect(m_spnOsdHideDelayMs, &QSpinBox::valueChanged, this, &GeneralPreferencesPage::markDirty);
     connect(m_cmbLogoType, &QComboBox::currentIndexChanged, this, &GeneralPreferencesPage::markDirty);
     connect(m_cmbMouseLeftSingle, &QComboBox::currentIndexChanged, this, &GeneralPreferencesPage::markDirty);
     connect(m_cmbMouseLeftDouble, &QComboBox::currentIndexChanged, this, &GeneralPreferencesPage::markDirty);
+    connect(m_cmbMouseMiddleClick, &QComboBox::currentIndexChanged, this, &GeneralPreferencesPage::markDirty);
     connect(m_cmbMouseWheel, &QComboBox::currentIndexChanged, this, &GeneralPreferencesPage::markDirty);
     connect(m_cmbActiveSkin, &QComboBox::currentIndexChanged, this, [this]() {
         updateThemeDetails();
@@ -427,6 +531,33 @@ void GeneralPreferencesPage::populateShortcutTable() {
         auto* keyItem = new QTableWidgetItem(QString::fromStdString(ActionManager::instance().effectiveHotkey(a.identifier)));
         m_tblShortcuts->setItem(i, 0, nameItem);
         m_tblShortcuts->setItem(i, 1, keyItem);
+    }
+    if (m_edtShortcutSearch) filterShortcutTable(m_edtShortcutSearch->text());
+    refreshConflictBanner();
+}
+
+void GeneralPreferencesPage::filterShortcutTable(const QString& text) {
+    if (!m_tblShortcuts) return;
+    QString q = text.trimmed();
+    for (int r = 0; r < m_tblShortcuts->rowCount(); ++r) {
+        auto* aIt = m_tblShortcuts->item(r, 0);
+        auto* kIt = m_tblShortcuts->item(r, 1);
+        bool match = q.isEmpty() ||
+                     (aIt && aIt->text().contains(q, Qt::CaseInsensitive)) ||
+                     (kIt && kIt->text().contains(q, Qt::CaseInsensitive));
+        m_tblShortcuts->setRowHidden(r, !match);
+    }
+}
+
+void GeneralPreferencesPage::refreshConflictBanner() {
+    if (!m_lblHotkeyConflict) return;
+    auto conflicts = ActionManager::instance().findHotkeyConflicts();
+    if (conflicts.empty()) {
+        m_lblHotkeyConflict->setText("No conflicts");
+        m_lblHotkeyConflict->setStyleSheet("color: #6ccf7a; font-size: 11px;");
+    } else {
+        m_lblHotkeyConflict->setText(QString("%1 conflict(s)").arg(conflicts.size()));
+        m_lblHotkeyConflict->setStyleSheet("color: #ff6655; font-size: 11px; font-weight: bold;");
     }
 }
 
@@ -532,12 +663,15 @@ void GeneralPreferencesPage::showSubPage(int subPageIndex) {
 void GeneralPreferencesPage::loadFrom(const SettingsTransaction& tx) {
     m_chkSnapToEdge->setChecked(tx.getBool("General", "SnapToEdge", true));
     m_chkShowTooltips->setChecked(tx.getBool("General", "ShowTooltips", true));
-    m_chkStoreIniFile->setChecked(tx.getBool("General", "StoreIniFile", true));
+    const bool lockedPortable = QFileInfo::exists(QCoreApplication::applicationDirPath() + "/portable.flag");
+    m_chkStoreIniFile->setChecked(lockedPortable ? true : tx.getBool("General", "StoreIniFile", AppPaths::isPortableMode()));
     m_chkPauseOnFocusLost->setChecked(tx.getBool("General", "PauseOnFocusLost", false));
     m_chkPauseOnMinimize->setChecked(tx.getBool("General", "PauseOnMinimize", true));
     m_chkAutoRotate->setChecked(tx.getBool("General", "AutoRotate", true));
+    m_chkMultipleInstances->setChecked(tx.getBool("General", "MultipleInstances", false));
+    m_cmbTrayBehavior->setCurrentIndex(std::clamp(tx.getInt("General", "TrayBehavior", 0), 0, 3));
 
-    m_cmbStartupWindowSize->setCurrentText(QString::fromStdString(tx.getString("Startup", "WindowSize", "960x540 (Default)")));
+    m_cmbStartupWindowSize->setCurrentText(QString::fromStdString(tx.getString("Startup", "WindowSize", "723x399 (PotPlayer Baseline)")));
     m_chkRestorePosition->setChecked(tx.getBool("Startup", "RestorePosition", true));
     m_spnDefaultVolume->setValue(tx.getInt("Startup", "DefaultVolume", 100));
 
@@ -545,14 +679,19 @@ void GeneralPreferencesPage::loadFrom(const SettingsTransaction& tx) {
     m_chkOsdShowPlaybackTime->setChecked(tx.getBool("OSD", "ShowPlaybackTime", true));
     m_chkOsdShowCodecInfo->setChecked(tx.getBool("OSD", "ShowCodecInfo", false));
     m_spnOsdDurationMs->setValue(tx.getInt("OSD", "DurationMs", 1500));
-    m_fntOsdFont->setCurrentFont(QFont(QString::fromStdString(tx.getString("OSD", "FontName", "Tahoma"))));
-    m_spnOsdFontSize->setValue(tx.getInt("OSD", "FontSize", 24));
+    m_fntOsdFont->setCurrentFont(QFont(QString::fromStdString(tx.getString("OSD", "FontName", "Segoe UI"))));
+    m_spnOsdFontSize->setValue(tx.getInt("OSD", "FontSize", 20));
+    m_spnOsdHideDelayMs->setValue(tx.getInt("OSD", "HideDelayMs", 2500));
 
     m_cmbLogoType->setCurrentText(QString::fromStdString(tx.getString("Logo", "Type", "Jonaki Default")));
+    m_edtCustomLogoPath->setText(QString::fromStdString(tx.getString("Logo", "CustomImagePath", "")));
     m_chkLogoShowOnLoad->setChecked(tx.getBool("Logo", "ShowOnLoad", true));
+    m_chkLogoRandomOnLoad->setChecked(tx.getBool("Logo", "RandomOnLoad", false));
+    m_edtLogoBgColor->setText(QString::fromStdString(tx.getString("Logo", "CustomBgColor", "")));
 
     m_cmbMouseLeftSingle->setCurrentText(QString::fromStdString(tx.getString("Mouse", "LeftSingleClick", "Play/Pause")));
     m_cmbMouseLeftDouble->setCurrentText(QString::fromStdString(tx.getString("Mouse", "LeftDoubleClick", "Fullscreen")));
+    m_cmbMouseMiddleClick->setCurrentText(QString::fromStdString(tx.getString("Mouse", "MiddleClick", "Fullscreen")));
     m_cmbMouseWheel->setCurrentText(QString::fromStdString(tx.getString("Mouse", "WheelAction", "Volume")));
     m_chkMousePreventOutsideDrag->setChecked(tx.getBool("Mouse", "PreventOutsideDrag", false));
 
@@ -582,6 +721,8 @@ void GeneralPreferencesPage::saveTo(SettingsTransaction& tx) {
     tx.setBool("General", "PauseOnFocusLost", m_chkPauseOnFocusLost->isChecked());
     tx.setBool("General", "PauseOnMinimize", m_chkPauseOnMinimize->isChecked());
     tx.setBool("General", "AutoRotate", m_chkAutoRotate->isChecked());
+    tx.setBool("General", "MultipleInstances", m_chkMultipleInstances->isChecked());
+    tx.setInt("General", "TrayBehavior", m_cmbTrayBehavior->currentIndex());
 
     tx.setString("Startup", "WindowSize", m_cmbStartupWindowSize->currentText().toStdString());
     tx.setBool("Startup", "RestorePosition", m_chkRestorePosition->isChecked());
@@ -593,12 +734,17 @@ void GeneralPreferencesPage::saveTo(SettingsTransaction& tx) {
     tx.setInt("OSD", "DurationMs", m_spnOsdDurationMs->value());
     tx.setString("OSD", "FontName", m_fntOsdFont->currentFont().family().toStdString());
     tx.setInt("OSD", "FontSize", m_spnOsdFontSize->value());
+    tx.setInt("OSD", "HideDelayMs", m_spnOsdHideDelayMs->value());
 
     tx.setString("Logo", "Type", m_cmbLogoType->currentText().toStdString());
+    tx.setString("Logo", "CustomImagePath", m_edtCustomLogoPath->text().trimmed().toStdString());
     tx.setBool("Logo", "ShowOnLoad", m_chkLogoShowOnLoad->isChecked());
+    tx.setBool("Logo", "RandomOnLoad", m_chkLogoRandomOnLoad->isChecked());
+    tx.setString("Logo", "CustomBgColor", m_edtLogoBgColor->text().trimmed().toStdString());
 
     tx.setString("Mouse", "LeftSingleClick", m_cmbMouseLeftSingle->currentText().toStdString());
     tx.setString("Mouse", "LeftDoubleClick", m_cmbMouseLeftDouble->currentText().toStdString());
+    tx.setString("Mouse", "MiddleClick", m_cmbMouseMiddleClick->currentText().toStdString());
     tx.setString("Mouse", "WheelAction", m_cmbMouseWheel->currentText().toStdString());
     tx.setBool("Mouse", "PreventOutsideDrag", m_chkMousePreventOutsideDrag->isChecked());
 
@@ -607,6 +753,11 @@ void GeneralPreferencesPage::saveTo(SettingsTransaction& tx) {
 
     QString selTheme = m_cmbActiveSkin->currentData().toString();
     if (selTheme.isEmpty()) selTheme = m_cmbActiveSkin->currentText();
+    if (!m_chkDarkMode->isChecked() && selTheme == "default_dark") {
+        selTheme = "clean_light";
+    } else if (m_chkDarkMode->isChecked() && selTheme == "clean_light") {
+        selTheme = "default_dark";
+    }
     tx.setString("General", "Theme", selTheme.toStdString());
     tx.setString("Skin", "ActiveSkin", selTheme.toStdString());
     tx.setBool("Skin", "DarkMode", m_chkDarkMode->isChecked());
@@ -624,8 +775,10 @@ void GeneralPreferencesPage::resetToDefaults(SettingsTransaction& tx) {
     tx.setBool("General", "PauseOnFocusLost", false);
     tx.setBool("General", "PauseOnMinimize", true);
     tx.setBool("General", "AutoRotate", true);
+    tx.setBool("General", "MultipleInstances", false);
+    tx.setInt("General", "TrayBehavior", 0);
 
-    tx.setString("Startup", "WindowSize", "960x540 (Default)");
+    tx.setString("Startup", "WindowSize", "723x399 (PotPlayer Baseline)");
     tx.setBool("Startup", "RestorePosition", true);
     tx.setInt("Startup", "DefaultVolume", 100);
 
@@ -633,14 +786,19 @@ void GeneralPreferencesPage::resetToDefaults(SettingsTransaction& tx) {
     tx.setBool("OSD", "ShowPlaybackTime", true);
     tx.setBool("OSD", "ShowCodecInfo", false);
     tx.setInt("OSD", "DurationMs", 1500);
-    tx.setString("OSD", "FontName", "Tahoma");
-    tx.setInt("OSD", "FontSize", 24);
+    tx.setString("OSD", "FontName", "Segoe UI");
+    tx.setInt("OSD", "FontSize", 20);
+    tx.setInt("OSD", "HideDelayMs", 2500);
 
     tx.setString("Logo", "Type", "Jonaki Default");
+    tx.setString("Logo", "CustomImagePath", "");
     tx.setBool("Logo", "ShowOnLoad", true);
+    tx.setBool("Logo", "RandomOnLoad", false);
+    tx.setString("Logo", "CustomBgColor", "");
 
     tx.setString("Mouse", "LeftSingleClick", "Play/Pause");
     tx.setString("Mouse", "LeftDoubleClick", "Fullscreen");
+    tx.setString("Mouse", "MiddleClick", "Fullscreen");
     tx.setString("Mouse", "WheelAction", "Volume");
     tx.setBool("Mouse", "PreventOutsideDrag", false);
 

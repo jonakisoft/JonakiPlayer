@@ -3,6 +3,8 @@
 #include <QVBoxLayout>
 #include <QFormLayout>
 #include <QGroupBox>
+#include <QColorDialog>
+#include <QHBoxLayout>
 
 namespace Jonaki {
 
@@ -33,10 +35,29 @@ void SubtitlePreferencesPage::setupUi() {
     auto* grp0 = new QGroupBox("Subtitle Language Selection & Folder Search (Dialog 368)", page0);
     auto* f0 = new QFormLayout(grp0);
     m_txtLanguagePriority = new QLineEdit("eng, ben", grp0);
+    m_cmbCodepage = new QComboBox(grp0);
+    m_cmbCodepage->addItem("Auto Detect (auto)", "auto");
+    m_cmbCodepage->addItem("UTF-8 (utf-8)", "utf-8");
+    m_cmbCodepage->addItem("Western European (cp1252)", "cp1252");
+    m_cmbCodepage->addItem("Korean (cp949)", "cp949");
+    m_cmbCodepage->addItem("Japanese Shift-JIS (cp932)", "cp932");
+    m_cmbCodepage->addItem("Simplified Chinese (gbk)", "gbk");
+    m_cmbCodepage->addItem("Traditional Chinese (big5)", "big5");
+    m_cmbCodepage->addItem("Cyrillic (cp1251)", "cp1251");
+    m_cmbCodepage->addItem("Arabic (cp1256)", "cp1256");
+
+    m_cmbAssOverride = new QComboBox(grp0);
+    m_cmbAssOverride->addItem("Preserve ASS/SSA Script Styling (no)", "no");
+    m_cmbAssOverride->addItem("Override Position Only (yes)", "yes");
+    m_cmbAssOverride->addItem("Scale Font/Margins (scale)", "scale");
+    m_cmbAssOverride->addItem("Force Override All Fonts & Colors (force)", "force");
+
     m_chkAutoLoadSameName = new QCheckBox("Auto-load external subtitles matching media filename (.srt, .ass, .vtt)", grp0);
     m_chkSearchSubfolders = new QCheckBox("Search 'subs', 'subtitles', and adjacent subfolders for matches", grp0);
 
     f0->addRow("Preferred Language Codes:", m_txtLanguagePriority);
+    f0->addRow("Default Character Encoding:", m_cmbCodepage);
+    f0->addRow("ASS/SSA Style Handling:", m_cmbAssOverride);
     f0->addRow("", m_chkAutoLoadSameName);
     f0->addRow("", m_chkSearchSubfolders);
     l0->addWidget(grp0);
@@ -63,6 +84,25 @@ void SubtitlePreferencesPage::setupUi() {
     m_cmbFontColor->addItem("Yellow (#FFFFFF00)", "#FFFFFF00");
     m_cmbFontColor->addItem("Cyan (#FF00FFFF)", "#FF00FFFF");
     m_cmbFontColor->addItem("Green (#FF00FF00)", "#FF00FF00");
+    auto* btnPickColor = new QPushButton("Custom...", grp1);
+    auto* colorRow = new QHBoxLayout();
+    colorRow->addWidget(m_cmbFontColor, 1);
+    colorRow->addWidget(btnPickColor);
+    connect(btnPickColor, &QPushButton::clicked, this, [this]() {
+        QColor cur(QString(m_cmbFontColor->currentData().toString()));
+        if (!cur.isValid()) cur = Qt::white;
+        QColor chosen = QColorDialog::getColor(cur, this, "Choose Subtitle Color", QColorDialog::ShowAlphaChannel);
+        if (chosen.isValid()) {
+            QString hex = QString::asprintf("#%02X%02X%02X%02X", chosen.alpha(), chosen.red(), chosen.green(), chosen.blue());
+            int idx = m_cmbFontColor->findData(hex);
+            if (idx < 0) {
+                m_cmbFontColor->addItem("Custom (" + hex + ")", hex);
+                idx = m_cmbFontColor->count() - 1;
+            }
+            m_cmbFontColor->setCurrentIndex(idx);
+            markDirty();
+        }
+    });
 
     m_spnBorderSize = new QSpinBox(grp1);
     m_spnBorderSize->setRange(0, 10);
@@ -80,7 +120,7 @@ void SubtitlePreferencesPage::setupUi() {
     f1->addRow("", m_chkShowSubtitles);
     f1->addRow("Subtitle Font Family:", m_fntSubtitleFont);
     f1->addRow("Font Size:", m_spnFontSize);
-    f1->addRow("Font Color:", m_cmbFontColor);
+    f1->addRow("Font Color:", colorRow);
     f1->addRow("Border / Outline Thickness:", m_spnBorderSize);
     f1->addRow("Shadow Depth:", m_spnShadowOffset);
     f1->addRow("", m_chkBold);
@@ -108,10 +148,15 @@ void SubtitlePreferencesPage::setupUi() {
     m_spnVerticalMargin->setRange(0, 100);
     m_spnVerticalMargin->setValue(90);
     m_spnVerticalMargin->setSuffix(" % (from top)");
+    m_spnSecondaryPos = new QSpinBox(grp2);
+    m_spnSecondaryPos->setRange(0, 100);
+    m_spnSecondaryPos->setValue(5);
+    m_spnSecondaryPos->setSuffix(" % (from top)");
     m_chkRenderInMargins = new QCheckBox("Render subtitles in bottom black margins when available", grp2);
 
     f2->addRow("Delay Adjustment Step:", m_spnDelayStep);
     f2->addRow("Vertical Position Margin:", m_spnVerticalMargin);
+    f2->addRow("Secondary Subtitle Pos:", m_spnSecondaryPos);
     f2->addRow("", m_chkRenderInMargins);
     l2->addWidget(grp2);
     l2->addStretch();
@@ -124,6 +169,8 @@ void SubtitlePreferencesPage::setupUi() {
 
     // Signals
     connect(m_txtLanguagePriority, &QLineEdit::textChanged, this, &SubtitlePreferencesPage::markDirty);
+    connect(m_cmbCodepage, &QComboBox::currentIndexChanged, this, &SubtitlePreferencesPage::markDirty);
+    connect(m_cmbAssOverride, &QComboBox::currentIndexChanged, this, &SubtitlePreferencesPage::markDirty);
     connect(m_chkAutoLoadSameName, &QCheckBox::toggled, this, &SubtitlePreferencesPage::markDirty);
     connect(m_chkSearchSubfolders, &QCheckBox::toggled, this, &SubtitlePreferencesPage::markDirty);
     connect(m_chkShowSubtitles, &QCheckBox::toggled, this, &SubtitlePreferencesPage::markDirty);
@@ -137,6 +184,7 @@ void SubtitlePreferencesPage::setupUi() {
     connect(m_spnShadowOffset, &QSpinBox::valueChanged, this, &SubtitlePreferencesPage::markDirty);
     connect(m_spnDelayStep, &QDoubleSpinBox::valueChanged, this, &SubtitlePreferencesPage::markDirty);
     connect(m_spnVerticalMargin, &QSpinBox::valueChanged, this, &SubtitlePreferencesPage::markDirty);
+    connect(m_spnSecondaryPos, &QSpinBox::valueChanged, this, &SubtitlePreferencesPage::markDirty);
     connect(m_chkRenderInMargins, &QCheckBox::toggled, this, &SubtitlePreferencesPage::markDirty);
 }
 
@@ -148,6 +196,10 @@ void SubtitlePreferencesPage::showSubPage(int subPageIndex) {
 
 void SubtitlePreferencesPage::loadFrom(const SettingsTransaction& tx) {
     m_txtLanguagePriority->setText(QString::fromStdString(tx.getString("Subtitles", "LanguagePriority", "eng, ben")));
+    int cpIdx = m_cmbCodepage->findData(QString::fromStdString(tx.getString("Subtitles", "Codepage", "auto")));
+    m_cmbCodepage->setCurrentIndex(cpIdx >= 0 ? cpIdx : 0);
+    int assIdx = m_cmbAssOverride->findData(QString::fromStdString(tx.getString("Subtitles", "AssOverride", "no")));
+    m_cmbAssOverride->setCurrentIndex(assIdx >= 0 ? assIdx : 0);
     m_chkAutoLoadSameName->setChecked(tx.getBool("Subtitles", "AutoLoadSameName", true));
     m_chkSearchSubfolders->setChecked(tx.getBool("Subtitles", "SearchSubfolders", true));
 
@@ -157,6 +209,10 @@ void SubtitlePreferencesPage::loadFrom(const SettingsTransaction& tx) {
 
     QString colorHex = QString::fromStdString(tx.getString("Subtitles", "FontColor", "#FFFFFFFF"));
     int cIdx = m_cmbFontColor->findData(colorHex);
+    if (cIdx < 0 && colorHex.startsWith('#')) {
+        m_cmbFontColor->addItem("Custom (" + colorHex + ")", colorHex);
+        cIdx = m_cmbFontColor->count() - 1;
+    }
     if (cIdx != -1) m_cmbFontColor->setCurrentIndex(cIdx);
 
     m_spnBorderSize->setValue(tx.getInt("Subtitles", "BorderSize", 2));
@@ -166,6 +222,7 @@ void SubtitlePreferencesPage::loadFrom(const SettingsTransaction& tx) {
     m_spnShadowOffset->setValue(tx.getInt("Subtitles", "ShadowOffset", 1));
     m_spnDelayStep->setValue(tx.getDouble("Subtitles", "DelayStep", 0.5));
     m_spnVerticalMargin->setValue(tx.getInt("Subtitles", "VerticalMargin", 90));
+    m_spnSecondaryPos->setValue(tx.getInt("Subtitles", "SecondaryPos", 5));
     m_chkRenderInMargins->setChecked(tx.getBool("Subtitles", "RenderInMargins", true));
 
     m_dirty = false;
@@ -173,6 +230,8 @@ void SubtitlePreferencesPage::loadFrom(const SettingsTransaction& tx) {
 
 void SubtitlePreferencesPage::saveTo(SettingsTransaction& tx) {
     tx.setString("Subtitles", "LanguagePriority", m_txtLanguagePriority->text().toStdString());
+    tx.setString("Subtitles", "Codepage", m_cmbCodepage->currentData().toString().toStdString());
+    tx.setString("Subtitles", "AssOverride", m_cmbAssOverride->currentData().toString().toStdString());
     tx.setBool("Subtitles", "AutoLoadSameName", m_chkAutoLoadSameName->isChecked());
     tx.setBool("Subtitles", "SearchSubfolders", m_chkSearchSubfolders->isChecked());
 
@@ -188,6 +247,7 @@ void SubtitlePreferencesPage::saveTo(SettingsTransaction& tx) {
 
     tx.setDouble("Subtitles", "DelayStep", m_spnDelayStep->value());
     tx.setInt("Subtitles", "VerticalMargin", m_spnVerticalMargin->value());
+    tx.setInt("Subtitles", "SecondaryPos", m_spnSecondaryPos->value());
     tx.setBool("Subtitles", "RenderInMargins", m_chkRenderInMargins->isChecked());
 
     m_dirty = false;
@@ -195,6 +255,8 @@ void SubtitlePreferencesPage::saveTo(SettingsTransaction& tx) {
 
 void SubtitlePreferencesPage::resetToDefaults(SettingsTransaction& tx) {
     tx.setString("Subtitles", "LanguagePriority", "eng, ben");
+    tx.setString("Subtitles", "Codepage", "auto");
+    tx.setString("Subtitles", "AssOverride", "no");
     tx.setBool("Subtitles", "AutoLoadSameName", true);
     tx.setBool("Subtitles", "SearchSubfolders", true);
     tx.setBool("Subtitles", "ShowSubtitles", true);
@@ -208,6 +270,7 @@ void SubtitlePreferencesPage::resetToDefaults(SettingsTransaction& tx) {
     tx.setInt("Subtitles", "ShadowOffset", 1);
     tx.setDouble("Subtitles", "DelayStep", 0.5);
     tx.setInt("Subtitles", "VerticalMargin", 90);
+    tx.setInt("Subtitles", "SecondaryPos", 5);
     tx.setBool("Subtitles", "RenderInMargins", true);
 
     loadFrom(tx);

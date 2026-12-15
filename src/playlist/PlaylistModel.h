@@ -36,6 +36,8 @@ public:
     void removeItem(int row);
     bool removeRows(int row, int count, const QModelIndex& parent = QModelIndex()) override;
     void moveItem(int fromRow, int toRow);
+    void updateDuration(int row, int64_t durationMs);
+    void updateTitle(int row, const std::string& title);
     void clear();
 
     const PlaylistItem* getItem(int row) const;

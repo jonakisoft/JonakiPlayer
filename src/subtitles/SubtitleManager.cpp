@@ -24,7 +24,7 @@ QStringList SubtitleManager::findMatchingSubtitles(const std::string& mediaPath)
     QString baseName = mediaInfo.completeBaseName();
 
     static const QStringList subExts = {
-        "srt", "ass", "ssa", "vtt", "sub", "smi", "idx", "txt"
+        "srt", "ass", "ssa", "vtt", "sub", "smi", "idx", "lrc", "rt", "txt"
     };
 
     QList<QDir> searchDirs;

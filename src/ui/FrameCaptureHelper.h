@@ -15,15 +15,28 @@ public:
     static QString defaultCaptureDirectory();
     static QString getCaptureDirectory();
     static void setCaptureDirectory(const QString& dir);
+    static void chooseCaptureDirectory(QWidget* parent = nullptr);
+    static QString getCaptureFormat();
+    static void setCaptureFormat(const QString& fmt);
+    static int getCaptureQuality();
+    static void setCaptureQuality(int quality);
+    static QString getFilenameTemplate();
+    static void setFilenameTemplate(const QString& tmpl);
+    static void configureFilenameTemplate(QWidget* parent = nullptr);
+    static QString generateTemplatedFilePath(IPlaybackEngine* engine, const QString& dirPath, const QString& ext = "");
     static bool ensureDirectoryExists(const QString& dirPath);
 
-    static QString generateUniqueFilePath(const QString& dirPath, const QString& prefix = "Jonaki", const QString& ext = "png");
+    static QString generateUniqueFilePath(const QString& dirPath, const QString& prefix = "Jonaki", const QString& ext = "");
 
     static bool captureToFile(IPlaybackEngine* engine, CaptureMode mode, QWidget* parent = nullptr);
+    static bool saveFrameAs(IPlaybackEngine* engine, CaptureMode mode, QWidget* parent = nullptr);
+    static bool deleteLastSavedFrame(IPlaybackEngine* engine = nullptr);
     static bool captureToClipboard(IPlaybackEngine* engine, CaptureMode mode, QWidget* parent = nullptr);
-    static void toggleSequentialCapture(IPlaybackEngine* engine, QWidget* parent = nullptr, int intervalMs = 1000);
+    static void toggleSequentialCapture(IPlaybackEngine* engine, QWidget* parent = nullptr, int intervalMs = -1);
+    static void configureSequentialCapture(IPlaybackEngine* engine, QWidget* parent = nullptr);
     static bool isSequentialCaptureActive();
     static void toggleRecording(IPlaybackEngine* engine);
+    static void toggleAudioRecording(IPlaybackEngine* engine);
     static void openCaptureFolder(QWidget* parent = nullptr);
 
     // Lifecycle coordination & shutdown synchronization

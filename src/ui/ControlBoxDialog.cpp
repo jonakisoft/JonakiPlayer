@@ -7,11 +7,13 @@
 #include "../subtitles/SubtitleManager.h"
 #include "../settings/SettingsManager.h"
 #include "../theme/ThemeManager.h"
+#include <QEvent>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QGridLayout>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QInputDialog>
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
@@ -30,7 +32,7 @@ ControlBoxDialog::ControlBoxDialog(IPlaybackEngine* engine,
     , m_subtitles(subtitles)
     , m_controlBar(controlBar) {
     setWindowTitle("Control Box (F7)");
-    setFixedSize(336, 368);
+    setFixedSize(388, 524);
     setupUi();
 
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged,
@@ -149,6 +151,7 @@ QWidget* ControlBoxDialog::createVideoTab() {
     m_cmbAspect = new QComboBox(page);
     m_cmbAspect->addItems({"default", "16:9", "4:3", "16:10", "1:1", "1.85:1", "2.35:1"});
     connect(m_cmbAspect, &QComboBox::currentTextChanged, this, [this](const QString& ar) {
+        SettingsManager::instance().setString("Video", "AspectRatio", ar == "default" ? "Default" : ar.toStdString());
         if (m_engine) m_engine->setAspectRatio(ar.toStdString());
     });
     grid->addWidget(m_cmbAspect, 6, 1, 1, 2);
@@ -163,12 +166,62 @@ QWidget* ControlBoxDialog::createVideoTab() {
     m_cmbDeint = new QComboBox(page);
     m_cmbDeint->addItems({"off", "auto", "on"});
     connect(m_cmbDeint, &QComboBox::currentTextChanged, this, [this](const QString& mode) {
+        SettingsManager::instance().setString("Video", "DeinterlaceMode", mode.toStdString());
         if (m_engine) m_engine->setDeinterlacing(mode.toStdString());
     });
     optRow->addWidget(m_cmbRotate);
     optRow->addWidget(m_cmbDeint);
     grid->addLayout(optRow, 7, 1, 1, 2);
-    grid->setRowStretch(8, 1);
+
+    auto* xformRow = new QHBoxLayout();
+    m_chkFlipH = new QCheckBox("Flip H", page);
+    m_chkFlipV = new QCheckBox("Flip V", page);
+    auto* btnResetStretch = new QPushButton("Reset Stretch", page);
+    xformRow->addWidget(m_chkFlipH);
+    xformRow->addWidget(m_chkFlipV);
+    xformRow->addWidget(btnResetStretch, 1);
+    grid->addWidget(new QLabel("Transform:", page), 8, 0);
+    grid->addLayout(xformRow, 8, 1, 1, 2);
+
+    connect(m_chkFlipH, &QCheckBox::toggled, this, [this](bool fh) {
+        if (m_engine) m_engine->setVideoFlip(fh, m_chkFlipV->isChecked());
+    });
+    connect(m_chkFlipV, &QCheckBox::toggled, this, [this](bool fv) {
+        if (m_engine) m_engine->setVideoFlip(m_chkFlipH->isChecked(), fv);
+    });
+    connect(btnResetStretch, &QPushButton::clicked, this, [this]() {
+        if (m_engine) m_engine->setVideoStretch(1.0, 1.0);
+    });
+
+    auto* advRow = new QHBoxLayout();
+    m_cmbExtendCrop = new QComboBox(page);
+    m_cmbExtendCrop->addItems({"Off", "4:3 Crop", "16:10 Crop", "16:9 Crop", "1.85:1 Crop", "2.35:1 Cinema Crop", "16:9 Expand", "16:10 Expand", "4:3 Expand", "1.85:1 Expand", "2.35:1 Expand", "Custom"});
+    m_cmbStereo3D = new QComboBox(page);
+    m_cmbStereo3D->addItems({"Off", "SBS -> 2D Left", "TAB -> 2D Top", "SBS -> Anaglyph", "TAB -> Anaglyph"});
+    advRow->addWidget(m_cmbExtendCrop, 1);
+    advRow->addWidget(m_cmbStereo3D, 1);
+    grid->addWidget(new QLabel("Crop / 3D:", page), 9, 0);
+    grid->addLayout(advRow, 9, 1, 1, 2);
+
+    connect(m_cmbExtendCrop, &QComboBox::currentTextChanged, this, [this](const QString& preset) {
+        if (!m_engine) return;
+        if (preset == "Custom") {
+            int t = 0, b = 0, l = 0, r = 0;
+            bool extMode = false;
+            m_engine->getCustomExtendCrop(t, b, l, r, extMode);
+            if (t == 0 && b == 0 && l == 0 && r == 0 && receivers(SIGNAL(extendCropCustomRequested())) > 0) {
+                emit extendCropCustomRequested();
+                return;
+            }
+        }
+        SettingsManager::instance().setString("Video", "ExtendCropPreset", preset.toStdString());
+        m_engine->setExtendCropPreset(preset.toStdString());
+    });
+    connect(m_cmbStereo3D, &QComboBox::currentTextChanged, this, [this](const QString& mode) {
+        if (m_engine) m_engine->setStereo3DMode(mode.toStdString());
+    });
+
+    grid->setRowStretch(10, 1);
     return page;
 }
 
@@ -217,23 +270,66 @@ QWidget* ControlBoxDialog::createAudioTab() {
     });
 
     auto* eqRow = new QHBoxLayout();
-    eqRow->addWidget(new QLabel("EQ Preset:", page));
+    eqRow->addWidget(new QLabel("Preset:", page));
     m_cmbEqPreset = new QComboBox(page);
-    const auto& presets = getBuiltinEqPresets();
-    for (const auto& pr : presets) {
-        m_cmbEqPreset->addItem(pr.name);
-    }
+    m_btnSaveEq = new QPushButton("Save", page);
+    m_btnSaveEq->setFixedWidth(48);
+    m_btnDelEq = new QPushButton("Del", page);
+    m_btnDelEq->setFixedWidth(38);
     eqRow->addWidget(m_cmbEqPreset, 1);
+    eqRow->addWidget(m_btnSaveEq);
+    eqRow->addWidget(m_btnDelEq);
     lay->addLayout(eqRow);
+    refreshEqPresets();
+
+    // Compact 10-band graphic EQ sliders
+    auto* eqSlidersRow = new QHBoxLayout();
+    eqSlidersRow->setSpacing(3);
+    static const char* bandLabels[10] = {"31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"};
+    m_eqSliders.resize(10);
+    for (int b = 0; b < 10; ++b) {
+        auto* col = new QVBoxLayout();
+        col->setSpacing(1);
+        auto* sld = new QSlider(Qt::Vertical, page);
+        sld->setRange(-12, 12);
+        sld->setValue(0);
+        sld->setFixedHeight(78);
+        auto* lbl = new QLabel(bandLabels[b], page);
+        lbl->setAlignment(Qt::AlignCenter);
+        lbl->setStyleSheet("font-size: 8px;");
+        col->addWidget(sld, 1, Qt::AlignHCenter);
+        col->addWidget(lbl);
+        eqSlidersRow->addLayout(col);
+        m_eqSliders[b] = sld;
+        connect(sld, &QSlider::valueChanged, this, [this, b](int val) {
+            if (!m_engine) return;
+            m_engine->setEqualizerBand(b, static_cast<double>(val));
+            if (val != 0 && !m_engine->isEqualizerEnabled()) {
+                m_chkEq->setChecked(true);
+            }
+            std::string bandsStr;
+            for (int i = 0; i < 10; ++i) {
+                if (i > 0) bandsStr += ";";
+                bandsStr += std::to_string(m_eqSliders[i]->value());
+            }
+            SettingsManager::instance().setString("Audio", "EqualizerBands", bandsStr);
+        });
+    }
+    lay->addLayout(eqSlidersRow);
 
     connect(m_cmbEqPreset, &QComboBox::currentIndexChanged, this, [this](int idx) {
         if (!m_engine) return;
-        const auto& presets = getBuiltinEqPresets();
+        auto presets = getAllEqPresets();
         if (idx < 0 || idx >= static_cast<int>(presets.size())) return;
         std::string bandsStr;
         for (int b = 0; b < 10; ++b) {
             double val = presets[idx].bands[b];
             m_engine->setEqualizerBand(b, val);
+            if (b < static_cast<int>(m_eqSliders.size())) {
+                m_eqSliders[b]->blockSignals(true);
+                m_eqSliders[b]->setValue(static_cast<int>(std::lround(val)));
+                m_eqSliders[b]->blockSignals(false);
+            }
             if (b > 0) bandsStr += ";";
             bandsStr += std::to_string(static_cast<int>(std::lround(val)));
         }
@@ -241,8 +337,68 @@ QWidget* ControlBoxDialog::createAudioTab() {
         if (idx != 0 && !m_engine->isEqualizerEnabled()) {
             m_chkEq->setChecked(true);
         }
-        m_engine->showOsdMessage(std::string("EQ Preset: ") + presets[idx].name);
+        m_engine->showOsdMessage("EQ Preset: " + presets[idx].name);
     });
+    connect(m_btnSaveEq, &QPushButton::clicked, this, [this]() {
+        bool ok = false;
+        QString name = QInputDialog::getText(this, "Save Custom EQ Preset", "Preset name:", QLineEdit::Normal, "", &ok);
+        if (!ok || name.trimmed().isEmpty()) return;
+        std::array<double, 10> bands{};
+        for (int b = 0; b < 10 && b < static_cast<int>(m_eqSliders.size()); ++b) {
+            bands[b] = m_eqSliders[b]->value();
+        }
+        saveCustomEqPreset(name.trimmed().toStdString(), bands);
+        refreshEqPresets();
+        int idx = m_cmbEqPreset->findText(name.trimmed());
+        if (idx >= 0) m_cmbEqPreset->setCurrentIndex(idx);
+    });
+    connect(m_btnDelEq, &QPushButton::clicked, this, [this]() {
+        QString name = m_cmbEqPreset->currentText();
+        if (deleteCustomEqPreset(name.toStdString())) {
+            refreshEqPresets();
+        }
+    });
+
+    // Audio Effects grid (PotPlayer Audio Effects)
+    auto* fxGrid = new QGridLayout();
+    fxGrid->setSpacing(4);
+    m_chkFxCrystal = new QCheckBox("Crystal", page);
+    m_chkFxDenoise = new QCheckBox("Denoise", page);
+    m_chkFxEcho = new QCheckBox("Echo", page);
+    m_chkFxVoiceRem = new QCheckBox("Voice Rem", page);
+    m_chkFxVoiceEmph = new QCheckBox("Voice Emph", page);
+    m_chkFxSwap = new QCheckBox("Swap L/R", page);
+    fxGrid->addWidget(m_chkFxCrystal, 0, 0);
+    fxGrid->addWidget(m_chkFxDenoise, 0, 1);
+    fxGrid->addWidget(m_chkFxEcho, 0, 2);
+    fxGrid->addWidget(m_chkFxVoiceRem, 1, 0);
+    fxGrid->addWidget(m_chkFxVoiceEmph, 1, 1);
+    fxGrid->addWidget(m_chkFxSwap, 1, 2);
+    lay->addLayout(fxGrid);
+
+    auto* chRow = new QHBoxLayout();
+    chRow->addWidget(new QLabel("Channel:", page));
+    m_cmbChannelMode = new QComboBox(page);
+    m_cmbChannelMode->addItems({"Stereo (Both)", "Left Channel Only", "Right Channel Only"});
+    chRow->addWidget(m_cmbChannelMode, 1);
+    lay->addLayout(chRow);
+
+    auto applyAudioFx = [this]() {
+        if (!m_engine) return;
+        AudioEffects fx;
+        fx.crystal = m_chkFxCrystal->isChecked();
+        fx.noiseReduction = m_chkFxDenoise->isChecked();
+        fx.echo = m_chkFxEcho->isChecked();
+        fx.voiceRemoval = m_chkFxVoiceRem->isChecked();
+        fx.voiceEmphasis = m_chkFxVoiceEmph->isChecked();
+        fx.swapStereo = m_chkFxSwap->isChecked();
+        fx.channelMode = m_cmbChannelMode->currentIndex();
+        m_engine->setAudioEffects(fx);
+    };
+    for (auto* chk : {m_chkFxCrystal, m_chkFxDenoise, m_chkFxEcho, m_chkFxVoiceRem, m_chkFxVoiceEmph, m_chkFxSwap}) {
+        connect(chk, &QCheckBox::toggled, this, applyAudioFx);
+    }
+    connect(m_cmbChannelMode, &QComboBox::currentIndexChanged, this, applyAudioFx);
 
     auto* syncRow = new QHBoxLayout();
     syncRow->addWidget(new QLabel("Audio Sync:", page));
@@ -271,6 +427,27 @@ QWidget* ControlBoxDialog::createAudioTab() {
     connect(btnReset, &QPushButton::clicked, this, [bumpAudioDelay]() { bumpAudioDelay(0.0, true); });
     connect(btnMore, &QPushButton::clicked, this, [bumpAudioDelay]() { bumpAudioDelay(+0.05, false); });
 
+    auto* preampRow = new QHBoxLayout();
+    preampRow->addWidget(new QLabel("PreAmp:", page));
+    m_sldPreamp = makeMiniSlider(-12, 12, 0, page);
+    m_lblPreampVal = new QLabel("0 dB", page);
+    m_lblPreampVal->setFixedWidth(44);
+    m_lblPreampVal->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    m_chkPitch = new QCheckBox("Pitch", page);
+    m_chkPitch->setChecked(true);
+    preampRow->addWidget(m_sldPreamp, 1);
+    preampRow->addWidget(m_lblPreampVal);
+    preampRow->addWidget(m_chkPitch);
+    lay->addLayout(preampRow);
+
+    connect(m_sldPreamp, &QSlider::valueChanged, this, [this](int db) {
+        m_lblPreampVal->setText(QString::number(db) + " dB");
+        if (m_engine) m_engine->setAudioPreampDb(static_cast<double>(db));
+    });
+    connect(m_chkPitch, &QCheckBox::toggled, this, [this](bool en) {
+        if (m_engine) m_engine->setAudioPitchCorrection(en);
+    });
+
     lay->addStretch(1);
     return page;
 }
@@ -293,18 +470,23 @@ QWidget* ControlBoxDialog::createSubtitleTab() {
         else if (m_engine) m_engine->setSubtitleVisibility(vis);
     });
     connect(btnLoad, &QPushButton::clicked, this, [this]() {
-        QString file = QFileDialog::getOpenFileName(this, "Open Subtitle File", "", "Subtitles (*.srt *.ass *.ssa *.vtt *.sub *.smi)");
+        if (receivers(SIGNAL(subtitleLoadRequested())) > 0) {
+            emit subtitleLoadRequested();
+            return;
+        }
+        QString file = QFileDialog::getOpenFileName(this, "Open Subtitle File", "", "Subtitles (*.srt *.ass *.ssa *.vtt *.sub *.smi *.lrc *.rt)");
         if (!file.isEmpty() && m_engine) {
             m_engine->loadExternalSubtitle(file.toStdString());
             m_engine->showOsdMessage("Subtitle loaded: " + QFileInfo(file).fileName().toStdString());
         }
     });
 
+    const double subStep = SettingsManager::instance().getDouble("Subtitles", "DelayStep", 0.5);
     auto* syncRow = new QHBoxLayout();
     syncRow->addWidget(new QLabel("Sub Sync:", page));
-    auto* btnLess = new QPushButton("-0.5s", page);
+    auto* btnLess = new QPushButton(QString("-%1s").arg(subStep, 0, 'g', 3), page);
     auto* btnReset = new QPushButton("Reset", page);
-    auto* btnMore = new QPushButton("+0.5s", page);
+    auto* btnMore = new QPushButton(QString("+%1s").arg(subStep, 0, 'g', 3), page);
     m_lblSubDelay = new QLabel("0.0 s", page);
     m_lblSubDelay->setFixedWidth(48);
     m_lblSubDelay->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -323,9 +505,15 @@ QWidget* ControlBoxDialog::createSubtitleTab() {
         ss << std::fixed << std::setprecision(1) << "Subtitle Sync: " << (d >= 0 ? "+" : "") << d << " s";
         m_engine->showOsdMessage(ss.str());
     };
-    connect(btnLess, &QPushButton::clicked, this, [bumpSub]() { bumpSub(-0.5, false); });
+    connect(btnLess, &QPushButton::clicked, this, [bumpSub]() {
+        double step = SettingsManager::instance().getDouble("Subtitles", "DelayStep", 0.5);
+        bumpSub(-step, false);
+    });
     connect(btnReset, &QPushButton::clicked, this, [bumpSub]() { bumpSub(0.0, true); });
-    connect(btnMore, &QPushButton::clicked, this, [bumpSub]() { bumpSub(+0.5, false); });
+    connect(btnMore, &QPushButton::clicked, this, [bumpSub]() {
+        double step = SettingsManager::instance().getDouble("Subtitles", "DelayStep", 0.5);
+        bumpSub(+step, false);
+    });
 
     auto* szRow = new QHBoxLayout();
     szRow->addWidget(new QLabel("Font Size:", page));
@@ -340,8 +528,9 @@ QWidget* ControlBoxDialog::createSubtitleTab() {
     lay->addLayout(posRow);
 
     connect(m_sldSubSize, &QSlider::valueChanged, this, [this](int sz) {
+        auto& sm = SettingsManager::instance();
+        sm.setInt("Subtitles", "FontSize", sz);
         if (m_engine) {
-            auto& sm = SettingsManager::instance();
             m_engine->setSubtitleStyle(sm.getString("Subtitles", "FontName", "sans-serif"),
                                        sz,
                                        sm.getString("Subtitles", "FontColor", "#FFFFFFFF"),
@@ -349,7 +538,55 @@ QWidget* ControlBoxDialog::createSubtitleTab() {
         }
     });
     connect(m_sldSubMargin, &QSlider::valueChanged, this, [this](int margin) {
+        SettingsManager::instance().setInt("Subtitles", "VerticalMargin", margin);
         if (m_engine) m_engine->setSubtitleMargin(margin);
+    });
+
+    auto* styleRow = new QHBoxLayout();
+    m_chkSubBold = new QCheckBox("Bold", page);
+    m_chkSubItalic = new QCheckBox("Italic", page);
+    m_chkSubOpaque = new QCheckBox("Opaque Box", page);
+    styleRow->addWidget(m_chkSubBold);
+    styleRow->addWidget(m_chkSubItalic);
+    styleRow->addWidget(m_chkSubOpaque);
+    lay->addLayout(styleRow);
+
+    auto applyExtSubStyle = [this]() {
+        auto& sm = SettingsManager::instance();
+        sm.setBool("Subtitles", "Bold", m_chkSubBold->isChecked());
+        sm.setBool("Subtitles", "Italic", m_chkSubItalic->isChecked());
+        sm.setBool("Subtitles", "OpaqueBox", m_chkSubOpaque->isChecked());
+        if (m_engine) {
+            m_engine->setSubtitleStyleExtended(
+                m_chkSubBold->isChecked(),
+                m_chkSubItalic->isChecked(),
+                m_chkSubOpaque->isChecked(),
+                sm.getInt("Subtitles", "ShadowOffset", 1),
+                sm.getBool("Subtitles", "RenderInMargins", true));
+        }
+    };
+    connect(m_chkSubBold, &QCheckBox::toggled, this, applyExtSubStyle);
+    connect(m_chkSubItalic, &QCheckBox::toggled, this, applyExtSubStyle);
+    connect(m_chkSubOpaque, &QCheckBox::toggled, this, applyExtSubStyle);
+
+    auto* trkRow = new QHBoxLayout();
+    trkRow->addWidget(new QLabel("Track:", page));
+    m_cmbSubTrack = new QComboBox(page);
+    m_cmbSecSubTrack = new QComboBox(page);
+    trkRow->addWidget(m_cmbSubTrack, 1);
+    trkRow->addWidget(new QLabel("2nd:", page));
+    trkRow->addWidget(m_cmbSecSubTrack, 1);
+    lay->addLayout(trkRow);
+
+    connect(m_cmbSubTrack, &QComboBox::currentIndexChanged, this, [this](int idx) {
+        if (!m_engine || idx < 0) return;
+        int id = m_cmbSubTrack->itemData(idx).toInt();
+        m_engine->selectTrack("sub", id);
+    });
+    connect(m_cmbSecSubTrack, &QComboBox::currentIndexChanged, this, [this](int idx) {
+        if (!m_engine || idx < 0) return;
+        int id = m_cmbSecSubTrack->itemData(idx).toInt();
+        m_engine->selectSecondarySubtitle(id);
     });
 
     lay->addStretch(1);
@@ -388,13 +625,17 @@ QWidget* ControlBoxDialog::createPlaybackTab() {
     lay->addLayout(spdBtns);
 
     connect(btnSlower, &QPushButton::clicked, this, [this]() {
-        m_sldSpeed->setValue(std::max(2, m_sldSpeed->value() - 1));
+        double step = std::clamp(SettingsManager::instance().getDouble("Playback", "SpeedStep", 0.1), 0.05, 1.0);
+        int delta = std::max(1, static_cast<int>(std::lround(step * 10.0)));
+        m_sldSpeed->setValue(std::max(2, m_sldSpeed->value() - delta));
     });
     connect(btnNormal, &QPushButton::clicked, this, [this]() {
         m_sldSpeed->setValue(10);
     });
     connect(btnFaster, &QPushButton::clicked, this, [this]() {
-        m_sldSpeed->setValue(std::min(30, m_sldSpeed->value() + 1));
+        double step = std::clamp(SettingsManager::instance().getDouble("Playback", "SpeedStep", 0.1), 0.05, 1.0);
+        int delta = std::max(1, static_cast<int>(std::lround(step * 10.0)));
+        m_sldSpeed->setValue(std::min(30, m_sldSpeed->value() + delta));
     });
 
     auto* frameRow = new QHBoxLayout();
@@ -450,6 +691,66 @@ QWidget* ControlBoxDialog::createPlaybackTab() {
     ordRow->addWidget(m_cmbOrder, 1);
     lay->addLayout(ordRow);
 
+    auto* chapRow = new QHBoxLayout();
+    auto* btnPrevChap = new QPushButton("◀ Prev Chapter", page);
+    auto* btnNextChap = new QPushButton("Next Chapter ▶", page);
+    chapRow->addWidget(btnPrevChap);
+    chapRow->addWidget(btnNextChap);
+    lay->addLayout(chapRow);
+    connect(btnPrevChap, &QPushButton::clicked, this, [this]() {
+        if (!m_engine) return;
+        int cur = m_engine->getCurrentChapter();
+        auto chaps = m_engine->getChapters();
+        if (!chaps.empty()) m_engine->jumpToChapter(std::max(0, cur - 1));
+    });
+    connect(btnNextChap, &QPushButton::clicked, this, [this]() {
+        if (!m_engine) return;
+        int cur = m_engine->getCurrentChapter();
+        auto chaps = m_engine->getChapters();
+        if (!chaps.empty()) m_engine->jumpToChapter(std::min(static_cast<int>(chaps.size()) - 1, cur + 1));
+    });
+
+    auto* abFineRow = new QHBoxLayout();
+    auto* btnAFineM = new QPushButton("A -0.1s", page);
+    auto* btnAFineP = new QPushButton("A +0.1s", page);
+    auto* btnBFineM = new QPushButton("B -0.1s", page);
+    auto* btnBFineP = new QPushButton("B +0.1s", page);
+    abFineRow->addWidget(btnAFineM);
+    abFineRow->addWidget(btnAFineP);
+    abFineRow->addWidget(btnBFineM);
+    abFineRow->addWidget(btnBFineP);
+    lay->addLayout(abFineRow);
+    connect(btnAFineM, &QPushButton::clicked, this, [this, syncLoopUi]() {
+        if (m_engine && m_engine->getLoopPointA() >= 0.0) {
+            m_engine->setLoopPointA(std::max(0.0, m_engine->getLoopPointA() - 0.1));
+            syncLoopUi();
+        }
+    });
+    connect(btnAFineP, &QPushButton::clicked, this, [this, syncLoopUi]() {
+        if (m_engine && m_engine->getLoopPointA() >= 0.0) {
+            m_engine->setLoopPointA(m_engine->getLoopPointA() + 0.1);
+            syncLoopUi();
+        }
+    });
+    connect(btnBFineM, &QPushButton::clicked, this, [this, syncLoopUi]() {
+        if (m_engine && m_engine->getLoopPointB() >= 0.0) {
+            m_engine->setLoopPointB(std::max(0.0, m_engine->getLoopPointB() - 0.1));
+            syncLoopUi();
+        }
+    });
+    connect(btnBFineP, &QPushButton::clicked, this, [this, syncLoopUi]() {
+        if (m_engine && m_engine->getLoopPointB() >= 0.0) {
+            m_engine->setLoopPointB(m_engine->getLoopPointB() + 0.1);
+            syncLoopUi();
+        }
+    });
+
+    m_chkSkipIntroOutro = new QCheckBox("Enable Auto-Skip Intro / Outro (Shift+')", page);
+    connect(m_chkSkipIntroOutro, &QCheckBox::toggled, this, [](bool en) {
+        SettingsManager::instance().setBool("Playback", "SkipEnabled", en);
+    });
+    lay->addWidget(m_chkSkipIntroOutro);
+
     lay->addStretch(1);
     return page;
 }
@@ -467,6 +768,8 @@ void ControlBoxDialog::syncFromEngine() {
     m_chkEq->blockSignals(true);
     m_chkNorm->blockSignals(true);
     m_chkSubShow->blockSignals(true);
+    m_sldSubSize->blockSignals(true);
+    m_sldSubMargin->blockSignals(true);
     m_sldSpeed->blockSignals(true);
 
     int b = m_engine->getVideoBrightness();
@@ -481,9 +784,18 @@ void ControlBoxDialog::syncFromEngine() {
     m_sldZoom->setValue(std::clamp(zPct, 50, 300));
     m_lblZoomVal->setText(QString::number(m_sldZoom->value()) + "%");
 
-    m_cmbAspect->setCurrentText(QString::fromStdString(m_engine->getAspectRatio()));
+    QString arText = QString::fromStdString(m_engine->getAspectRatio());
+    if (arText.compare("Default", Qt::CaseInsensitive) == 0 || arText.isEmpty()) arText = "default";
+    m_cmbAspect->blockSignals(true);
+    m_cmbDeint->blockSignals(true);
+    m_cmbRotate->blockSignals(true);
+    m_cmbAspect->setCurrentText(arText);
     m_cmbDeint->setCurrentText(QString::fromStdString(m_engine->getDeinterlacing()));
     m_cmbRotate->setCurrentIndex((m_engine->getVideoRotation() / 90) % 4);
+    m_cmbAspect->blockSignals(false);
+    m_cmbDeint->blockSignals(false);
+    m_cmbRotate->blockSignals(false);
+    refreshEqPresets();
 
     int vol = m_engine->getVolume();
     m_sldVolume->setValue(vol);
@@ -491,14 +803,114 @@ void ControlBoxDialog::syncFromEngine() {
     m_chkMute->setChecked(m_engine->isMute());
     m_chkEq->setChecked(m_engine->isEqualizerEnabled());
     m_chkNorm->setChecked(m_engine->isAudioNormalizationEnabled());
+    for (int b = 0; b < 10 && b < static_cast<int>(m_eqSliders.size()); ++b) {
+        m_eqSliders[b]->blockSignals(true);
+        m_eqSliders[b]->setValue(static_cast<int>(std::lround(m_engine->getEqualizerBand(b))));
+        m_eqSliders[b]->blockSignals(false);
+    }
+    if (m_chkFxCrystal) {
+        AudioEffects fx = m_engine->getAudioEffects();
+        for (auto* chk : {m_chkFxCrystal, m_chkFxDenoise, m_chkFxEcho, m_chkFxVoiceRem, m_chkFxVoiceEmph, m_chkFxSwap}) {
+            chk->blockSignals(true);
+        }
+        m_cmbChannelMode->blockSignals(true);
+        m_chkFxCrystal->setChecked(fx.crystal);
+        m_chkFxDenoise->setChecked(fx.noiseReduction);
+        m_chkFxEcho->setChecked(fx.echo);
+        m_chkFxVoiceRem->setChecked(fx.voiceRemoval);
+        m_chkFxVoiceEmph->setChecked(fx.voiceEmphasis);
+        m_chkFxSwap->setChecked(fx.swapStereo);
+        m_cmbChannelMode->setCurrentIndex(std::clamp(fx.channelMode, 0, 2));
+        for (auto* chk : {m_chkFxCrystal, m_chkFxDenoise, m_chkFxEcho, m_chkFxVoiceRem, m_chkFxVoiceEmph, m_chkFxSwap}) {
+            chk->blockSignals(false);
+        }
+        m_cmbChannelMode->blockSignals(false);
+    }
     m_lblAudioSync->setText(QString::asprintf("%+.2f s", m_engine->getAudioDelay()));
 
     m_chkSubShow->setChecked(m_engine->isSubtitleVisible());
     m_lblSubDelay->setText(QString::asprintf("%+.1f s", m_engine->getSubtitleDelay()));
+    m_sldSubSize->setValue(std::clamp(SettingsManager::instance().getInt("Subtitles", "FontSize", 24), 12, 64));
+    m_sldSubMargin->setValue(std::clamp(SettingsManager::instance().getInt("Subtitles", "VerticalMargin", 90), 0, 100));
+    if (m_chkSubBold && m_chkSubItalic && m_chkSubOpaque) {
+        auto& sm = SettingsManager::instance();
+        m_chkSubBold->blockSignals(true);
+        m_chkSubItalic->blockSignals(true);
+        m_chkSubOpaque->blockSignals(true);
+        m_chkSubBold->setChecked(sm.getBool("Subtitles", "Bold", false));
+        m_chkSubItalic->setChecked(sm.getBool("Subtitles", "Italic", false));
+        m_chkSubOpaque->setChecked(sm.getBool("Subtitles", "OpaqueBox", false));
+        m_chkSubBold->blockSignals(false);
+        m_chkSubItalic->blockSignals(false);
+        m_chkSubOpaque->blockSignals(false);
+    }
+    if (m_cmbSubTrack && m_cmbSecSubTrack) {
+        m_cmbSubTrack->blockSignals(true);
+        m_cmbSecSubTrack->blockSignals(true);
+        m_cmbSubTrack->clear();
+        m_cmbSecSubTrack->clear();
+        m_cmbSubTrack->addItem("(Off)", 0);
+        m_cmbSecSubTrack->addItem("(Off)", -1);
+        int activeSubId = 0;
+        const int secSubId = m_engine->getSecondarySubtitleId();
+        for (const auto& t : m_engine->getTracks()) {
+            if (t.type == "sub") {
+                QString lbl = QString::fromStdString(!t.title.empty() ? t.title : "Sub") +
+                              (!t.language.empty() ? QString(" [%1]").arg(QString::fromStdString(t.language)) : QString(" #%1").arg(t.id));
+                m_cmbSubTrack->addItem(lbl, t.id);
+                m_cmbSecSubTrack->addItem(lbl, t.id);
+                if (t.selected) activeSubId = t.id;
+            }
+        }
+        int pIdx = m_cmbSubTrack->findData(activeSubId);
+        m_cmbSubTrack->setCurrentIndex(pIdx >= 0 ? pIdx : 0);
+        int sIdx = m_cmbSecSubTrack->findData(secSubId);
+        m_cmbSecSubTrack->setCurrentIndex(sIdx >= 0 ? sIdx : 0);
+        m_cmbSubTrack->blockSignals(false);
+        m_cmbSecSubTrack->blockSignals(false);
+    }
 
     int spdTenths = std::clamp(static_cast<int>(std::round(m_engine->getSpeed() * 10.0)), 2, 30);
     m_sldSpeed->setValue(spdTenths);
     m_lblSpeedVal->setText(QString::asprintf("%.1fx", spdTenths / 10.0));
+    if (m_chkSkipIntroOutro) {
+        m_chkSkipIntroOutro->blockSignals(true);
+        m_chkSkipIntroOutro->setChecked(SettingsManager::instance().getBool("Playback", "SkipEnabled", false));
+        m_chkSkipIntroOutro->blockSignals(false);
+    }
+
+    if (m_chkFlipH && m_chkFlipV) {
+        m_chkFlipH->blockSignals(true);
+        m_chkFlipV->blockSignals(true);
+        m_chkFlipH->setChecked(m_engine->isVideoFlipHorizontal());
+        m_chkFlipV->setChecked(m_engine->isVideoFlipVertical());
+        m_chkFlipH->blockSignals(false);
+        m_chkFlipV->blockSignals(false);
+    }
+    if (m_cmbExtendCrop) {
+        m_cmbExtendCrop->blockSignals(true);
+        int eIdx = m_cmbExtendCrop->findText(QString::fromStdString(m_engine->getExtendCropPreset()));
+        if (eIdx >= 0) m_cmbExtendCrop->setCurrentIndex(eIdx);
+        m_cmbExtendCrop->blockSignals(false);
+    }
+    if (m_cmbStereo3D) {
+        m_cmbStereo3D->blockSignals(true);
+        int sIdx = m_cmbStereo3D->findText(QString::fromStdString(m_engine->getStereo3DMode()));
+        if (sIdx >= 0) m_cmbStereo3D->setCurrentIndex(sIdx);
+        m_cmbStereo3D->blockSignals(false);
+    }
+    if (m_sldPreamp && m_lblPreampVal) {
+        int db = std::clamp(static_cast<int>(std::round(m_engine->getAudioPreampDb())), -12, 12);
+        m_sldPreamp->blockSignals(true);
+        m_sldPreamp->setValue(db);
+        m_lblPreampVal->setText(QString::number(db) + " dB");
+        m_sldPreamp->blockSignals(false);
+    }
+    if (m_chkPitch) {
+        m_chkPitch->blockSignals(true);
+        m_chkPitch->setChecked(m_engine->isAudioPitchCorrectionEnabled());
+        m_chkPitch->blockSignals(false);
+    }
 
     if (m_playlist && m_cmbOrder) {
         m_cmbOrder->blockSignals(true);
@@ -522,7 +934,37 @@ void ControlBoxDialog::syncFromEngine() {
     m_chkEq->blockSignals(false);
     m_chkNorm->blockSignals(false);
     m_chkSubShow->blockSignals(false);
+    m_sldSubSize->blockSignals(false);
+    m_sldSubMargin->blockSignals(false);
     m_sldSpeed->blockSignals(false);
+}
+
+void ControlBoxDialog::refreshEqPresets() {
+    if (!m_cmbEqPreset) return;
+    QString prev = m_cmbEqPreset->currentText();
+    m_cmbEqPreset->blockSignals(true);
+    m_cmbEqPreset->clear();
+    for (const auto& pr : getAllEqPresets()) {
+        m_cmbEqPreset->addItem(QString::fromStdString(pr.name));
+    }
+    int idx = m_cmbEqPreset->findText(prev);
+    if (idx >= 0) m_cmbEqPreset->setCurrentIndex(idx);
+    m_cmbEqPreset->blockSignals(false);
+}
+
+void ControlBoxDialog::setTooltipsEnabled(bool enabled) {
+    m_tooltipsEnabled = enabled;
+    for (QWidget* w : findChildren<QWidget*>()) {
+        if (enabled) w->removeEventFilter(this);
+        else w->installEventFilter(this);
+    }
+}
+
+bool ControlBoxDialog::eventFilter(QObject* watched, QEvent* event) {
+    if (!m_tooltipsEnabled && event->type() == QEvent::ToolTip) {
+        return true;
+    }
+    return QDialog::eventFilter(watched, event);
 }
 
 void ControlBoxDialog::applyTheme(const SkinThemeModel& model) {

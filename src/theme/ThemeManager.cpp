@@ -9,6 +9,8 @@
 #include <QFileInfo>
 #include <QPalette>
 #include <QApplication>
+#include <QGuiApplication>
+#include <QStyleHints>
 #include <QCoreApplication>
 #include <QStandardPaths>
 
@@ -363,6 +365,12 @@ void ThemeManager::applyApplicationPalette(const SkinThemeModel& model) {
     if (tp.borderColor.isValid()) pal.setColor(QPalette::Mid, tp.borderColor);
     if (tp.secondaryText.isValid()) pal.setColor(QPalette::PlaceholderText, tp.secondaryText);
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    const bool darkMode = SettingsManager::instance().getBool("Skin", "DarkMode", true);
+    if (auto* hints = QGuiApplication::styleHints()) {
+        hints->setColorScheme(darkMode ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
+    }
+#endif
     qApp->setPalette(pal);
 }
 

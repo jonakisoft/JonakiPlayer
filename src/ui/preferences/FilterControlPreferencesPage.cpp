@@ -1,5 +1,6 @@
 #include "FilterControlPreferencesPage.h"
 #include "../../settings/SettingsTransaction.h"
+#include "../../platform/PlatformSystemInfo.h"
 #include <QVBoxLayout>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -55,12 +56,7 @@ void FilterControlPreferencesPage::setupUi() {
     auto* grp1 = new QGroupBox("Video Decoder Priorities & Threading (Dialog 360)", page1);
     auto* f1 = new QFormLayout(grp1);
     m_cmbVideoDecoderPriority = new QComboBox(grp1);
-    m_cmbVideoDecoderPriority->addItems({
-        "Hardware DXVA/D3D11 First (Auto Fallback)",
-        "Direct3D 11 Video Acceleration Native",
-        "DirectX Video Acceleration (DXVA2) Native",
-        "Software FFmpeg Multi-Threaded Only"
-    });
+    m_cmbVideoDecoderPriority->addItems(PlatformSystemInfo::supportedDecoderPriorities());
     m_chkMultiThreadDecoding = new QCheckBox("Enable multi-threaded software decoding across all CPU cores", grp1);
 
     f1->addRow("Decoder Allocation Priority:", m_cmbVideoDecoderPriority);
@@ -78,7 +74,11 @@ void FilterControlPreferencesPage::setupUi() {
     auto* grp2 = new QGroupBox("Audio Decoder Engines (Dialog 361)", page2);
     auto* f2 = new QFormLayout(grp2);
     m_cmbAudioDecoderEngine = new QComboBox(grp2);
-    m_cmbAudioDecoderEngine->addItems({"Built-in FFmpeg", "DirectShow Filter Pass-through"});
+    m_cmbAudioDecoderEngine->addItems({
+        "Built-in FFmpeg (Auto)",
+        "Prefer Float32 Processing",
+        "S/PDIF Bitstream Pass-through"
+    });
 
     f2->addRow("Audio Decoder Engine:", m_cmbAudioDecoderEngine);
     l2->addWidget(grp2);
@@ -107,9 +107,10 @@ void FilterControlPreferencesPage::showSubPage(int subPageIndex) {
 void FilterControlPreferencesPage::loadFrom(const SettingsTransaction& tx) {
     m_cmbDemuxer->setCurrentText(QString::fromStdString(tx.getString("Filter", "Demuxer", "Auto (Built-in libmpv / FFmpeg)")));
     m_spnNetworkCacheKb->setValue(tx.getInt("Filter", "NetworkCacheKb", 8192));
-    m_cmbVideoDecoderPriority->setCurrentText(QString::fromStdString(tx.getString("Filter", "VideoDecoderPriority", "Hardware DXVA/D3D11 First (Auto Fallback)")));
+    const std::string defPri = PlatformSystemInfo::defaultDecoderPriority().toStdString();
+    m_cmbVideoDecoderPriority->setCurrentText(QString::fromStdString(tx.getString("Filter", "VideoDecoderPriority", defPri)));
     m_chkMultiThreadDecoding->setChecked(tx.getBool("Filter", "MultiThreadDecoding", true));
-    m_cmbAudioDecoderEngine->setCurrentText(QString::fromStdString(tx.getString("Filter", "AudioDecoderEngine", "Built-in FFmpeg")));
+    m_cmbAudioDecoderEngine->setCurrentText(QString::fromStdString(tx.getString("Filter", "AudioDecoderEngine", "Built-in FFmpeg (Auto)")));
 
     m_dirty = false;
 }
@@ -127,9 +128,9 @@ void FilterControlPreferencesPage::saveTo(SettingsTransaction& tx) {
 void FilterControlPreferencesPage::resetToDefaults(SettingsTransaction& tx) {
     tx.setString("Filter", "Demuxer", "Auto (Built-in libmpv / FFmpeg)");
     tx.setInt("Filter", "NetworkCacheKb", 8192);
-    tx.setString("Filter", "VideoDecoderPriority", "Hardware DXVA/D3D11 First (Auto Fallback)");
+    tx.setString("Filter", "VideoDecoderPriority", PlatformSystemInfo::defaultDecoderPriority().toStdString());
     tx.setBool("Filter", "MultiThreadDecoding", true);
-    tx.setString("Filter", "AudioDecoderEngine", "Built-in FFmpeg");
+    tx.setString("Filter", "AudioDecoderEngine", "Built-in FFmpeg (Auto)");
 
     loadFrom(tx);
     markDirty();

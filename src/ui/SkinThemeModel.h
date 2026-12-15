@@ -268,6 +268,11 @@ public:
     OverlayAnimationSpec overlayAnimation;
     ScrollBarDefinition scrollBar;
     WindowChromeSpec windowChrome;
+    bool hasAudioSkin{false};
+    QSize audioWindowSize{420, 96};
+    QColor audioBarBackground;
+    bool hasTouchSkin{false};
+    int touchBarHeight{68};
 
     void addControl(const ControlDefinition& ctrl) {
         controls[ctrl.id] = ctrl;

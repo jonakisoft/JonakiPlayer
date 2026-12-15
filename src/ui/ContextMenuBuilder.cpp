@@ -4,19 +4,31 @@
 #include "FrameCaptureHelper.h"
 #include "OpenUrlDialog.h"
 #include "../playback/IPlaybackEngine.h"
+#include "../audio/AudioPresets.h"
+#include "../input/ActionManager.h"
 #include "../playlist/PlaylistController.h"
 #include "../playlist/BookmarkManager.h"
+#include "../settings/SettingsManager.h"
 #include "../theme/ThemeManager.h"
 #include "../network/UrlValidator.h"
 #include "core/Constants.h"
+#include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QDesktopServices>
+#include <QUrl>
 #include <QInputDialog>
 #include <QMessageBox>
 #include <sstream>
 #include <iomanip>
 
 namespace Jonaki {
+
+static QString fmtAct(PlayerAction act, const QString& label) {
+    std::string hk = ActionManager::instance().effectiveHotkey(act);
+    if (hk.empty()) return label;
+    return label + "\t" + QString::fromStdString(hk);
+}
 
 std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
     auto menu = std::make_unique<QMenu>(parentWindow);
@@ -38,20 +50,31 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
 
     // 1. Open Submenu
     auto* openMenu = menu->addMenu("Open");
-    openMenu->addAction("Open File(s)...\tCtrl+O", [parentWindow]() {
+    openMenu->addAction(fmtAct(PlayerAction::OpenFile, "Open File(s)..."), [parentWindow]() {
         parentWindow->openFileDialog();
     });
-    openMenu->addAction("Open Folder...\tF2", [parentWindow]() {
+    openMenu->addAction(fmtAct(PlayerAction::OpenFolder, "Open Folder..."), [parentWindow]() {
         QString dir = QFileDialog::getExistingDirectory(parentWindow, "Open Media Folder");
         if (!dir.isEmpty() && parentWindow->playlistController()) {
+            const int before = parentWindow->playlistController()->model()->rowCount();
             parentWindow->playlistController()->addPath(dir);
-            if (parentWindow->playlistController()->model()->rowCount() > 0) {
-                parentWindow->playlistController()->playIndex(0);
+            const int after = parentWindow->playlistController()->model()->rowCount();
+            if (after > before) {
+                parentWindow->playlistController()->playIndex(before);
             }
         }
     });
-    openMenu->addAction("Open URL...\tCtrl+U", [parentWindow]() {
+    openMenu->addAction(fmtAct(PlayerAction::OpenUrl, "Open URL..."), [parentWindow]() {
         parentWindow->openUrlDialog();
+    });
+    openMenu->addAction(fmtAct(PlayerAction::FileNavigator, "File Navigator..."), [parentWindow]() {
+        parentWindow->openFileNavigatorDialog();
+    });
+    openMenu->addAction(fmtAct(PlayerAction::ReopenLast, "Reopen Current / Last Item"), [parentWindow]() {
+        parentWindow->reopenLastItem();
+    });
+    openMenu->addAction(fmtAct(PlayerAction::ClosePlayback, "Close Playback"), [parentWindow]() {
+        parentWindow->closePlayback();
     });
     openMenu->addAction("Load External Audio...", [parentWindow]() {
         QString file = QFileDialog::getOpenFileName(
@@ -85,29 +108,96 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
             });
         }
     }
+    auto* recentDirMenu = openMenu->addMenu("Recent Folders");
+    {
+        QStringList dirs = parentWindow->recentFolders();
+        if (dirs.isEmpty()) {
+            QAction* emptyDir = recentDirMenu->addAction("(No Recent Folders)");
+            emptyDir->setEnabled(false);
+        } else {
+            for (const QString& dir : dirs) {
+                QString lbl = QDir(dir).dirName();
+                if (lbl.isEmpty()) lbl = dir;
+                recentDirMenu->addAction(lbl, [parentWindow, dir]() {
+                    parentWindow->openMediaPath(dir);
+                });
+            }
+        }
+    }
+    if (!parentWindow->currentMediaPath().isEmpty()) {
+        openMenu->addAction(fmtAct(PlayerAction::CopyMediaPath, "Copy Current Media Path"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::CopyMediaPath);
+        });
+    }
+    auto* favMenu = openMenu->addMenu("Album / Favorites");
+    {
+        favMenu->addAction(fmtAct(PlayerAction::AddToFavorites, "Add Current Item to Favorites"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::AddToFavorites);
+        });
+        favMenu->addAction(fmtAct(PlayerAction::AddFolderToFavorites, "Add Current Folder to Favorites"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::AddFolderToFavorites);
+        });
+        favMenu->addAction(fmtAct(PlayerAction::ManageFavorites, "Edit Favorites..."), [parentWindow]() {
+            parentWindow->openEditFavoritesDialog();
+        });
+        favMenu->addSeparator();
+        QStringList favs = parentWindow->favoriteItems();
+        if (favs.isEmpty()) {
+            QAction* emptyFav = favMenu->addAction("(No Favorites Saved)");
+            emptyFav->setEnabled(false);
+        } else {
+            for (const QString& favPath : favs) {
+                QFileInfo fi(favPath);
+                QString lbl = UrlValidator::isValidMediaUrl(favPath)
+                                  ? UrlValidator::sanitizeForLogging(favPath)
+                                  : (fi.isDir() ? QString("[Folder] %1").arg(fi.fileName()) : fi.fileName());
+                if (lbl.isEmpty()) lbl = favPath;
+                favMenu->addAction(lbl, [parentWindow, favPath]() {
+                    parentWindow->openMediaPath(favPath);
+                });
+            }
+            favMenu->addSeparator();
+            favMenu->addAction("Clear Favorites", [parentWindow]() {
+                parentWindow->clearFavorites();
+            });
+        }
+    }
 
     menu->addSeparator();
 
     // 2. Playback Submenu
     auto* playMenu = menu->addMenu("Playback");
-    playMenu->addAction("Play / Pause\tSpace", [parentWindow]() {
-        parentWindow->engine()->togglePlayPause();
+    playMenu->addAction(fmtAct(PlayerAction::TogglePlayPause, "Play / Pause"), [parentWindow]() {
+        parentWindow->togglePlayPauseWithOverlay();
     });
-    playMenu->addAction("Stop\tCtrl+Space", [parentWindow]() {
+    playMenu->addAction(fmtAct(PlayerAction::Stop, "Stop"), [parentWindow]() {
         parentWindow->engine()->stop();
     });
-    playMenu->addAction("Jump to Beginning\tBackspace", [parentWindow]() {
+    playMenu->addAction(fmtAct(PlayerAction::JumpToBeginning, "Jump to Beginning"), [parentWindow]() {
         parentWindow->engine()->seek(0.0, true);
         parentWindow->engine()->showOsdMessage("Jump to Beginning (00:00:00)");
     });
-    playMenu->addAction("Jump to Time...\tG", [parentWindow]() {
+    playMenu->addAction(fmtAct(PlayerAction::JumpToTime, "Jump to Time..."), [parentWindow]() {
         parentWindow->openJumpToTimeDialog();
     });
-    playMenu->addAction("Show Playback Info\tTab", [parentWindow]() {
+    playMenu->addAction(fmtAct(PlayerAction::ShowPlaybackInfoOsd, "Show Playback Info"), [parentWindow]() {
         parentWindow->showPlaybackInfoOsd();
+    });
+    playMenu->addAction(fmtAct(PlayerAction::SceneBrowserTime, "Scene Browser (Time Interval)..."), [parentWindow]() {
+        parentWindow->openSceneBrowserDialog(0);
+    });
+    playMenu->addAction(fmtAct(PlayerAction::SceneBrowserChapters, "Scene Browser (Chapters / Bookmarks)..."), [parentWindow]() {
+        parentWindow->openSceneBrowserDialog(1);
     });
     auto* chapterMenu = playMenu->addMenu("Chapters");
     {
+        chapterMenu->addAction(fmtAct(PlayerAction::ChapterPrevious, "Previous Chapter"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::ChapterPrevious);
+        });
+        chapterMenu->addAction(fmtAct(PlayerAction::ChapterNext, "Next Chapter"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::ChapterNext);
+        });
+        chapterMenu->addSeparator();
         auto chapters = parentWindow->engine()->getChapters();
         int curCh = parentWindow->engine()->getCurrentChapter();
         if (chapters.empty()) {
@@ -131,29 +221,54 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
         }
     }
     playMenu->addSeparator();
-    playMenu->addAction("Frame Step Forward\tF", [parentWindow]() {
+    playMenu->addAction(fmtAct(PlayerAction::StepFrameForward, "Frame Step Forward"), [parentWindow]() {
         parentWindow->engine()->stepFrame(1);
     });
-    playMenu->addAction("Frame Step Backward\tD", [parentWindow]() {
+    playMenu->addAction(fmtAct(PlayerAction::StepFrameBackward, "Frame Step Backward"), [parentWindow]() {
         parentWindow->engine()->stepFrame(-1);
     });
-    playMenu->addSeparator();
-    playMenu->addAction("Speed: 1.0x (Normal)\tZ", [parentWindow]() {
-        parentWindow->engine()->setSpeed(1.0);
-        parentWindow->engine()->showOsdMessage("Speed: 1.0x");
+    playMenu->addAction(fmtAct(PlayerAction::SeekPreviousKeyframe, "Previous Keyframe"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SeekPreviousKeyframe);
     });
-    playMenu->addAction("Speed: Faster (+0.1x)\tC", [parentWindow]() {
-        double s = std::min(3.0, parentWindow->engine()->getSpeed() + 0.1);
-        parentWindow->engine()->setSpeed(s);
-    });
-    playMenu->addAction("Speed: Slower (-0.1x)\tX", [parentWindow]() {
-        double s = std::max(0.2, parentWindow->engine()->getSpeed() - 0.1);
-        parentWindow->engine()->setSpeed(s);
+    playMenu->addAction(fmtAct(PlayerAction::SeekNextKeyframe, "Next Keyframe"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SeekNextKeyframe);
     });
     playMenu->addSeparator();
-    auto* bmMenu = playMenu->addMenu("Bookmarks");
+    playMenu->addAction(fmtAct(PlayerAction::SpeedReset, "Speed: 1.0x (Normal)"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SpeedReset);
+    });
+    playMenu->addAction(fmtAct(PlayerAction::SpeedUp, "Speed: Faster (+0.1x)"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SpeedUp);
+    });
+    playMenu->addAction(fmtAct(PlayerAction::SpeedDown, "Speed: Slower (-step)"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SpeedDown);
+    });
+    auto* spdPresetMenu = playMenu->addMenu("Playback Speed Presets");
     {
-        bmMenu->addAction("Add Bookmark at Current Position\tH", [parentWindow]() {
+        double curSpd = parentWindow->engine()->getSpeed();
+        for (double s : {0.5, 0.75, 1.0, 1.25, 1.5, 2.0}) {
+            QAction* sa = spdPresetMenu->addAction(QString("%1x").arg(s, 0, 'g', 3), [parentWindow, s]() {
+                parentWindow->engine()->setSpeed(s);
+                parentWindow->syncControlBox();
+                parentWindow->engine()->showOsdMessage(QString::asprintf("Speed: %.2fx", s).toStdString());
+            });
+            sa->setCheckable(true);
+            sa->setChecked(std::abs(curSpd - s) < 0.03);
+        }
+    }
+    playMenu->addAction(fmtAct(PlayerAction::JumpMiddlePoint, "Jump to Middle (50%)"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::JumpMiddlePoint);
+    });
+    playMenu->addAction(fmtAct(PlayerAction::Jump30sBeforeEnd, "Jump to 30s Before End"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::Jump30sBeforeEnd);
+    });
+    playMenu->addSeparator();
+    auto* bmMenu = playMenu->addMenu("Chapters & Bookmarks");
+    {
+        bmMenu->addAction(fmtAct(PlayerAction::ChapterBookmarkManager, "Chapter / Bookmark Manager..."), [parentWindow]() {
+            parentWindow->openChapterBookmarkDialog();
+        });
+        bmMenu->addAction(fmtAct(PlayerAction::AddBookmark, "Add Quick Bookmark at Current Position"), [parentWindow]() {
             parentWindow->addBookmarkAtCurrentPos();
         });
         QString curMedia = parentWindow->currentMediaPath();
@@ -167,8 +282,9 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
                 });
             }
             bmMenu->addSeparator();
-            bmMenu->addAction("Clear All Bookmarks", [curMedia]() {
+            bmMenu->addAction("Clear All Bookmarks", [parentWindow, curMedia]() {
                 BookmarkManager::saveBookmarks(curMedia, {});
+                parentWindow->refreshBookmarkMarkers();
             });
         }
     }
@@ -192,38 +308,84 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
     }
     playMenu->addSeparator();
     auto* abMenu = playMenu->addMenu("A-B Repeat");
-    abMenu->addAction("Set Start Point (A)\t[", [parentWindow]() {
-        parentWindow->engine()->setLoopPointA(parentWindow->engine()->getCurrentTime());
-        if (parentWindow->controlBar()) {
-            parentWindow->controlBar()->setLoopPoints(
-                parentWindow->engine()->getLoopPointA(),
-                parentWindow->engine()->getLoopPointB(),
-                parentWindow->engine()->getDuration());
+    abMenu->addAction(fmtAct(PlayerAction::LoopSetA, "Set Start Point (A)"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::LoopSetA);
+    });
+    abMenu->addAction(fmtAct(PlayerAction::LoopSetB, "Set End Point (B)"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::LoopSetB);
+    });
+    abMenu->addAction(fmtAct(PlayerAction::LoopClearA, "Clear Point (A)"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::LoopClearA);
+    });
+    abMenu->addAction(fmtAct(PlayerAction::LoopClearB, "Clear Point (B)"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::LoopClearB);
+    });
+    abMenu->addAction("Fine Shift A (-0.1s)", [parentWindow]() {
+        double a = parentWindow->engine()->getLoopPointA();
+        if (a >= 0.0) {
+            parentWindow->engine()->setLoopPointA(std::max(0.0, a - 0.1));
+            if (parentWindow->controlBar()) {
+                parentWindow->controlBar()->setLoopPoints(parentWindow->engine()->getLoopPointA(), parentWindow->engine()->getLoopPointB(), parentWindow->engine()->getDuration());
+            }
         }
     });
-    abMenu->addAction("Set End Point (B)\t]", [parentWindow]() {
-        parentWindow->engine()->setLoopPointB(parentWindow->engine()->getCurrentTime());
-        if (parentWindow->controlBar()) {
-            parentWindow->controlBar()->setLoopPoints(
-                parentWindow->engine()->getLoopPointA(),
-                parentWindow->engine()->getLoopPointB(),
-                parentWindow->engine()->getDuration());
+    abMenu->addAction("Fine Shift A (+0.1s)", [parentWindow]() {
+        double a = parentWindow->engine()->getLoopPointA();
+        if (a >= 0.0) {
+            parentWindow->engine()->setLoopPointA(a + 0.1);
+            if (parentWindow->controlBar()) {
+                parentWindow->controlBar()->setLoopPoints(parentWindow->engine()->getLoopPointA(), parentWindow->engine()->getLoopPointB(), parentWindow->engine()->getDuration());
+            }
         }
     });
-    abMenu->addAction("Toggle / Clear A-B Loop\t\\", [parentWindow]() {
-        parentWindow->engine()->toggleLoop();
-        if (parentWindow->controlBar()) {
-            parentWindow->controlBar()->setLoopPoints(
-                parentWindow->engine()->getLoopPointA(),
-                parentWindow->engine()->getLoopPointB(),
-                parentWindow->engine()->getDuration());
+    abMenu->addAction("Fine Shift B (-0.1s)", [parentWindow]() {
+        double b = parentWindow->engine()->getLoopPointB();
+        if (b >= 0.0) {
+            parentWindow->engine()->setLoopPointB(std::max(0.0, b - 0.1));
+            if (parentWindow->controlBar()) {
+                parentWindow->controlBar()->setLoopPoints(parentWindow->engine()->getLoopPointA(), parentWindow->engine()->getLoopPointB(), parentWindow->engine()->getDuration());
+            }
         }
+    });
+    abMenu->addAction("Fine Shift B (+0.1s)", [parentWindow]() {
+        double b = parentWindow->engine()->getLoopPointB();
+        if (b >= 0.0) {
+            parentWindow->engine()->setLoopPointB(b + 0.1);
+            if (parentWindow->controlBar()) {
+                parentWindow->controlBar()->setLoopPoints(parentWindow->engine()->getLoopPointA(), parentWindow->engine()->getLoopPointB(), parentWindow->engine()->getDuration());
+            }
+        }
+    });
+    abMenu->addAction(fmtAct(PlayerAction::ShiftAbLoopLeft, "Shift A-B Range Earlier (-1s)"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::ShiftAbLoopLeft);
+    });
+    abMenu->addAction(fmtAct(PlayerAction::ShiftAbLoopRight, "Shift A-B Range Later (+1s)"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::ShiftAbLoopRight);
+    });
+    abMenu->addAction(fmtAct(PlayerAction::RepeatCurrentSubtitle, "Repeat Current Subtitle Cue"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::RepeatCurrentSubtitle);
+    });
+    abMenu->addAction(fmtAct(PlayerAction::AbRepeatList, "A-B Repeat Sections & Loop Count..."), [parentWindow]() {
+        parentWindow->openAbRepeatListDialog();
+    });
+    abMenu->addAction(fmtAct(PlayerAction::LoopToggle, "Toggle / Clear A-B Loop"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::LoopToggle);
+    });
+
+    auto* skipMenu = playMenu->addMenu("Skip Intro / Outro");
+    QAction* skipEnAct = skipMenu->addAction(fmtAct(PlayerAction::ToggleSkipIntroOutro, "Enable Auto-Skip Intro/Outro"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::ToggleSkipIntroOutro);
+    });
+    skipEnAct->setCheckable(true);
+    skipEnAct->setChecked(SettingsManager::instance().getBool("Playback", "SkipEnabled", false));
+    skipMenu->addAction(fmtAct(PlayerAction::SkipSetup, "Skip Intro/Outro Settings..."), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SkipSetup);
     });
 
     // 3. Audio Submenu
     auto* audioMenu = menu->addMenu("Audio");
     auto* audioTrackMenu = audioMenu->addMenu("Audio Track");
-    audioTrackMenu->addAction("Cycle Audio Track\tAlt+A", [parentWindow]() {
+    audioTrackMenu->addAction(fmtAct(PlayerAction::CycleAudioTrack, "Cycle Audio Track"), [parentWindow]() {
         parentWindow->cycleAudioTrack();
     });
     audioTrackMenu->addSeparator();
@@ -238,6 +400,7 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
                 if (!t.codec.empty()) name += QString(" (%1)").arg(QString::fromStdString(t.codec));
                 QAction* a = audioTrackMenu->addAction(name, [parentWindow, id = t.id, name]() {
                     parentWindow->engine()->selectTrack("audio", id);
+                    parentWindow->syncControlBox();
                     parentWindow->engine()->showOsdMessage("Audio Track: " + name.toStdString());
                 });
                 a->setCheckable(true);
@@ -280,188 +443,313 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
         }
     }
     audioMenu->addSeparator();
-    audioMenu->addAction("Volume Up (+5%)\tUp", [parentWindow]() {
+    audioMenu->addAction(fmtAct(PlayerAction::VolumeUp, "Volume Up (+5%)"), [parentWindow]() {
         int vol = std::min(200, parentWindow->engine()->getVolume() + 5);
         parentWindow->engine()->setVolume(vol);
         if (parentWindow->controlBar()) parentWindow->controlBar()->setVolume(vol);
+        parentWindow->syncControlBox();
     });
-    audioMenu->addAction("Volume Down (-5%)\tDown", [parentWindow]() {
+    audioMenu->addAction(fmtAct(PlayerAction::VolumeDown, "Volume Down (-5%)"), [parentWindow]() {
         int vol = std::max(0, parentWindow->engine()->getVolume() - 5);
         parentWindow->engine()->setVolume(vol);
         if (parentWindow->controlBar()) parentWindow->controlBar()->setVolume(vol);
+        parentWindow->syncControlBox();
     });
-    audioMenu->addAction("Mute / Unmute\tM", [parentWindow]() {
-        bool m = !parentWindow->engine()->isMute();
-        parentWindow->engine()->setMute(m);
-        if (parentWindow->controlBar()) parentWindow->controlBar()->setMuted(m);
-    });
+    {
+        QAction* muteAct = audioMenu->addAction(fmtAct(PlayerAction::ToggleMute, "Mute / Unmute"), [parentWindow]() {
+            bool m = !parentWindow->engine()->isMute();
+            parentWindow->engine()->setMute(m);
+            if (parentWindow->controlBar()) parentWindow->controlBar()->setMuted(m);
+            parentWindow->syncControlBox();
+        });
+        muteAct->setCheckable(true);
+        muteAct->setChecked(parentWindow->engine()->isMute());
+    }
     audioMenu->addSeparator();
-    audioMenu->addAction("Use Equalizer\tShift+E", [parentWindow]() {
-        bool eq = !parentWindow->engine()->isEqualizerEnabled();
-        parentWindow->engine()->setEqualizerEnabled(eq);
-        parentWindow->engine()->showOsdMessage(eq ? "Equalizer: Enabled" : "Equalizer: Disabled");
-    });
-    audioMenu->addAction("Normalizer (Auto Volume Control)\tShift+N", [parentWindow]() {
-        bool norm = !parentWindow->engine()->isAudioNormalizationEnabled();
-        parentWindow->engine()->setAudioNormalization(norm);
-        parentWindow->engine()->showOsdMessage(norm ? "Normalizer: Enabled" : "Normalizer: Disabled");
-    });
+    {
+        QAction* eqAct = audioMenu->addAction(fmtAct(PlayerAction::ToggleEqualizer, "Use Equalizer"), [parentWindow]() {
+            bool eq = !parentWindow->engine()->isEqualizerEnabled();
+            parentWindow->engine()->setEqualizerEnabled(eq);
+            parentWindow->syncControlBox();
+            parentWindow->engine()->showOsdMessage(eq ? "Equalizer: Enabled" : "Equalizer: Disabled");
+        });
+        eqAct->setCheckable(true);
+        eqAct->setChecked(parentWindow->engine()->isEqualizerEnabled());
+    }
+    auto* eqPresetMenu = audioMenu->addMenu("Equalizer Presets");
+    for (const auto& pr : getAllEqPresets()) {
+        eqPresetMenu->addAction(QString::fromStdString(pr.name), [parentWindow, pr]() {
+            if (!parentWindow->engine()) return;
+            std::string bandsStr;
+            for (int b = 0; b < 10; ++b) {
+                parentWindow->engine()->setEqualizerBand(b, pr.bands[b]);
+                if (b > 0) bandsStr += ";";
+                bandsStr += std::to_string(static_cast<int>(std::lround(pr.bands[b])));
+            }
+            SettingsManager::instance().setString("Audio", "EqualizerBands", bandsStr);
+            if (pr.name != "Flat (Default)" && !parentWindow->engine()->isEqualizerEnabled()) {
+                parentWindow->engine()->setEqualizerEnabled(true);
+            }
+            parentWindow->syncControlBox();
+            parentWindow->engine()->showOsdMessage("EQ Preset: " + pr.name);
+        });
+    }
+    {
+        QAction* normAct = audioMenu->addAction(fmtAct(PlayerAction::ToggleNormalizer, "Normalizer (Auto Volume Control)"), [parentWindow]() {
+            bool norm = !parentWindow->engine()->isAudioNormalizationEnabled();
+            parentWindow->engine()->setAudioNormalization(norm);
+            parentWindow->syncControlBox();
+            parentWindow->engine()->showOsdMessage(norm ? "Normalizer: Enabled" : "Normalizer: Disabled");
+        });
+        normAct->setCheckable(true);
+        normAct->setChecked(parentWindow->engine()->isAudioNormalizationEnabled());
+    }
+    auto* fxMenu = audioMenu->addMenu("Audio Effects");
+    {
+        AudioEffects curFx = parentWindow->engine()->getAudioEffects();
+        auto addFxAct = [fxMenu, parentWindow, curFx](const QString& label, bool checked, auto mutator) {
+            QAction* a = fxMenu->addAction(label, [parentWindow, curFx, mutator]() {
+                AudioEffects next = curFx;
+                mutator(next);
+                parentWindow->engine()->setAudioEffects(next);
+                parentWindow->syncControlBox();
+            });
+            a->setCheckable(true);
+            a->setChecked(checked);
+        };
+        addFxAct(fmtAct(PlayerAction::AudioFxCrystal, "Crystal (Treble Clarity)"), curFx.crystal, [](AudioEffects& f) { f.crystal = !f.crystal; });
+        addFxAct(fmtAct(PlayerAction::AudioFxDenoise, "Noise Reduction"), curFx.noiseReduction, [](AudioEffects& f) { f.noiseReduction = !f.noiseReduction; });
+        addFxAct(fmtAct(PlayerAction::AudioFxEcho, "Echo / Reverb"), curFx.echo, [](AudioEffects& f) { f.echo = !f.echo; });
+        addFxAct(fmtAct(PlayerAction::AudioFxVoiceRemoval, "Voice Removal (Karaoke)"), curFx.voiceRemoval, [](AudioEffects& f) { f.voiceRemoval = !f.voiceRemoval; });
+        addFxAct(fmtAct(PlayerAction::AudioFxVoiceEmphasis, "Voice Emphasis"), curFx.voiceEmphasis, [](AudioEffects& f) { f.voiceEmphasis = !f.voiceEmphasis; });
+        addFxAct(fmtAct(PlayerAction::AudioFxSwapStereo, "Swap Stereo Channels"), curFx.swapStereo, [](AudioEffects& f) { f.swapStereo = !f.swapStereo; });
+        fxMenu->addSeparator();
+        auto* chSub = fxMenu->addMenu("Channel Output");
+        chSub->addAction(fmtAct(PlayerAction::CycleAudioChannelMode, "Cycle Channel Output"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::CycleAudioChannelMode);
+        });
+        chSub->addSeparator();
+        const char* chNames[3] = {"Stereo (Both)", "Left Channel Only", "Right Channel Only"};
+        for (int m = 0; m < 3; ++m) {
+            QAction* ca = chSub->addAction(chNames[m], [parentWindow, curFx, m]() {
+                AudioEffects next = curFx;
+                next.channelMode = m;
+                parentWindow->engine()->setAudioEffects(next);
+                parentWindow->syncControlBox();
+            });
+            ca->setCheckable(true);
+            ca->setChecked(curFx.channelMode == m);
+        }
+    }
     audioMenu->addSeparator();
+    {
+        auto* preampMenu = audioMenu->addMenu("PreAmp Gain");
+        preampMenu->addAction(fmtAct(PlayerAction::PreAmpUp, "Increase PreAmp (+1 dB)"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::PreAmpUp);
+        });
+        preampMenu->addAction(fmtAct(PlayerAction::PreAmpDown, "Decrease PreAmp (-1 dB)"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::PreAmpDown);
+        });
+        preampMenu->addSeparator();
+        double curPre = parentWindow->engine()->getAudioPreampDb();
+        for (double db : {0.0, 3.0, 6.0, 9.0, 12.0}) {
+            QString lbl = (db == 0.0) ? "0 dB (Off)" : QString("+%1 dB").arg(static_cast<int>(db));
+            QAction* pa = preampMenu->addAction(lbl, [parentWindow, db, lbl]() {
+                parentWindow->engine()->setAudioPreampDb(db);
+                parentWindow->syncControlBox();
+                parentWindow->engine()->showOsdMessage("Audio PreAmp: " + lbl.toStdString());
+            });
+            pa->setCheckable(true);
+            pa->setChecked(std::abs(curPre - db) < 0.2);
+        }
+        auto* srMenu = audioMenu->addMenu("Output Sample Rate / Resample");
+        int curSr = parentWindow->engine()->getAudioOutputSampleRate();
+        for (int sr : {0, 44100, 48000, 96000, 192000}) {
+            QString lbl = (sr == 0) ? "Source / Auto" : QString("%1 Hz").arg(sr);
+            QAction* sa = srMenu->addAction(lbl, [parentWindow, sr, lbl]() {
+                parentWindow->engine()->setAudioOutputSampleRate(sr);
+                parentWindow->engine()->showOsdMessage("Audio Resample: " + lbl.toStdString());
+            });
+            sa->setCheckable(true);
+            sa->setChecked(curSr == sr);
+        }
+        QAction* pitchAct = audioMenu->addAction(fmtAct(PlayerAction::AudioStretchToggle, "Pitch Correction (Time Stretch)"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::AudioStretchToggle);
+        });
+        pitchAct->setCheckable(true);
+        pitchAct->setChecked(parentWindow->engine()->isAudioPitchCorrectionEnabled());
+    }
     auto* audioSyncMenu = audioMenu->addMenu("Audio Sync");
-    audioSyncMenu->addAction("Decrease Audio Sync (-0.05s)\tShift+<", [parentWindow]() {
-        double d = parentWindow->engine()->getAudioDelay() - 0.05;
-        parentWindow->engine()->setAudioDelay(d);
-        std::ostringstream ss;
-        ss << std::fixed << std::setprecision(2);
-        ss << "Audio Sync: " << (d >= 0 ? "+" : "") << d << " s";
-        parentWindow->engine()->showOsdMessage(ss.str());
+    audioSyncMenu->addAction(fmtAct(PlayerAction::AudioDelaySlower, "Decrease Audio Sync (-0.05s)"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::AudioDelaySlower);
     });
-    audioSyncMenu->addAction("Increase Audio Sync (+0.05s)\tShift+>", [parentWindow]() {
-        double d = parentWindow->engine()->getAudioDelay() + 0.05;
-        parentWindow->engine()->setAudioDelay(d);
-        std::ostringstream ss;
-        ss << std::fixed << std::setprecision(2);
-        ss << "Audio Sync: " << (d >= 0 ? "+" : "") << d << " s";
-        parentWindow->engine()->showOsdMessage(ss.str());
+    audioSyncMenu->addAction(fmtAct(PlayerAction::AudioDelayFaster, "Increase Audio Sync (+0.05s)"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::AudioDelayFaster);
     });
-    audioSyncMenu->addAction("Default Audio Sync\tShift+?", [parentWindow]() {
-        parentWindow->engine()->setAudioDelay(0.0);
-        parentWindow->engine()->showOsdMessage("Audio Sync: 0.00 s (Default)");
+    audioSyncMenu->addAction(fmtAct(PlayerAction::AudioDelayReset, "Default Audio Sync"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::AudioDelayReset);
     });
+
+    auto* vizMenu = audioMenu->addMenu("Audio Visualization");
+    int curViz = SettingsManager::instance().getInt("Audio", "VisualizationMode", 0);
+    for (const auto& vp : std::vector<std::pair<QString, int>>{
+             {"Off (Cover Art / Logo)", 0}, {"Spectrum Bars", 1}, {"Waveform", 2}, {"Floating Peak Bars", 3}}) {
+        QAction* va = vizMenu->addAction(vp.first, [parentWindow, m = vp.second, lbl = vp.first]() {
+            parentWindow->setAudioVisualizationMode(m);
+            if (parentWindow->engine()) {
+                parentWindow->engine()->showOsdMessage("Visualization: " + lbl.toStdString());
+            }
+        });
+        va->setCheckable(true);
+        va->setChecked(curViz == vp.second);
+    }
 
     // 4. Video Submenu
     auto* videoMenu = menu->addMenu("Video");
     auto* arMenu = videoMenu->addMenu("Aspect Ratio");
-    arMenu->addAction("Cycle Aspect Ratio\tCtrl+F6", [parentWindow]() {
-        static const std::vector<std::pair<std::string, std::string>> ratios = {
-            {"default", "Default (Source)"},
-            {"16:9", "16:9"},
-            {"4:3", "4:3"},
-            {"16:10", "16:10"},
-            {"1:1", "1:1"}
-        };
-        std::string cur = parentWindow->engine()->getAspectRatio();
-        int nextIdx = 0;
-        for (size_t i = 0; i < ratios.size(); ++i) {
-            if (ratios[i].first == cur) {
-                nextIdx = (i + 1) % ratios.size();
-                break;
-            }
-        }
-        parentWindow->engine()->setAspectRatio(ratios[nextIdx].first);
-        parentWindow->engine()->showOsdMessage("Aspect Ratio: " + ratios[nextIdx].second);
+    arMenu->addAction(fmtAct(PlayerAction::CycleAspectRatio, "Cycle Aspect Ratio"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::CycleAspectRatio);
     });
     arMenu->addSeparator();
-    arMenu->addAction("Default (Source)", [parentWindow]() {
-        parentWindow->engine()->setAspectRatio("default");
-        parentWindow->engine()->showOsdMessage("Aspect Ratio: Default (Source)");
-    });
-    arMenu->addAction("16:9", [parentWindow]() {
-        parentWindow->engine()->setAspectRatio("16:9");
-        parentWindow->engine()->showOsdMessage("Aspect Ratio: 16:9");
-    });
-    arMenu->addAction("4:3", [parentWindow]() {
-        parentWindow->engine()->setAspectRatio("4:3");
-        parentWindow->engine()->showOsdMessage("Aspect Ratio: 4:3");
-    });
-    arMenu->addAction("16:10", [parentWindow]() {
-        parentWindow->engine()->setAspectRatio("16:10");
-        parentWindow->engine()->showOsdMessage("Aspect Ratio: 16:10");
-    });
-    arMenu->addAction("1:1", [parentWindow]() {
-        parentWindow->engine()->setAspectRatio("1:1");
-        parentWindow->engine()->showOsdMessage("Aspect Ratio: 1:1");
-    });
-    arMenu->addAction("1.85:1", [parentWindow]() {
-        parentWindow->engine()->setAspectRatio("1.85:1");
-        parentWindow->engine()->showOsdMessage("Aspect Ratio: 1.85:1");
-    });
-    arMenu->addAction("2.35:1", [parentWindow]() {
-        parentWindow->engine()->setAspectRatio("2.35:1");
-        parentWindow->engine()->showOsdMessage("Aspect Ratio: 2.35:1");
-    });
+    {
+        std::string curAr = parentWindow->engine()->getAspectRatio();
+        for (const auto& pair : std::vector<std::pair<QString, std::string>>{
+                 {"Default (Source)", "default"}, {"16:9", "16:9"}, {"4:3", "4:3"},
+                 {"16:10", "16:10"}, {"1:1", "1:1"}, {"1.85:1", "1.85:1"}, {"2.35:1", "2.35:1"}}) {
+            QAction* ara = arMenu->addAction(pair.first, [parentWindow, pair]() {
+                parentWindow->engine()->setAspectRatio(pair.second);
+                SettingsManager::instance().setString("Video", "AspectRatio", pair.second == "default" ? "Default" : pair.second);
+                parentWindow->syncControlBox();
+                parentWindow->engine()->showOsdMessage("Aspect Ratio: " + pair.first.toStdString());
+            });
+            ara->setCheckable(true);
+            ara->setChecked(curAr == pair.second);
+        }
+    }
 
     auto* deintMenu = videoMenu->addMenu("Deinterlacing");
-    deintMenu->addAction("Cycle Deinterlacing Mode\tCtrl+I", [parentWindow]() {
-        std::string cur = parentWindow->engine()->getDeinterlacing();
-        std::string next = (cur == "off" || cur.empty()) ? "auto" : (cur == "auto" ? "on" : "off");
-        parentWindow->engine()->setDeinterlacing(next);
-        std::string label = (next == "off" ? "Off" : (next == "auto" ? "Auto" : "On"));
-        parentWindow->engine()->showOsdMessage("Deinterlacing: " + label);
+    deintMenu->addAction(fmtAct(PlayerAction::CycleDeinterlacing, "Cycle Deinterlacing Mode"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::CycleDeinterlacing);
     });
     deintMenu->addSeparator();
-    deintMenu->addAction("Off", [parentWindow]() {
-        parentWindow->engine()->setDeinterlacing("off");
-        parentWindow->engine()->showOsdMessage("Deinterlacing: Off");
-    });
-    deintMenu->addAction("Auto", [parentWindow]() {
-        parentWindow->engine()->setDeinterlacing("auto");
-        parentWindow->engine()->showOsdMessage("Deinterlacing: Auto");
-    });
-    deintMenu->addAction("On", [parentWindow]() {
-        parentWindow->engine()->setDeinterlacing("on");
-        parentWindow->engine()->showOsdMessage("Deinterlacing: On");
-    });
+    {
+        std::string curDeint = parentWindow->engine()->getDeinterlacing();
+        for (const auto& pair : std::vector<std::pair<QString, std::string>>{{"Off", "off"}, {"Auto", "auto"}, {"On", "on"}}) {
+            QAction* da = deintMenu->addAction(pair.first, [parentWindow, pair]() {
+                parentWindow->engine()->setDeinterlacing(pair.second);
+                SettingsManager::instance().setString("Video", "DeinterlaceMode", pair.second);
+                parentWindow->syncControlBox();
+                parentWindow->engine()->showOsdMessage("Deinterlacing: " + pair.first.toStdString());
+            });
+            da->setCheckable(true);
+            da->setChecked(curDeint == pair.second);
+        }
+    }
+    deintMenu->addSeparator();
+    {
+        auto* algSub = deintMenu->addMenu("Algorithm");
+        std::string curAlg = SettingsManager::instance().getString("Video", "DeinterlaceMethod", "Auto (Default)");
+        for (const char* alg : {"Auto (Default)", "Yadif", "Bwdif", "Bob (2x)"}) {
+            QAction* aa = algSub->addAction(alg, [parentWindow, alg]() {
+                SettingsManager::instance().setString("Video", "DeinterlaceMethod", alg);
+                parentWindow->engine()->setDeinterlaceMethod(alg);
+                parentWindow->engine()->showOsdMessage(std::string("Deinterlace Method: ") + alg);
+            });
+            aa->setCheckable(true);
+            aa->setChecked(curAlg == alg);
+        }
+    }
+
+    auto* vfxMenu = videoMenu->addMenu("Video Effects (Filters)");
+    {
+        VideoEffects vfx = parentWindow->engine()->getVideoEffects();
+        auto addVfx = [vfxMenu, parentWindow, vfx](const QString& label, bool checked, auto mutator) {
+            QAction* a = vfxMenu->addAction(label, [parentWindow, vfx, mutator]() {
+                VideoEffects next = vfx;
+                mutator(next);
+                parentWindow->engine()->setVideoEffects(next);
+            });
+            a->setCheckable(true);
+            a->setChecked(checked);
+        };
+        addVfx(fmtAct(PlayerAction::VideoFxSharpen, "Sharpen (Unsharp)"), vfx.sharpen, [](VideoEffects& f) { f.sharpen = !f.sharpen; });
+        addVfx(fmtAct(PlayerAction::VideoFxSoften, "Soften (Gaussian)"), vfx.soften, [](VideoEffects& f) { f.soften = !f.soften; });
+        addVfx(fmtAct(PlayerAction::VideoFxDeblock, "Deblock"), vfx.deblock, [](VideoEffects& f) { f.deblock = !f.deblock; });
+        addVfx(fmtAct(PlayerAction::VideoFxDenoise, "3D Denoise (hqdn3d)"), vfx.denoise3d, [](VideoEffects& f) { f.denoise3d = !f.denoise3d; });
+        addVfx(fmtAct(PlayerAction::VideoFxLevels, "Auto Levels / Contrast"), vfx.autoLevels, [](VideoEffects& f) { f.autoLevels = !f.autoLevels; });
+    }
 
     auto* rotMenu = videoMenu->addMenu("Video Rotation");
     int curRot = parentWindow->engine()->getVideoRotation();
     for (int deg : {0, 90, 180, 270}) {
         QString label = (deg == 0) ? "0° (Normal)" : QString("%1°").arg(deg);
-        QAction* act = rotMenu->addAction(label, [parentWindow, deg, label]() {
+        QAction* aa = rotMenu->addAction(label, [parentWindow, deg, label]() {
             parentWindow->engine()->setVideoRotation(deg);
+            parentWindow->syncControlBox();
             parentWindow->engine()->showOsdMessage("Rotation: " + label.toStdString());
         });
-        act->setCheckable(true);
-        act->setChecked(curRot == deg);
+        aa->setCheckable(true);
+        aa->setChecked(curRot == deg);
     }
 
     auto* zoomMenu = videoMenu->addMenu("Pan & Scan / Zoom");
-    zoomMenu->addAction("Zoom In (+10%)\tNumpad +", [parentWindow]() { parentWindow->adjustZoom(0.1); });
-    zoomMenu->addAction("Zoom Out (-10%)\tNumpad -", [parentWindow]() { parentWindow->adjustZoom(-0.1); });
-    zoomMenu->addAction("Reset Zoom & Pan\tNumpad 5", [parentWindow]() { parentWindow->resetZoomAndPan(); });
+    zoomMenu->addAction(fmtAct(PlayerAction::ZoomIn, "Zoom In (+10%)"), [parentWindow]() { parentWindow->triggerPlayerAction(PlayerAction::ZoomIn); });
+    zoomMenu->addAction(fmtAct(PlayerAction::ZoomOut, "Zoom Out (-10%)"), [parentWindow]() { parentWindow->triggerPlayerAction(PlayerAction::ZoomOut); });
+    zoomMenu->addAction(fmtAct(PlayerAction::ZoomReset, "Reset Zoom & Pan"), [parentWindow]() { parentWindow->triggerPlayerAction(PlayerAction::ZoomReset); });
+    zoomMenu->addAction(fmtAct(PlayerAction::VideoPanReset, "Center / Reset Pan"), [parentWindow]() { parentWindow->triggerPlayerAction(PlayerAction::VideoPanReset); });
     zoomMenu->addSeparator();
     {
-        QAction* fillAct = zoomMenu->addAction("Stretch / Fill Screen (Crop)\tCtrl+Enter", [parentWindow]() {
-            bool nextFill = !parentWindow->engine()->isVideoFillMode();
-            parentWindow->engine()->setVideoFillMode(nextFill);
-            parentWindow->engine()->showOsdMessage(nextFill ? "Aspect Mode: Stretch / Fill" : "Aspect Mode: Fit Inside");
+        QAction* fillAct = zoomMenu->addAction(fmtAct(PlayerAction::ToggleFillMode, "Stretch / Fill Screen (Crop)"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::ToggleFillMode);
         });
         fillAct->setCheckable(true);
         fillAct->setChecked(parentWindow->engine()->isVideoFillMode());
     }
     zoomMenu->addSeparator();
-    zoomMenu->addAction("Window Size: 0.5x\t1", [parentWindow]() { parentWindow->snapWindowToScale(0.5); });
-    zoomMenu->addAction("Window Size: 1.0x (Original)\t2", [parentWindow]() { parentWindow->snapWindowToScale(1.0); });
-    zoomMenu->addAction("Window Size: 1.5x\t3", [parentWindow]() { parentWindow->snapWindowToScale(1.5); });
-    zoomMenu->addAction("Window Size: 2.0x\t4", [parentWindow]() { parentWindow->snapWindowToScale(2.0); });
+    zoomMenu->addAction(fmtAct(PlayerAction::WindowMinSize, "Window Size: Minimum"), [parentWindow]() { parentWindow->triggerPlayerAction(PlayerAction::WindowMinSize); });
+    zoomMenu->addAction(fmtAct(PlayerAction::WindowScale05x, "Window Size: 0.5x"), [parentWindow]() { parentWindow->triggerPlayerAction(PlayerAction::WindowScale05x); });
+    zoomMenu->addAction(fmtAct(PlayerAction::WindowScale10x, "Window Size: 1.0x (Original)"), [parentWindow]() { parentWindow->triggerPlayerAction(PlayerAction::WindowScale10x); });
+    zoomMenu->addAction(fmtAct(PlayerAction::WindowScale15x, "Window Size: 1.5x"), [parentWindow]() { parentWindow->triggerPlayerAction(PlayerAction::WindowScale15x); });
+    zoomMenu->addAction(fmtAct(PlayerAction::WindowScale20x, "Window Size: 2.0x"), [parentWindow]() { parentWindow->triggerPlayerAction(PlayerAction::WindowScale20x); });
+    zoomMenu->addAction(fmtAct(PlayerAction::WindowMaxSize, "Window Size: Maximum Fit"), [parentWindow]() { parentWindow->triggerPlayerAction(PlayerAction::WindowMaxSize); });
+    zoomMenu->addAction(fmtAct(PlayerAction::WindowDesktopMax, "Maximize to Desktop"), [parentWindow]() { parentWindow->triggerPlayerAction(PlayerAction::WindowDesktopMax); });
+    zoomMenu->addAction(fmtAct(PlayerAction::WindowFitAspect, "Fit Window to Video AR"), [parentWindow]() { parentWindow->triggerPlayerAction(PlayerAction::WindowFitAspect); });
+    zoomMenu->addAction(fmtAct(PlayerAction::WindowCenter, "Center Window on Screen"), [parentWindow]() { parentWindow->triggerPlayerAction(PlayerAction::WindowCenter); });
+    zoomMenu->addAction(fmtAct(PlayerAction::WindowSizeGrow, "Increase Window Size (+10%)"), [parentWindow]() { parentWindow->triggerPlayerAction(PlayerAction::WindowSizeGrow); });
+    zoomMenu->addAction(fmtAct(PlayerAction::WindowSizeShrink, "Decrease Window Size (-10%)"), [parentWindow]() { parentWindow->triggerPlayerAction(PlayerAction::WindowSizeShrink); });
+    zoomMenu->addAction(fmtAct(PlayerAction::CustomWindowSize, "Custom Window Size..."), [parentWindow]() { parentWindow->triggerPlayerAction(PlayerAction::CustomWindowSize); });
 
     videoMenu->addSeparator();
 
-    auto* shaderMenu = videoMenu->addMenu("Pixel Shaders");
+    auto* shaderMenu = videoMenu->addMenu("Pixel Shaders (Stackable)");
     {
-        QString active = parentWindow->activeShader();
-        QAction* offAct = shaderMenu->addAction("Off (No Shader)", [parentWindow]() {
-            parentWindow->applyPixelShader("");
+        QStringList activeList = parentWindow->activeShaders();
+        shaderMenu->addAction(fmtAct(PlayerAction::ShaderPreResizeStack, "Configure Pre-Resize Stack..."), [parentWindow]() {
+            parentWindow->openShaderStackDialog(0);
+        });
+        shaderMenu->addAction(fmtAct(PlayerAction::ShaderPostResizeStack, "Configure Post-Resize Stack..."), [parentWindow]() {
+            parentWindow->openShaderStackDialog(1);
+        });
+        QAction* offAct = shaderMenu->addAction("Clear All Shaders", [parentWindow]() {
+            parentWindow->clearPixelShaders();
         });
         offAct->setCheckable(true);
-        offAct->setChecked(active.isEmpty());
+        offAct->setChecked(activeList.isEmpty());
         shaderMenu->addSeparator();
-        struct ShaderItem { const char* label; const char* file; };
-        const ShaderItem list[] = {
-            {"Sharpen (3x3)", "sharpen.glsl"},
-            {"Spatial Denoise", "denoise.glsl"},
-            {"Grayscale (Rec.709)", "grayscale.glsl"},
-            {"Invert Colors", "invert.glsl"},
-            {"Night Vision", "night_vision.glsl"},
-            {"Levels (16-235 -> 0-255)", "levels_16_235.glsl"}
-        };
-        for (const auto& s : list) {
-            QAction* a = shaderMenu->addAction(s.label, [parentWindow, f = QString(s.file)]() {
-                parentWindow->applyPixelShader(f);
+        for (const QString& sFile : parentWindow->availableShaders()) {
+            QString nice = QFileInfo(sFile).completeBaseName();
+            nice.replace('_', ' ');
+            QAction* a = shaderMenu->addAction(nice, [parentWindow, sFile]() {
+                parentWindow->togglePixelShader(sFile);
             });
             a->setCheckable(true);
-            a->setChecked(active == s.file);
+            a->setChecked(activeList.contains(sFile));
         }
+        shaderMenu->addSeparator();
+        shaderMenu->addAction("Open Pixel Shader Folder", [parentWindow]() {
+            QString d = parentWindow->shaderDirectoryPath();
+            if (!d.isEmpty()) QDesktopServices::openUrl(QUrl::fromLocalFile(d));
+        });
     }
 
     auto* txMenu = videoMenu->addMenu("Video Transform");
@@ -470,58 +758,147 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
         bool fv = parentWindow->engine()->isVideoFlipVertical();
         QAction* actH = txMenu->addAction("Flip Horizontal", [parentWindow, fh, fv]() {
             parentWindow->engine()->setVideoFlip(!fh, fv);
+            parentWindow->syncControlBox();
         });
         actH->setCheckable(true);
         actH->setChecked(fh);
         QAction* actV = txMenu->addAction("Flip Vertical", [parentWindow, fh, fv]() {
             parentWindow->engine()->setVideoFlip(fh, !fv);
+            parentWindow->syncControlBox();
         });
         actV->setCheckable(true);
         actV->setChecked(fv);
         txMenu->addSeparator();
-        txMenu->addAction("Stretch Horizontally (+10%)", [parentWindow]() {
-            parentWindow->engine()->setVideoStretch(parentWindow->engine()->getVideoScaleX() + 0.1,
-                                                    parentWindow->engine()->getVideoScaleY());
+        txMenu->addAction(fmtAct(PlayerAction::VideoStretchHorizInc, "Stretch Horizontally (+10%)"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::VideoStretchHorizInc);
         });
-        txMenu->addAction("Stretch Vertically (+10%)", [parentWindow]() {
-            parentWindow->engine()->setVideoStretch(parentWindow->engine()->getVideoScaleX(),
-                                                    parentWindow->engine()->getVideoScaleY() + 0.1);
+        txMenu->addAction(fmtAct(PlayerAction::VideoStretchHorizDec, "Compress Horizontally (-10%)"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::VideoStretchHorizDec);
+        });
+        txMenu->addAction(fmtAct(PlayerAction::VideoStretchVertInc, "Stretch Vertically (+10%)"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::VideoStretchVertInc);
+        });
+        txMenu->addAction(fmtAct(PlayerAction::VideoStretchVertDec, "Compress Vertically (-10%)"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::VideoStretchVertDec);
         });
         txMenu->addAction("Reset Transforms", [parentWindow]() {
             parentWindow->engine()->setVideoFlip(false, false);
             parentWindow->engine()->setVideoStretch(1.0, 1.0);
+            parentWindow->syncControlBox();
         });
+    }
+    auto* extMenu = videoMenu->addMenu("Extend / Crop");
+    {
+        std::string curExt = parentWindow->engine()->getExtendCropPreset();
+        extMenu->addAction(fmtAct(PlayerAction::CycleExtendCrop, "Cycle Extend / Crop Preset"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::CycleExtendCrop);
+        });
+        extMenu->addAction(fmtAct(PlayerAction::ExtendCropSettings, "Custom Pixel Margins..."), [parentWindow]() {
+            parentWindow->openExtendCropDialog();
+        });
+        extMenu->addSeparator();
+        for (const char* pName : {"Off", "4:3 Crop", "16:10 Crop", "16:9 Crop", "1.85:1 Crop", "2.35:1 Cinema Crop", "16:9 Expand", "16:10 Expand", "4:3 Expand", "1.85:1 Expand", "2.35:1 Expand"}) {
+            QAction* ea = extMenu->addAction(pName, [parentWindow, pName]() {
+                parentWindow->engine()->setExtendCropPreset(pName);
+                parentWindow->syncControlBox();
+                parentWindow->engine()->showOsdMessage(std::string("Extend / Crop: ") + pName);
+            });
+            ea->setCheckable(true);
+            ea->setChecked(curExt == pName);
+        }
+    }
+    {
+        auto* vrMenu = videoMenu->addMenu("360° VR Projection");
+        QAction* vrToggle = vrMenu->addAction(fmtAct(PlayerAction::ToggleVr360, "Enable 360° Equirectangular View"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::ToggleVr360);
+        });
+        vrToggle->setCheckable(true);
+        vrToggle->setChecked(parentWindow->engine()->isVr360Enabled());
+        vrMenu->addAction("Reset 360° Camera View", [parentWindow]() {
+            parentWindow->engine()->setVr360View(0.0, 0.0, 90.0);
+        });
+    }
+    auto* mode3dMenu = videoMenu->addMenu("3D Video Mode");
+    {
+        std::string cur3d = parentWindow->engine()->getStereo3DMode();
+        mode3dMenu->addAction(fmtAct(PlayerAction::Cycle3DMode, "Cycle 3D Mode"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::Cycle3DMode);
+        });
+        mode3dMenu->addSeparator();
+        for (const char* mName : {"Off", "SBS -> 2D Left", "TAB -> 2D Top", "SBS -> Anaglyph", "TAB -> Anaglyph"}) {
+            QAction* mAct = mode3dMenu->addAction(mName, [parentWindow, mName]() {
+                parentWindow->engine()->setStereo3DMode(mName);
+                parentWindow->syncControlBox();
+                parentWindow->engine()->showOsdMessage(std::string("3D Mode: ") + mName);
+            });
+            mAct->setCheckable(true);
+            mAct->setChecked(cur3d == mName);
+        }
     }
 
     auto* capMenu = videoMenu->addMenu("Video Capture");
-    capMenu->addAction("Save Current Source Frame\tCtrl+E", [parentWindow]() {
+    capMenu->addAction(fmtAct(PlayerAction::CaptureSourceFrame, "Save Current Source Frame"), [parentWindow]() {
         FrameCaptureHelper::captureToFile(parentWindow->engine(), CaptureMode::Video, parentWindow);
     });
-    capMenu->addAction("Save Current Screen Frame\tCtrl+Alt+E", [parentWindow]() {
+    capMenu->addAction(fmtAct(PlayerAction::CaptureScreenFrame, "Save Current Screen Frame"), [parentWindow]() {
         FrameCaptureHelper::captureToFile(parentWindow->engine(), CaptureMode::Subtitles, parentWindow);
     });
+    capMenu->addAction("Save Frame As...", [parentWindow]() {
+        FrameCaptureHelper::saveFrameAs(parentWindow->engine(), CaptureMode::Subtitles, parentWindow);
+    });
+    capMenu->addAction(fmtAct(PlayerAction::CreateThumbnailSheet, "Create Thumbnail Contact Sheet..."), [parentWindow]() {
+        parentWindow->createThumbnailSheet();
+    });
     capMenu->addSeparator();
-    capMenu->addAction("Copy Current Source Frame\tCtrl+C", [parentWindow]() {
+    capMenu->addAction(fmtAct(PlayerAction::CopySourceFrame, "Copy Current Source Frame"), [parentWindow]() {
         FrameCaptureHelper::captureToClipboard(parentWindow->engine(), CaptureMode::Video, parentWindow);
     });
-    capMenu->addAction("Copy Current Screen Frame\tCtrl+Alt+C", [parentWindow]() {
+    capMenu->addAction(fmtAct(PlayerAction::CopyScreenFrame, "Copy Current Screen Frame"), [parentWindow]() {
         FrameCaptureHelper::captureToClipboard(parentWindow->engine(), CaptureMode::Subtitles, parentWindow);
     });
     capMenu->addSeparator();
     {
-        QAction* seqAct = capMenu->addAction("Sequential Frame Capture (1 fps)\tCtrl+G", [parentWindow]() {
+        auto* fmtMenu = capMenu->addMenu("Capture Format");
+        QString curFmt = FrameCaptureHelper::getCaptureFormat();
+        for (const char* f : {"png", "jpg", "bmp"}) {
+            QAction* fa = fmtMenu->addAction(QString(f).toUpper(), [f]() {
+                FrameCaptureHelper::setCaptureFormat(f);
+            });
+            fa->setCheckable(true);
+            fa->setChecked(curFmt == f);
+        }
+
+        QAction* seqAct = capMenu->addAction(fmtAct(PlayerAction::ToggleSequentialCapture, "Sequential Frame Capture"), [parentWindow]() {
             FrameCaptureHelper::toggleSequentialCapture(parentWindow->engine(), parentWindow);
         });
         seqAct->setCheckable(true);
         seqAct->setChecked(FrameCaptureHelper::isSequentialCaptureActive());
+        capMenu->addAction("Sequential Frame Capture Settings...", [parentWindow]() {
+            FrameCaptureHelper::configureSequentialCapture(parentWindow->engine(), parentWindow);
+        });
 
-        QAction* recAct = capMenu->addAction("Record Stream / Video\tCtrl+A", [parentWindow]() {
+        QAction* recAct = capMenu->addAction(fmtAct(PlayerAction::ToggleRecording, "Record Stream / Video"), [parentWindow]() {
             FrameCaptureHelper::toggleRecording(parentWindow->engine());
         });
         recAct->setCheckable(true);
-        recAct->setChecked(parentWindow->engine()->isRecording());
+        recAct->setChecked(parentWindow->engine()->isRecording() && !parentWindow->engine()->isAudioOnlyRecording());
+
+        QAction* recAudioAct = capMenu->addAction(fmtAct(PlayerAction::RecordAudioOnly, "Record Audio Only..."), [parentWindow]() {
+            FrameCaptureHelper::toggleAudioRecording(parentWindow->engine());
+        });
+        recAudioAct->setCheckable(true);
+        recAudioAct->setChecked(parentWindow->engine()->isAudioOnlyRecording());
     }
     capMenu->addSeparator();
+    capMenu->addAction("Set Image Storage Folder...", [parentWindow]() {
+        FrameCaptureHelper::chooseCaptureDirectory(parentWindow);
+    });
+    capMenu->addAction("Capture Filename Template...", [parentWindow]() {
+        FrameCaptureHelper::configureFilenameTemplate(parentWindow);
+    });
+    capMenu->addAction("Delete Last Saved Frame", [parentWindow]() {
+        FrameCaptureHelper::deleteLastSavedFrame(parentWindow->engine());
+    });
     capMenu->addAction("Open Image Storage Folder", [parentWindow]() {
         FrameCaptureHelper::openCaptureFolder(parentWindow);
     });
@@ -529,11 +906,12 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
     // 5. Subtitles Submenu
     auto* subMenu = menu->addMenu("Subtitles");
     auto* subTrackMenu = subMenu->addMenu("Subtitle Track");
-    subTrackMenu->addAction("Cycle Subtitle Track\tAlt+L", [parentWindow]() {
+    subTrackMenu->addAction(fmtAct(PlayerAction::CycleSubtitleTrack, "Cycle Subtitle Track"), [parentWindow]() {
         parentWindow->cycleSubtitleTrack();
     });
     subTrackMenu->addAction("Disable Subtitles", [parentWindow]() {
         parentWindow->engine()->selectTrack("sub", -1);
+        parentWindow->syncControlBox();
         parentWindow->engine()->showOsdMessage("Subtitles: Disabled");
     });
     subTrackMenu->addSeparator();
@@ -548,6 +926,7 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
                 if (!t.codec.empty()) name += QString(" (%1)").arg(QString::fromStdString(t.codec));
                 QAction* a = subTrackMenu->addAction(name, [parentWindow, id = t.id, name]() {
                     parentWindow->engine()->selectTrack("sub", id);
+                    parentWindow->syncControlBox();
                     parentWindow->engine()->showOsdMessage("Subtitle Track: " + name.toStdString());
                 });
                 a->setCheckable(true);
@@ -562,9 +941,14 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
     subMenu->addSeparator();
     auto* secSubMenu = subMenu->addMenu("Secondary Subtitle");
     {
+        secSubMenu->addAction(fmtAct(PlayerAction::CycleSecondarySubtitle, "Cycle Secondary Subtitle"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::CycleSecondarySubtitle);
+        });
+        secSubMenu->addSeparator();
         int secId = parentWindow->engine()->getSecondarySubtitleId();
         QAction* offAct = secSubMenu->addAction("Disable Secondary Subtitle", [parentWindow]() {
             parentWindow->engine()->selectSecondarySubtitle(-1);
+            parentWindow->syncControlBox();
             parentWindow->engine()->showOsdMessage("Secondary Subtitle: Disabled");
         });
         offAct->setCheckable(true);
@@ -579,6 +963,7 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
                 if (!t.language.empty()) name += QString(" [%1]").arg(QString::fromStdString(t.language));
                 QAction* a = secSubMenu->addAction(name, [parentWindow, id = t.id, name]() {
                     parentWindow->engine()->selectSecondarySubtitle(id);
+                    parentWindow->syncControlBox();
                     parentWindow->engine()->showOsdMessage("Secondary Subtitle: " + name.toStdString());
                 });
                 a->setCheckable(true);
@@ -589,66 +974,204 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
             QAction* none = secSubMenu->addAction("(No Subtitle Tracks)");
             none->setEnabled(false);
         }
-    }
-    subMenu->addAction("Load Subtitle...\tAlt+O", [parentWindow]() {
-        QString file = QFileDialog::getOpenFileName(parentWindow, "Open Subtitle File", "", "Subtitles (*.srt *.ass *.ssa *.vtt *.sub *.smi)");
-        if (!file.isEmpty()) {
-            parentWindow->engine()->loadExternalSubtitle(file.toStdString());
-            parentWindow->engine()->showOsdMessage("Subtitle loaded: " + QFileInfo(file).fileName().toStdString());
+        secSubMenu->addSeparator();
+        auto* secPosMenu = secSubMenu->addMenu("Secondary Subtitle Position");
+        int curSecPos = SettingsManager::instance().getInt("Subtitles", "SecondaryPos", 0);
+        for (const auto& sp : std::vector<std::pair<QString, int>>{
+                 {"Top Margin (0%)", 0}, {"Upper Area (10%)", 10}, {"Lower Area (85%)", 85}, {"Bottom Margin (100%)", 100}}) {
+            QAction* pa = secPosMenu->addAction(sp.first, [parentWindow, posVal = sp.second, lbl = sp.first]() {
+                SettingsManager::instance().setInt("Subtitles", "SecondaryPos", posVal);
+                parentWindow->engine()->setSecondarySubtitlePos(posVal);
+                parentWindow->engine()->showOsdMessage("Secondary Sub Pos: " + lbl.toStdString());
+            });
+            pa->setCheckable(true);
+            pa->setChecked(curSecPos == sp.second);
         }
+    }
+    subMenu->addAction(fmtAct(PlayerAction::LoadSubtitle, "Load Subtitle..."), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::LoadSubtitle);
     });
-    subMenu->addAction("Reload Subtitles\tCtrl+Alt+Y", [parentWindow]() {
+    subMenu->addAction(fmtAct(PlayerAction::ReloadSubtitles, "Reload Subtitles"), [parentWindow]() {
         parentWindow->engine()->reloadSubtitles();
         parentWindow->engine()->showOsdMessage("Subtitles: Reloaded");
     });
-    subMenu->addAction("Browse / Sync Subtitles...\tAlt+E", [parentWindow]() {
+    subMenu->addAction(fmtAct(PlayerAction::SubtitleBrowser, "Browse / Sync Subtitles..."), [parentWindow]() {
         parentWindow->openSubtitleBrowser();
     });
-    subMenu->addAction("Show/Hide Subtitles\tAlt+H", [parentWindow]() {
-        bool vis = !parentWindow->engine()->isSubtitleVisible();
-        parentWindow->engine()->setSubtitleVisibility(vis);
-        parentWindow->engine()->showOsdMessage(vis ? "Subtitles: Show" : "Subtitles: Hide");
+    subMenu->addAction(fmtAct(PlayerAction::SubtitleSave, "Save Subtitle"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SubtitleSave);
+    });
+    subMenu->addAction(fmtAct(PlayerAction::SubtitleSaveAsVideoName, "Save Subtitle As Video Name"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SubtitleSaveAsVideoName);
+    });
+    subMenu->addAction(fmtAct(PlayerAction::SubtitleConvertFps, "Convert Subtitle FPS..."), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SubtitleConvertFps);
+    });
+    subMenu->addAction(fmtAct(PlayerAction::CopyCurrentSubtitle, "Copy Current Subtitle"), [parentWindow]() {
+        parentWindow->copyCurrentSubtitle();
+    });
+    {
+        QAction* visAct = subMenu->addAction(fmtAct(PlayerAction::ToggleSubtitles, "Show/Hide Subtitles"), [parentWindow]() {
+            bool vis = !parentWindow->engine()->isSubtitleVisible();
+            parentWindow->engine()->setSubtitleVisibility(vis);
+            parentWindow->syncControlBox();
+            parentWindow->engine()->showOsdMessage(vis ? "Subtitles: Show" : "Subtitles: Hide");
+        });
+        visAct->setCheckable(true);
+        visAct->setChecked(parentWindow->engine()->isSubtitleVisible());
+    }
+    subMenu->addSeparator();
+    const double subStep = SettingsManager::instance().getDouble("Subtitles", "DelayStep", 0.5);
+    subMenu->addAction(fmtAct(PlayerAction::SubDelaySlower, QString("Subtitle Sync: Slower (-%1s)").arg(subStep, 0, 'g', 3)), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SubDelaySlower);
+    });
+    subMenu->addAction(fmtAct(PlayerAction::SubDelayFaster, QString("Subtitle Sync: Faster (+%1s)").arg(subStep, 0, 'g', 3)), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SubDelayFaster);
+    });
+    subMenu->addAction(fmtAct(PlayerAction::SubDelayReset, "Subtitle Sync: Reset"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SubDelayReset);
     });
     subMenu->addSeparator();
-    subMenu->addAction("Subtitle Sync: Slower (-0.5s)\t<", [parentWindow]() {
-        double d = parentWindow->engine()->getSubtitleDelay() - 0.5;
-        parentWindow->engine()->setSubtitleDelay(d);
-        parentWindow->engine()->showOsdMessage("Subtitle Sync: " + std::to_string(d) + " s");
+    auto* subStyleMenu = subMenu->addMenu("Subtitle Style & Placement");
+    subStyleMenu->addAction(fmtAct(PlayerAction::SubPosUp, "Move Subtitles Up"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SubPosUp);
     });
-    subMenu->addAction("Subtitle Sync: Faster (+0.5s)\t>", [parentWindow]() {
-        double d = parentWindow->engine()->getSubtitleDelay() + 0.5;
-        parentWindow->engine()->setSubtitleDelay(d);
-        parentWindow->engine()->showOsdMessage("Subtitle Sync: " + std::to_string(d) + " s");
+    subStyleMenu->addAction(fmtAct(PlayerAction::SubPosDown, "Move Subtitles Down"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SubPosDown);
     });
-    subMenu->addAction("Subtitle Sync: Reset\t/", [parentWindow]() {
-        parentWindow->engine()->setSubtitleDelay(0.0);
-        parentWindow->engine()->showOsdMessage("Subtitle Sync: 0.0 s (Default)");
+    subStyleMenu->addAction(fmtAct(PlayerAction::SubPosReset, "Reset Vertical Position"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SubPosReset);
     });
+    subStyleMenu->addAction(fmtAct(PlayerAction::SubPosLeft, "Align Subtitle Left"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SubPosLeft);
+    });
+    subStyleMenu->addAction(fmtAct(PlayerAction::SubPosRight, "Align Subtitle Right"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SubPosRight);
+    });
+    auto* cueNavMenu = subMenu->addMenu("Subtitle Cue Navigation");
+    cueNavMenu->addAction(fmtAct(PlayerAction::SubJumpPrevCue, "Previous Subtitle Cue"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SubJumpPrevCue);
+    });
+    cueNavMenu->addAction(fmtAct(PlayerAction::SubJumpCurrentCue, "Replay Current Subtitle Cue"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SubJumpCurrentCue);
+    });
+    cueNavMenu->addAction(fmtAct(PlayerAction::SubJumpNextCue, "Next Subtitle Cue"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SubJumpNextCue);
+    });
+    subStyleMenu->addSeparator();
+    subStyleMenu->addAction(fmtAct(PlayerAction::SubFontSizeUp, "Increase Font Size (+2 pt)"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SubFontSizeUp);
+    });
+    subStyleMenu->addAction(fmtAct(PlayerAction::SubFontSizeDown, "Decrease Font Size (-2 pt)"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SubFontSizeDown);
+    });
+    subStyleMenu->addAction(fmtAct(PlayerAction::SubBoldToggle, "Toggle Bold Text"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::SubBoldToggle);
+    });
+    {
+        auto* marginMenu = subStyleMenu->addMenu("Subtitle Bottom Margin");
+        marginMenu->addAction(fmtAct(PlayerAction::ToggleSubBottomMargin, "Cycle Bottom Margin"), [parentWindow]() {
+            parentWindow->triggerPlayerAction(PlayerAction::ToggleSubBottomMargin);
+        });
+        marginMenu->addSeparator();
+        double curRatio = parentWindow->engine()->getSubtitleBottomMarginRatio();
+        for (int pct : {0, 5, 10, 15, 20, 25, 30}) {
+            QAction* ma = marginMenu->addAction(pct == 0 ? "0% (Off)" : QString("%1%").arg(pct), [parentWindow, pct]() {
+                parentWindow->engine()->setSubtitleBottomMarginRatio(pct / 100.0);
+                parentWindow->syncControlBox();
+            });
+            ma->setCheckable(true);
+            ma->setChecked(std::abs(curRatio - pct / 100.0) < 0.025);
+        }
+    }
+    auto* codepageMenu = subMenu->addMenu("Subtitle Character Encoding");
+    {
+        std::string curCp = SettingsManager::instance().getString("Subtitles", "Codepage", "auto");
+        for (const auto& cp : std::vector<std::pair<const char*, const char*>>{
+                 {"Auto Detect (auto)", "auto"}, {"UTF-8", "utf-8"}, {"Western European (cp1252)", "cp1252"},
+                 {"Korean (cp949)", "cp949"}, {"Japanese (cp932)", "cp932"}, {"Simplified Chinese (gbk)", "gbk"},
+                 {"Traditional Chinese (big5)", "big5"}, {"Cyrillic (cp1251)", "cp1251"}, {"Arabic (cp1256)", "cp1256"}}) {
+            QAction* ca = codepageMenu->addAction(cp.first, [parentWindow, cp]() {
+                SettingsManager::instance().setString("Subtitles", "Codepage", cp.second);
+                parentWindow->engine()->setSubtitleCodepage(cp.second);
+                parentWindow->engine()->reloadSubtitles();
+                parentWindow->engine()->showOsdMessage(std::string("Subtitle Encoding: ") + cp.first);
+            });
+            ca->setCheckable(true);
+            ca->setChecked(curCp == cp.second);
+        }
+    }
+    auto* assMenu = subMenu->addMenu("ASS/SSA Style Handling");
+    {
+        std::string curAss = SettingsManager::instance().getString("Subtitles", "AssOverride", "no");
+        for (const auto& am : std::vector<std::pair<const char*, const char*>>{
+                 {"Preserve Script Styling (no)", "no"},
+                 {"Override Position Only (yes)", "yes"},
+                 {"Scale Font & Margins (scale)", "scale"},
+                 {"Force Override All Styling (force)", "force"}}) {
+            QAction* aa = assMenu->addAction(am.first, [parentWindow, am]() {
+                SettingsManager::instance().setString("Subtitles", "AssOverride", am.second);
+                parentWindow->engine()->setSubtitleAssOverride(am.second);
+                parentWindow->engine()->showOsdMessage(std::string("ASS Override: ") + am.second);
+            });
+            aa->setCheckable(true);
+            aa->setChecked(curAss == am.second);
+        }
+    }
 
     menu->addSeparator();
 
     // 6. Window & Tools
-    menu->addAction("Playlist Drawer\tF8", [parentWindow]() {
+    menu->addAction(fmtAct(PlayerAction::TogglePlaylist, "Playlist Drawer"), [parentWindow]() {
         parentWindow->togglePlaylist();
     });
-    menu->addAction("Control Box...\tF7", [parentWindow]() {
+    menu->addAction(fmtAct(PlayerAction::ToggleControlBox, "Control Box..."), [parentWindow]() {
         parentWindow->openControlBox();
     });
-    menu->addAction("Toggle Fullscreen\tEnter", [parentWindow]() {
+    menu->addAction(fmtAct(PlayerAction::ToggleFullscreen, "Toggle Fullscreen"), [parentWindow]() {
         if (parentWindow->isFullScreen()) parentWindow->showNormal();
         else parentWindow->showFullScreen();
     });
-    menu->addAction("Desktop Wallpaper Mode\tShift+Enter", [parentWindow]() {
+    menu->addAction(fmtAct(PlayerAction::ToggleDesktopMode, "Desktop Wallpaper Mode"), [parentWindow]() {
         parentWindow->toggleDesktopMode();
+    });
+    {
+        QAction* compactAct = menu->addAction(fmtAct(PlayerAction::CompactAudioMode, "Compact Audio Mini-Mode"), [parentWindow]() {
+            parentWindow->toggleCompactAudioMode();
+        });
+        compactAct->setCheckable(true);
+        compactAct->setChecked(parentWindow->isCompactAudioMode());
+    }
+    {
+        auto* finMenu = menu->addMenu("When Playback Finished");
+        int curFin = SettingsManager::instance().getInt("Playback", "FinishAction", 0);
+        for (const auto& fp : std::vector<std::pair<QString, int>>{
+                 {"Do Nothing", 0}, {"Close Playback", 1}, {"Exit JonakiPlayer", 2}}) {
+            QAction* fa = finMenu->addAction(fp.first, [parentWindow, actVal = fp.second]() {
+                parentWindow->setFinishAction(actVal);
+            });
+            fa->setCheckable(true);
+            fa->setChecked(curFin == fp.second);
+        }
+        finMenu->addSeparator();
+        finMenu->addAction(fmtAct(PlayerAction::PlaybackFinishedSettings, "Sleep Timer & Finish Settings..."), [parentWindow]() {
+            parentWindow->openPlaybackFinishedDialog();
+        });
+    }
+    menu->addAction(fmtAct(PlayerAction::BossKey, "Boss Key (Hide & Mute)"), [parentWindow]() {
+        parentWindow->triggerBossKey();
     });
     menu->addAction("Minimize to System Tray", [parentWindow]() {
         parentWindow->minimizeToTray();
     });
     auto* opacityMenu = menu->addMenu("Window Opacity");
+    const int curOp = SettingsManager::instance().getInt("Window", "Opacity", 100);
     for (int pct : {100, 90, 75, 50}) {
-        opacityMenu->addAction(QString("%1%").arg(pct), [parentWindow, pct]() {
+        QAction* oa = opacityMenu->addAction(QString("%1%").arg(pct), [parentWindow, pct]() {
             parentWindow->setWindowOpacityPercent(pct);
         });
+        oa->setCheckable(true);
+        oa->setChecked(curOp == pct);
     }
     auto* skinsMenu = menu->addMenu("Skins / Themes");
     {
@@ -660,33 +1183,59 @@ std::unique_ptr<QMenu> ContextMenuBuilder::buildMenu(MainWindow* parentWindow) {
             ta->setCheckable(true);
             ta->setChecked(tm.id == activeId);
         }
+        skinsMenu->addSeparator();
+        QAction* touchAct = skinsMenu->addAction("Touchscreen Enlarged Toolbar", [parentWindow](bool checked) {
+            parentWindow->setTouchMode(checked);
+        });
+        touchAct->setCheckable(true);
+        touchAct->setChecked(parentWindow->isTouchMode());
     }
     {
-        QAction* onTopAct = menu->addAction("Always on Top\tCtrl+T", [parentWindow]() {
+        auto* onTopMenu = menu->addMenu("Always on Top");
+        const int curMode = parentWindow->onTopMode();
+        const QStringList modeNames = {
+            "Never",
+            "Always",
+            "While Playing",
+            "While Playing in Fullscreen"
+        };
+        for (int m = 0; m < modeNames.size(); ++m) {
+            QAction* ma = onTopMenu->addAction(modeNames[m], [parentWindow, m]() {
+                parentWindow->setOnTopMode(m);
+            });
+            ma->setCheckable(true);
+            ma->setChecked(curMode == m);
+        }
+        onTopMenu->addSeparator();
+        onTopMenu->addAction(fmtAct(PlayerAction::ToggleAlwaysOnTop, "Toggle Always on Top"), [parentWindow]() {
             parentWindow->toggleAlwaysOnTop();
         });
-        onTopAct->setCheckable(true);
-        onTopAct->setChecked(parentWindow->isAlwaysOnTop());
     }
 
     menu->addSeparator();
 
     // 6. Preferences & About
-    menu->addAction("Preferences...\tF5", [parentWindow]() {
+    menu->addAction(fmtAct(PlayerAction::OpenPreferences, "Preferences..."), [parentWindow]() {
         parentWindow->openPreferencesDialog();
     });
-    menu->addAction("Playback / System Info...\tCtrl+F1", [parentWindow]() {
+    menu->addAction(fmtAct(PlayerAction::ManageFilters, "Manage Active Filters..."), [parentWindow]() {
+        parentWindow->openFilterManagerDialog();
+    });
+    menu->addAction(fmtAct(PlayerAction::OpenMediaInfo, "Playback / System Info..."), [parentWindow]() {
         parentWindow->openMediaInfoDialog();
     });
-    menu->addAction("About JonakiPlayer...\tF1", [parentWindow]() {
+    menu->addAction(fmtAct(PlayerAction::ShowShortInfoOsd, "Show Short Playback Info OSD"), [parentWindow]() {
+        parentWindow->triggerPlayerAction(PlayerAction::ShowShortInfoOsd);
+    });
+    menu->addAction(fmtAct(PlayerAction::ShowAbout, "About JonakiPlayer..."), [parentWindow]() {
         QMessageBox::about(parentWindow, "About JonakiPlayer",
                            QString("JonakiPlayer v%1\nClean-Room PotPlayer Reimplementation\nC++20, Qt 6, libmpv")
                                .arg(QString::fromUtf8(APP_VERSION.data())));
     });
 
     menu->addSeparator();
-    menu->addAction("Exit\tAlt+F4", [parentWindow]() {
-        parentWindow->close();
+    menu->addAction(fmtAct(PlayerAction::ExitApplication, "Exit"), [parentWindow]() {
+        parentWindow->requestExplicitExit();
     });
 
     return menu;

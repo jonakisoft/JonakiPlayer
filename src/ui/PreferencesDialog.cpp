@@ -86,6 +86,7 @@ void PreferencesDialog::setupUi() {
     bottomLayout->setContentsMargins(0, 4, 0, 0);
 
     m_btnReset = new QPushButton("&Reset", this);
+    m_btnImport = new QPushButton("&Import Settings...", this);
     m_btnExport = new QPushButton("&Export Settings...", this);
 
     m_btnOk = new QPushButton("OK", this);
@@ -94,6 +95,7 @@ void PreferencesDialog::setupUi() {
     m_btnApply = new QPushButton("&Apply", this);
 
     bottomLayout->addWidget(m_btnReset);
+    bottomLayout->addWidget(m_btnImport);
     bottomLayout->addWidget(m_btnExport);
     bottomLayout->addStretch();
     bottomLayout->addWidget(m_btnOk);
@@ -110,6 +112,7 @@ void PreferencesDialog::setupUi() {
     connect(m_btnOk, &QPushButton::clicked, this, &PreferencesDialog::accept);
     connect(m_btnCancel, &QPushButton::clicked, this, &PreferencesDialog::reject);
     connect(m_btnReset, &QPushButton::clicked, this, &PreferencesDialog::resetCurrentPage);
+    connect(m_btnImport, &QPushButton::clicked, this, &PreferencesDialog::importSettings);
     connect(m_btnExport, &QPushButton::clicked, this, &PreferencesDialog::exportSettings);
 
     // Initial theme styling & live updates
@@ -320,6 +323,35 @@ void PreferencesDialog::exportSettings() {
     } else {
         QMessageBox::critical(this, "Export Failed", "Failed to write settings to:\n" + path);
     }
+}
+
+void PreferencesDialog::importSettings() {
+    QString path = QFileDialog::getOpenFileName(
+        this,
+        "Import Preferences from INI",
+        "",
+        "Configuration Files (*.ini);;All Files (*)"
+    );
+    if (path.isEmpty()) return;
+
+    if (!SettingsManager::instance().loadFromFile(path.toStdString())) {
+        QMessageBox::critical(this, "Import Failed", "Failed to read configuration from:\n" + path);
+        return;
+    }
+    m_tx.discard();
+    m_generalPage->loadFrom(m_tx);
+    m_playbackPage->loadFrom(m_tx);
+    m_videoPage->loadFrom(m_tx);
+    m_audioPage->loadFrom(m_tx);
+    m_subtitlePage->loadFrom(m_tx);
+    m_filterPage->loadFrom(m_tx);
+
+    SettingsManager::instance().saveToFile(AppPaths::configFilePath().toStdString());
+    std::string themeId = SettingsManager::instance().getString("General", "Theme", "default_dark");
+    ThemeManager::instance().applyTheme(QString::fromStdString(themeId));
+    updateApplyButtonState();
+    emit settingsApplied();
+    QMessageBox::information(this, "Import Succeeded", "Settings imported and applied from:\n" + path);
 }
 
 void PreferencesDialog::applyTheme(const SkinThemeModel& model) {

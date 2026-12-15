@@ -24,9 +24,14 @@ public:
     void setPlaylistOpen(bool open);
     void setLoopPoints(double aSec, double bSec, double totalSec);
     void setChapters(const std::vector<double>& chapterTimesSec);
+    void setChapterEntries(const std::vector<std::pair<double, QString>>& chapters);
+    void setBookmarks(const std::vector<double>& bookmarkTimesSec);
     void setBufferedDuration(double bufferedSec);
+    void setSeekStepSeconds(int seconds);
     void setThumbnailMediaPath(const QString& path);
     void setTooltipsEnabled(bool enabled);
+    void setSeekbarOptions(bool showThumbnails, bool showChapters, bool showBookmarks, bool showTimeTooltip);
+    void setTouchMode(bool enabled);
     void applyTheme(const SkinThemeModel& model);
 
     SkinButton* playButton() const { return m_btnPlay; }
@@ -90,13 +95,21 @@ private:
     bool m_seekDragging = false;
     bool m_volDragging = false;
     int m_lastEmittedSeekVal = -1;
+    int m_seekStepSec = 5;
     bool m_tooltipsEnabled = true;
+    bool m_touchMode = false;
+    bool m_showSeekThumbnails = true;
+    bool m_showSeekChapters = true;
+    bool m_showSeekBookmarks = true;
+    bool m_showSeekTimeTooltip = true;
     double m_loopASec = -1.0;
     double m_loopBSec = -1.0;
     double m_lastCurrentSec = 0.0;
     double m_totalDurationSec = 0.0;
     double m_bufferedDurationSec = 0.0;
     std::vector<double> m_chapterTimesSec;
+    std::vector<std::pair<double, QString>> m_chapterEntries;
+    std::vector<double> m_bookmarkTimesSec;
 
     ThumbnailExtractor* m_thumbExtractor = nullptr;
     QWidget* m_thumbPopup = nullptr;
@@ -105,6 +118,12 @@ private:
     double m_lastHoverSec = -1.0;
 
     ThemePalette m_palette;
+    SpriteSlice m_seekTrackSlice;
+    SpriteSlice m_seekThumbSlice;
+    SpriteSlice m_volTrackSlice;
+    SpriteSlice m_volThumbSlice;
+    QImage m_seekAtlas;
+    QImage m_volAtlas;
 };
 
 } // namespace Jonaki

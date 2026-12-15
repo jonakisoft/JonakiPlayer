@@ -3,6 +3,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <functional>
 
 namespace Jonaki {
 
@@ -87,6 +88,22 @@ bool PotPlayerSkinCompiler::compileFromDirectory(const QString& skinDir, Palette
             std::shared_ptr<SkinElementNode> fileRoot;
             if (parser.parseFile(filePath.toStdString(), fileRoot)) {
                 parsedAny = true;
+                if (fileName == "TouchBottom.txt" || fileName == "TouchTop.txt") {
+                    m_themeModel->hasTouchSkin = true;
+                    std::function<void(const std::shared_ptr<SkinElementNode>&)> inspectTouch =
+                        [&](const std::shared_ptr<SkinElementNode>& n) {
+                            if (!n) return;
+                            auto itH = n->attributes.find("Height");
+                            if (itH != n->attributes.end()) {
+                                int h = QString::fromStdString(itH->second).toInt();
+                                if (h >= 48 && h <= 140) {
+                                    m_themeModel->touchBarHeight = std::max(m_themeModel->touchBarHeight, h);
+                                }
+                            }
+                            for (const auto& ch : n->children) inspectTouch(ch);
+                        };
+                    inspectTouch(fileRoot);
+                }
                 // Append file root's children to combined root
                 for (const auto& child : fileRoot->children) {
                     m_rootNode->children.push_back(child);
@@ -130,6 +147,108 @@ bool PotPlayerSkinCompiler::compileFromDirectory(const QString& skinDir, Palette
     }
 
     setupScrollBarModel(skinDir, m_themeModel);
+
+    // Extract clean-room palette tokens from compiled .dsf controls and atlas slices
+    auto sampleSliceCenter = [&](const SpriteSlice& s) -> QColor {
+        if (!s.isValid()) return QColor();
+        const QImage* atlas = m_themeModel->getAtlas(s.assetId);
+        if (!atlas || atlas->isNull()) return QColor();
+        QRect r = s.sourceRect.intersected(atlas->rect());
+        if (r.isEmpty()) return QColor();
+        return atlas->pixelColor(r.center());
+    };
+
+    QColor sampledTopBg, sampledBottomBg, sampledText, sampledAccent;
+    for (const auto& [cid, cdef] : m_themeModel->controls) {
+        Q_UNUSED(cid);
+        if (!sampledText.isValid() && cdef.type == ControlType::Label && cdef.normalTextColor.isValid()) {
+            sampledText = cdef.normalTextColor;
+        }
+        if (!sampledAccent.isValid() && cdef.hoverTextColor.isValid() && cdef.hoverTextColor != cdef.normalTextColor) {
+            sampledAccent = cdef.hoverTextColor;
+        }
+        if (cdef.type == ControlType::Container && cdef.backgroundSlice.isValid()) {
+            QColor c = sampleSliceCenter(cdef.backgroundSlice);
+            if (c.isValid() && c.alpha() > 200) {
+                if (!sampledTopBg.isValid() && cdef.dock == DockAlignment::Top) sampledTopBg = c;
+                if (!sampledBottomBg.isValid() && cdef.dock == DockAlignment::Bottom) sampledBottomBg = c;
+            }
+        }
+    }
+    if (!sampledTopBg.isValid()) {
+        if (const auto* topCtrl = m_themeModel->findControlByCommand("CMD_TOP_CTRL")) {
+            sampledTopBg = sampleSliceCenter(topCtrl->backgroundSlice);
+        }
+    }
+    if (!sampledBottomBg.isValid()) {
+        if (const auto* botCtrl = m_themeModel->findControlByCommand("CMD_BOTTOM_CTRL")) {
+            sampledBottomBg = sampleSliceCenter(botCtrl->backgroundSlice);
+        }
+    }
+    if (sampledTopBg.isValid()) {
+        m_themeModel->palette.titleBarBackground = sampledTopBg;
+        m_themeModel->palette.playlistBackground = sampledTopBg.darker(108);
+    }
+    if (sampledBottomBg.isValid()) {
+        m_themeModel->palette.bottomBarBackground = sampledBottomBg;
+        m_themeModel->palette.windowBackground = sampledBottomBg;
+        m_themeModel->palette.borderColor = sampledBottomBg.lighter(140);
+    }
+    if (sampledText.isValid()) {
+        m_themeModel->palette.primaryText = sampledText;
+        m_themeModel->palette.titleBarText = sampledText;
+        m_themeModel->palette.buttonText = sampledText;
+    }
+    if (sampledAccent.isValid()) {
+        m_themeModel->palette.accentColor = sampledAccent;
+        m_themeModel->palette.seekbarProgress = sampledAccent;
+    }
+
+    // Compile optional AudioSkin.xml / BottomAudio.txt / AudioMini.xml metadata cleanly
+    for (const char* audioFile : {"AudioSkin.xml", "BottomAudio.txt", "AudioMini.xml"}) {
+        QString fp = dir.filePath(QString::fromLatin1(audioFile));
+        if (!QFileInfo::exists(fp)) continue;
+        std::shared_ptr<SkinElementNode> audioAst;
+        if (parser.parseFile(fp.toStdString(), audioAst) && audioAst) {
+            m_themeModel->hasAudioSkin = true;
+            resolvePaletteRecursive(audioAst, paletteSampler);
+            std::function<void(const std::shared_ptr<SkinElementNode>&)> inspectAudioNode =
+                [&](const std::shared_ptr<SkinElementNode>& n) {
+                    if (!n) return;
+                    auto readAttrInt = [&](const char* key) -> int {
+                        auto it = n->attributes.find(key);
+                        return it != n->attributes.end() ? QString::fromStdString(it->second).toInt() : 0;
+                    };
+                    int w = readAttrInt("Width");
+                    if (w <= 0) w = readAttrInt("WidthLimit");
+                    int h = readAttrInt("Height");
+                    if (h <= 0) h = readAttrInt("HeightLimit");
+                    if (w >= 280 && w <= 720) {
+                        m_themeModel->audioWindowSize.setWidth(w);
+                    }
+                    if (h >= 64 && h <= 240) {
+                        m_themeModel->audioWindowSize.setHeight(h);
+                    }
+                    if (!m_themeModel->audioBarBackground.isValid() && n->attributes.count("ImageLeft") &&
+                        n->attributes.count("ImageTop") && n->attributes.count("ImageWidth") &&
+                        n->attributes.count("ImageHeight")) {
+                        int x = QString::fromStdString(n->attributes.at("ImageLeft")).toInt();
+                        int y = QString::fromStdString(n->attributes.at("ImageTop")).toInt();
+                        int w = QString::fromStdString(n->attributes.at("ImageWidth")).toInt();
+                        int h = QString::fromStdString(n->attributes.at("ImageHeight")).toInt();
+                        if (w > 20 && h > 20) {
+                            QColor c = sampleSliceCenter(SpriteSlice(n->activeAtlas, QRect(x, y, w, h)));
+                            if (c.isValid() && c.alpha() > 200) m_themeModel->audioBarBackground = c;
+                        }
+                    }
+                    for (const auto& ch : n->children) inspectAudioNode(ch);
+                };
+            inspectAudioNode(audioAst);
+        }
+    }
+    if (!m_themeModel->audioBarBackground.isValid()) {
+        m_themeModel->audioBarBackground = m_themeModel->palette.bottomBarBackground;
+    }
 
     return true;
 }

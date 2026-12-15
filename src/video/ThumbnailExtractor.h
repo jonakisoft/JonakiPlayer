@@ -6,8 +6,10 @@
 #include <QMap>
 #include <atomic>
 #include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 namespace Jonaki {
 
@@ -26,12 +28,20 @@ public:
     void requestThumbnail(double timeSec, const QSize& maxSize = QSize(160, 90));
     void clear();
 
+    static QImage decodeFrameAt(const QString& path, double timeSec, const QSize& maxSize = QSize(160, 90));
+    static std::vector<QImage> extractFramesBatch(
+        const QString& path,
+        const std::vector<double>& timesSec,
+        const QSize& maxSize,
+        const std::atomic<bool>* cancelFlag = nullptr,
+        const std::function<void(int done, int total)>& progressCb = nullptr);
+    static QImage extractCoverArt(const QString& path, const QSize& maxSize = QSize(320, 320));
+
 signals:
     void thumbnailReady(double timeSec, const QImage& image);
 
 private:
     void workerLoop();
-    QImage decodeFrameAt(const QString& path, double timeSec, const QSize& maxSize);
 
     std::thread m_worker;
     std::mutex m_mutex;

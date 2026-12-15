@@ -30,17 +30,32 @@ private:
     QCheckBox* m_chkRememberAudioPositions = nullptr;
     QCheckBox* m_chkPreventScreenSaver = nullptr;
     QCheckBox* m_chkAutoAddSimilarFiles = nullptr;
+    QCheckBox* m_chkHideCursor = nullptr;
+    QCheckBox* m_chkKeepAudioSync = nullptr;
+    QCheckBox* m_chkKeepSubSync = nullptr;
+    QCheckBox* m_chkRecursiveFolder = nullptr;
+    QCheckBox* m_chkPlaylistAutoHide = nullptr;
+    QCheckBox* m_chkRestoreLastPlaylist = nullptr;
 
-    // Sub-page 1: Time Jump (Dialog 364)
+    // Sub-page 1: Time Jump & Seek Bar (Dialog 364)
     QCheckBox* m_chkJumpKeyframe = nullptr;
     QSpinBox* m_spnShortJumpSec = nullptr;
     QSpinBox* m_spnMediumJumpSec = nullptr;
     QSpinBox* m_spnLongJumpSec = nullptr;
+    QSpinBox* m_spnSpeedStepPct = nullptr;
+    QCheckBox* m_chkSeekThumbnails = nullptr;
+    QCheckBox* m_chkSeekChapters = nullptr;
+    QCheckBox* m_chkSeekBookmarks = nullptr;
+    QCheckBox* m_chkSeekTimeTooltip = nullptr;
 
-    // Sub-page 2: Repeat & Resume (Dialog 358/377)
+    // Sub-page 2: Repeat, Resume & Auto-Skip (Dialog 358/377)
     QComboBox* m_cmbRepeatMode = nullptr;
     QCheckBox* m_chkAutoResume = nullptr;
     QSpinBox* m_spnMinResumeThresholdSec = nullptr;
+    QCheckBox* m_chkSkipEnabled = nullptr;
+    QSpinBox* m_spnSkipIntroSec = nullptr;
+    QSpinBox* m_spnSkipOutroSec = nullptr;
+    QCheckBox* m_chkSkipChapters = nullptr;
 
     bool m_dirty = false;
     void markDirty();

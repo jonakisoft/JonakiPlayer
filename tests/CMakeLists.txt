@@ -37,6 +37,7 @@ add_test(NAME PlaybackEngineMockTest COMMAND PlaybackEngineMockTest)
 add_executable(MpvPlaybackIntegrationTest
     integration/test_mpv_integration.cpp
     ../src/playback/MpvPlaybackEngine.cpp
+    ../src/platform/PlatformScreensaver.cpp
     ../src/network/UrlValidator.cpp
     ../src/core/Logger.cpp
 )
@@ -99,6 +100,7 @@ add_executable(SubtitleTest
     ../src/subtitles/SubtitleManager.cpp
     ../src/settings/SettingsManager.cpp
     ../src/playback/MpvPlaybackEngine.cpp
+    ../src/platform/PlatformScreensaver.cpp
     ../src/network/UrlValidator.cpp
     ../src/core/Logger.cpp
 )
@@ -124,6 +126,7 @@ add_test(NAME SubtitleTest COMMAND SubtitleTest)
 add_executable(AudioVideoFilterTest
     unit/test_audio_video_filters.cpp
     ../src/playback/MpvPlaybackEngine.cpp
+    ../src/platform/PlatformScreensaver.cpp
     ../src/network/UrlValidator.cpp
     ../src/settings/SettingsManager.cpp
     ../src/core/Logger.cpp
@@ -171,6 +174,7 @@ add_executable(PreferencesDialogTest
     ../src/ui/SkinParser.cpp
     ../src/ui/PaletteSampler.cpp
     ../src/ui/DsfArchiveExtractor.cpp
+    ../src/platform/PlatformSystemInfo.cpp
     ../src/core/Logger.cpp
     ../resources/resources.qrc
 )
@@ -183,12 +187,17 @@ target_link_libraries(PreferencesDialogTest PRIVATE
     ZLIB::ZLIB
 )
 
+if(WIN32)
+    target_link_libraries(PreferencesDialogTest PRIVATE psapi)
+endif()
+
 add_test(NAME PreferencesDialogTest COMMAND PreferencesDialogTest)
 
 # 10. Frame Capture Subsystem Integration Tests
 add_executable(FrameCaptureTest
     integration/test_frame_capture.cpp
     ../src/playback/MpvPlaybackEngine.cpp
+    ../src/platform/PlatformScreensaver.cpp
     ../src/network/UrlValidator.cpp
     ../src/ui/FrameCaptureHelper.cpp
     ../src/settings/SettingsManager.cpp
@@ -249,6 +258,7 @@ add_test(NAME OpenUrlDialogTest COMMAND OpenUrlDialogTest)
 add_executable(NetworkStreamingTest
     integration/test_network_streaming.cpp
     ../src/playback/MpvPlaybackEngine.cpp
+    ../src/platform/PlatformScreensaver.cpp
     ../src/network/UrlValidator.cpp
     ../src/core/Logger.cpp
 )
@@ -275,6 +285,7 @@ add_test(NAME NetworkStreamingTest COMMAND NetworkStreamingTest)
 add_executable(HwdecProfileTest
     integration/test_hwdec_profiles.cpp
     ../src/playback/MpvPlaybackEngine.cpp
+    ../src/platform/PlatformScreensaver.cpp
     ../src/network/UrlValidator.cpp
     ../src/settings/SettingsManager.cpp
     ../src/core/Logger.cpp
@@ -301,6 +312,7 @@ add_test(NAME HwdecProfileTest COMMAND HwdecProfileTest)
 add_executable(ABRepeatTest
     unit/test_ab_repeat.cpp
     ../src/playback/MpvPlaybackEngine.cpp
+    ../src/platform/PlatformScreensaver.cpp
     ../src/network/UrlValidator.cpp
     ../src/ui/BottomControlBar.cpp
     ../src/video/ThumbnailExtractor.cpp
@@ -418,17 +430,26 @@ add_executable(AppVisualRegressionTest
     ../src/ui/MainWindow.cpp
     ../src/ui/TitleBarWidget.cpp
     ../src/ui/BottomControlBar.cpp
-    ../src/video/ThumbnailExtractor.cpp
     ../src/ui/SkinButton.cpp
     ../src/ui/PlaylistDrawer.cpp
     ../src/ui/ContextMenuBuilder.cpp
     ../src/ui/OpenUrlDialog.cpp
     ../src/ui/JumpToTimeDialog.cpp
     ../src/ui/MediaInfoDialog.cpp
+    ../src/ui/FilterManagerDialog.cpp
     ../src/ui/SubtitleBrowserDialog.cpp
+    ../src/ui/ExtendCropDialog.cpp
+    ../src/ui/ShaderStackDialog.cpp
+    ../src/ui/ChapterBookmarkDialog.cpp
+    ../src/ui/SceneBrowserDialog.cpp
+    ../src/ui/AbRepeatListDialog.cpp
+    ../src/ui/FileNavigatorDialog.cpp
     ../src/ui/ControlBoxDialog.cpp
     ../src/ui/PreferencesDialog.cpp
     ../src/ui/FramelessWindowHelper.cpp
+    ../src/platform/PlatformWindowHelper.cpp
+    ../src/platform/PlatformSystemInfo.cpp
+    ../src/platform/MprisController.cpp
     ../src/ui/FrameCaptureHelper.cpp
     ../src/ui/NinePatchRenderer.cpp
     ../src/ui/PlayPauseOverlayWidget.cpp
@@ -455,6 +476,7 @@ add_executable(AppVisualRegressionTest
     ../src/input/ActionManager.cpp
     ../src/network/UrlValidator.cpp
     ../src/playback/MpvPlaybackEngine.cpp
+    ../src/platform/PlatformScreensaver.cpp
     ../src/theme/ThemeManifest.cpp
     ../src/theme/NativeThemeLoader.cpp
     ../src/theme/ThemeManager.cpp
@@ -487,9 +509,13 @@ endif()
 
 if(WIN32)
     target_compile_definitions(AppVisualRegressionTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
-    target_link_libraries(AppVisualRegressionTest PRIVATE dwmapi shell32 user32)
+    target_link_libraries(AppVisualRegressionTest PRIVATE dwmapi shell32 user32 psapi)
 elseif(UNIX AND NOT APPLE)
     target_link_libraries(AppVisualRegressionTest PRIVATE Threads::Threads GL)
+    if(Qt6DBus_FOUND)
+        target_link_libraries(AppVisualRegressionTest PRIVATE Qt6::DBus)
+        target_compile_definitions(AppVisualRegressionTest PRIVATE HAVE_QT_DBUS=1)
+    endif()
 endif()
 
 add_test(NAME AppVisualRegressionTest COMMAND AppVisualRegressionTest)
@@ -499,6 +525,7 @@ add_executable(SkinButtonTest
     unit/test_skin_button.cpp
     ../src/ui/SkinButton.cpp
     ../src/ui/TitleBarWidget.cpp
+    ../src/platform/PlatformWindowHelper.cpp
     ../src/ui/BottomControlBar.cpp
     ../src/video/ThumbnailExtractor.cpp
     ../src/ui/SkinRenderer.cpp
@@ -542,6 +569,7 @@ add_test(NAME SkinButtonTest COMMAND SkinButtonTest)
 add_executable(TeardownLifecycleTest
     unit/test_teardown_lifecycle.cpp
     ../src/playback/MpvPlaybackEngine.cpp
+    ../src/platform/PlatformScreensaver.cpp
     ../src/video/VideoOpenGLWidget.cpp
     ../src/ui/FrameCaptureHelper.cpp
     ../src/network/UrlValidator.cpp
@@ -574,6 +602,7 @@ add_test(NAME TeardownLifecycleTest COMMAND TeardownLifecycleTest)
 add_executable(CorruptedMediaTest
     unit/test_corrupted_media.cpp
     ../src/playback/MpvPlaybackEngine.cpp
+    ../src/platform/PlatformScreensaver.cpp
     ../src/network/UrlValidator.cpp
     ../src/settings/SettingsManager.cpp
     ../src/core/Logger.cpp
@@ -601,6 +630,7 @@ add_test(NAME CorruptedMediaTest COMMAND CorruptedMediaTest)
 add_executable(TelemetryBenchmarkTest
     unit/test_telemetry_benchmark.cpp
     ../src/playback/MpvPlaybackEngine.cpp
+    ../src/platform/PlatformScreensaver.cpp
     ../src/network/UrlValidator.cpp
     ../src/core/Logger.cpp
 )
@@ -631,6 +661,7 @@ add_executable(SubsystemHardeningTest
     ../src/playlist/DplPlaylistParser.cpp
     ../src/playlist/ResumeStore.cpp
     ../src/playback/MpvPlaybackEngine.cpp
+    ../src/platform/PlatformScreensaver.cpp
     ../src/subtitles/SubtitleManager.cpp
     ../src/input/ActionManager.cpp
     ../src/network/UrlValidator.cpp

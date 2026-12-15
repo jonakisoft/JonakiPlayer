@@ -4,6 +4,13 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPushButton>
+#include <QFileDialog>
+#include <QFile>
+#include <QFileInfo>
+#include <QTextStream>
+#include <QHideEvent>
+#include <QShowEvent>
+#include <QScrollBar>
 #include <QGuiApplication>
 #include <QClipboard>
 #include <QFont>
@@ -33,7 +40,11 @@ MediaInfoDialog::MediaInfoDialog(IPlaybackEngine* engine, QWidget* parent)
     if (auto m = ThemeManager::instance().activeModel()) {
         applyTheme(*m);
     }
+    m_refreshTimer = new QTimer(this);
+    m_refreshTimer->setInterval(1000);
+    connect(m_refreshTimer, &QTimer::timeout, this, &MediaInfoDialog::refresh);
     refresh();
+    m_refreshTimer->start();
 }
 
 void MediaInfoDialog::setupUi() {
@@ -63,7 +74,10 @@ void MediaInfoDialog::setupUi() {
 
     auto* btnRow = new QHBoxLayout();
     auto* btnCopy = new QPushButton("Copy All", this);
+    auto* btnSave = new QPushButton("Save .txt...", this);
     auto* btnRefresh = new QPushButton("Refresh", this);
+    m_chkAutoRefresh = new QCheckBox("Live (1s)", this);
+    m_chkAutoRefresh->setChecked(true);
     auto* btnClose = new QPushButton("Close", this);
     btnClose->setDefault(true);
 
@@ -73,11 +87,29 @@ void MediaInfoDialog::setupUi() {
                            m_txtMetadata->toPlainText();
         QGuiApplication::clipboard()->setText(combined);
     });
+    connect(btnSave, &QPushButton::clicked, this, [this]() {
+        QString outPath = QFileDialog::getSaveFileName(this, "Save Media Information", "mediainfo.txt", "Text Files (*.txt)");
+        if (outPath.isEmpty()) return;
+        QFile f(outPath);
+        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+            QTextStream out(&f);
+            out << m_txtOverview->toPlainText() << "\n\n"
+                << m_txtStreams->toPlainText() << "\n\n"
+                << m_txtMetadata->toPlainText() << "\n";
+        }
+    });
     connect(btnRefresh, &QPushButton::clicked, this, &MediaInfoDialog::refresh);
+    connect(m_chkAutoRefresh, &QCheckBox::toggled, this, [this](bool on) {
+        if (!m_refreshTimer) return;
+        if (on) m_refreshTimer->start();
+        else m_refreshTimer->stop();
+    });
     connect(btnClose, &QPushButton::clicked, this, &QDialog::accept);
 
     btnRow->addWidget(btnCopy);
+    btnRow->addWidget(btnSave);
     btnRow->addWidget(btnRefresh);
+    btnRow->addWidget(m_chkAutoRefresh);
     btnRow->addStretch();
     btnRow->addWidget(btnClose);
     root->addLayout(btnRow);
@@ -110,6 +142,11 @@ void MediaInfoDialog::refresh() {
     ov += QString("Resolution:       %1 x %2\n").arg(info.videoWidth).arg(info.videoHeight);
     ov += QString("Frame Rate:       %1 fps\n").arg(info.fps > 0.0 ? QString::number(info.fps, 'f', 3) : "-");
     ov += QString("Pixel Format:     %1\n").arg(info.pixelFormat.empty() ? "-" : QString::fromStdString(info.pixelFormat));
+    ov += QString("Colorimetry/HDR:  Primaries=%1, Gamma=%2, Matrix=%3%4\n")
+              .arg(info.colorPrimaries.empty() ? "-" : QString::fromStdString(info.colorPrimaries))
+              .arg(info.colorGamma.empty() ? "-" : QString::fromStdString(info.colorGamma))
+              .arg(info.colorMatrix.empty() ? "-" : QString::fromStdString(info.colorMatrix))
+              .arg(info.hdrSigPeak > 0.0 ? QString(", Peak=%1").arg(info.hdrSigPeak, 0, 'f', 2) : QString());
     ov += QString("Video Bitrate:    %1\n").arg(info.videoBitrate > 0 ? QString::number(info.videoBitrate / 1000) + " kbps" : "-");
     ov += QString("Hardware Decoder: %1 (Requested: %2)\n").arg(
         info.hwdecCurrent.empty() ? "no" : QString::fromStdString(info.hwdecCurrent),
@@ -117,14 +154,35 @@ void MediaInfoDialog::refresh() {
     ov += "\n--- Audio ---\n";
     ov += QString("Audio Codec:      %1\n").arg(info.audioCodec.empty() ? "-" : QString::fromStdString(info.audioCodec));
     ov += QString("Sample Rate:      %1 Hz\n").arg(info.audioSampleRate);
-    ov += QString("Channels:         %1\n").arg(info.audioChannels);
+    ov += QString("Channels / Layout:%1 (%2)\n")
+              .arg(info.audioChannels)
+              .arg(info.audioChannelLayout.empty() ? "-" : QString::fromStdString(info.audioChannelLayout));
     ov += QString("Sample Format:    %1\n").arg(info.audioFormat.empty() ? "-" : QString::fromStdString(info.audioFormat));
     ov += QString("Audio Bitrate:    %1\n").arg(info.audioBitrate > 0 ? QString::number(info.audioBitrate / 1000) + " kbps" : "-");
+    ov += "\n--- Active Filters & Shaders ---\n";
+    std::string vfStr = m_engine->getActiveVideoFilterString();
+    std::string afStr = m_engine->getActiveAudioFilterString();
+    auto shaders = m_engine->getGlslShaders();
+    QStringList shaderNames;
+    for (const auto& s : shaders) shaderNames.append(QFileInfo(QString::fromStdString(s)).fileName());
+    ov += QString("Video Filters:    %1\n").arg(vfStr.empty() ? "(None)" : QString::fromStdString(vfStr));
+    ov += QString("Audio Filters:    %1\n").arg(afStr.empty() ? "(None)" : QString::fromStdString(afStr));
+    ov += QString("GLSL Shaders:     %1\n").arg(shaderNames.isEmpty() ? "(None)" : shaderNames.join(", "));
     ov += "\n--- Telemetry ---\n";
-    ov += QString("A/V Sync:         %1\n").arg(tel.avsyncValid ? QString::number(tel.avsync, 'f', 4) + " s" : "N/A");
-    ov += QString("Dropped Frames:   Decoder=%1, VO=%2, Mistimed=%3\n")
-              .arg(tel.decoderDropFrameCount).arg(tel.voDropFrameCount).arg(tel.mistimedFrameCount);
-    m_txtOverview->setPlainText(ov);
+    ov += QString("A/V Sync:         %1 (Cum. Change: %2)\n")
+              .arg(tel.avsyncValid ? QString::number(tel.avsync, 'f', 4) + " s" : "N/A")
+              .arg(tel.totalAvsyncChangeValid ? QString::number(tel.totalAvsyncChange, 'f', 4) + " s" : "N/A");
+    ov += QString("Dropped Frames:   Decoder=%1, VO=%2, Mistimed=%3, Delayed=%4\n")
+              .arg(tel.decoderDropFrameCount).arg(tel.voDropFrameCount)
+              .arg(tel.mistimedFrameCount).arg(tel.delayedFrameCount);
+    auto applyIfChanged = [](QPlainTextEdit* edit, QString& cache, const QString& nextText) {
+        if (!edit || cache == nextText) return;
+        cache = nextText;
+        int vPos = edit->verticalScrollBar() ? edit->verticalScrollBar()->value() : 0;
+        edit->setPlainText(nextText);
+        if (edit->verticalScrollBar()) edit->verticalScrollBar()->setValue(vPos);
+    };
+    applyIfChanged(m_txtOverview, m_lastOverview, ov);
 
     QString st;
     st += QString("Total Tracks: %1\n\n").arg(tracks.size());
@@ -146,7 +204,7 @@ void MediaInfoDialog::refresh() {
                       .arg(QString::fromStdString(ch.title));
         }
     }
-    m_txtStreams->setPlainText(st);
+    applyIfChanged(m_txtStreams, m_lastStreams, st);
 
     QString md;
     if (info.metadata.empty()) {
@@ -156,7 +214,22 @@ void MediaInfoDialog::refresh() {
             md += QString("%1: %2\n").arg(QString::fromStdString(kv.first), QString::fromStdString(kv.second));
         }
     }
-    m_txtMetadata->setPlainText(md);
+    applyIfChanged(m_txtMetadata, m_lastMetadata, md);
+}
+
+void MediaInfoDialog::hideEvent(QHideEvent* event) {
+    if (m_refreshTimer && m_refreshTimer->isActive()) {
+        m_refreshTimer->stop();
+    }
+    QDialog::hideEvent(event);
+}
+
+void MediaInfoDialog::showEvent(QShowEvent* event) {
+    QDialog::showEvent(event);
+    refresh();
+    if (m_refreshTimer && m_chkAutoRefresh && m_chkAutoRefresh->isChecked() && !m_refreshTimer->isActive()) {
+        m_refreshTimer->start();
+    }
 }
 
 void MediaInfoDialog::applyTheme(const SkinThemeModel& model) {

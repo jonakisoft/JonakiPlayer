@@ -1,5 +1,6 @@
 #include "VideoPreferencesPage.h"
 #include "../../playback/IPlaybackEngine.h"
+#include "../../platform/PlatformSystemInfo.h"
 #include "../../settings/SettingsTransaction.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -62,9 +63,12 @@ void VideoPreferencesPage::setupUi() {
     m_cmbAspectRatio->addItems({"Default", "16:9", "4:3", "16:10", "1:1", "1.85:1", "2.35:1"});
     m_cmbDeinterlaceMode = new QComboBox(grp0);
     m_cmbDeinterlaceMode->addItems({"off", "auto", "on"});
+    m_cmbDeinterlaceMethod = new QComboBox(grp0);
+    m_cmbDeinterlaceMethod->addItems({"Auto (Default)", "Yadif", "Bwdif", "Bob (2x)"});
 
     f0->addRow("Default Aspect Ratio:", m_cmbAspectRatio);
     f0->addRow("Deinterlace Mode:", m_cmbDeinterlaceMode);
+    f0->addRow("Deinterlace Algorithm:", m_cmbDeinterlaceMethod);
     l0->addWidget(grp0);
     l0->addStretch();
 
@@ -78,33 +82,32 @@ void VideoPreferencesPage::setupUi() {
     auto* grp1 = new QGroupBox("Hardware Accelerated Decoding & Renderer", page1);
     auto* f1 = new QFormLayout(grp1);
     m_cmbHwDec = new QComboBox(grp1);
-#if defined(Q_OS_WIN)
-    m_cmbHwDec->addItems({
-        "auto-safe (Default Safe Auto)",
-        "d3d11va-copy (Direct3D11 Copy-Back)",
-        "d3d11va (Direct3D11 Native)",
-        "dxva2-copy (DXVA2 Copy-Back)",
-        "dxva2 (DXVA2 Native)",
-        "no (Software Decoding)"
-    });
-#else
-    m_cmbHwDec->addItems({
-        "auto-safe (Default Safe Auto)",
-        "vaapi-copy (VA-API Copy-Back)",
-        "vaapi (VA-API Native)",
-        "nvdec-copy (NVIDIA NVDEC Copy-Back)",
-        "nvdec (NVIDIA NVDEC Native)",
-        "no (Software Decoding)"
-    });
-#endif
+    m_cmbHwDec->addItems(PlatformSystemInfo::supportedHwDecoders());
 
     m_cmbColorRange = new QComboBox(grp1);
     m_cmbColorRange->addItems({"Auto", "Limited (16-235)", "Full (0-255)"});
+    m_cmbColorSpace = new QComboBox(grp1);
+    m_cmbColorSpace->addItems({"Auto", "BT.709", "BT.601", "BT.2020"});
+    m_cmbScaler = new QComboBox(grp1);
+    m_cmbScaler->addItems({"Auto (Spline36)", "Bilinear", "Bicubic", "Spline36", "Lanczos", "EWA Lanczos"});
+    m_cmbToneMapping = new QComboBox(grp1);
+    m_cmbToneMapping->addItems({"auto", "bt.2390", "hable", "mobius", "reinhard", "clip"});
+    m_spnTargetPeak = new QSpinBox(grp1);
+    m_spnTargetPeak->setRange(0, 4000);
+    m_spnTargetPeak->setSingleStep(50);
+    m_spnTargetPeak->setSpecialValueText("Auto");
+    m_spnTargetPeak->setSuffix(" nits");
+    m_chkIccProfileAuto = new QCheckBox("Enable display ICC color gamut auto-correction", grp1);
     m_lblActiveHwdec = new QLabel("Active hardware decoder: None (Software)", grp1);
     m_lblActiveHwdec->setStyleSheet("color: #80c080; font-weight: bold;");
 
     f1->addRow("Hardware Decoding Profile:", m_cmbHwDec);
     f1->addRow("Output Color Range:", m_cmbColorRange);
+    f1->addRow("Output Color Space:", m_cmbColorSpace);
+    f1->addRow("Video Resizer / Scaler:", m_cmbScaler);
+    f1->addRow("HDR Tone Mapping Algorithm:", m_cmbToneMapping);
+    f1->addRow("HDR Target Display Peak:", m_spnTargetPeak);
+    f1->addRow("", m_chkIccProfileAuto);
     f1->addRow("Decoder Status:", m_lblActiveHwdec);
     l1->addWidget(grp1);
     l1->addStretch();
@@ -183,8 +186,14 @@ void VideoPreferencesPage::setupUi() {
     // Signals
     connect(m_cmbAspectRatio, &QComboBox::currentIndexChanged, this, &VideoPreferencesPage::markDirty);
     connect(m_cmbDeinterlaceMode, &QComboBox::currentIndexChanged, this, &VideoPreferencesPage::markDirty);
+    connect(m_cmbDeinterlaceMethod, &QComboBox::currentIndexChanged, this, &VideoPreferencesPage::markDirty);
     connect(m_cmbHwDec, &QComboBox::currentIndexChanged, this, &VideoPreferencesPage::markDirty);
     connect(m_cmbColorRange, &QComboBox::currentIndexChanged, this, &VideoPreferencesPage::markDirty);
+    connect(m_cmbColorSpace, &QComboBox::currentIndexChanged, this, &VideoPreferencesPage::markDirty);
+    connect(m_cmbScaler, &QComboBox::currentIndexChanged, this, &VideoPreferencesPage::markDirty);
+    connect(m_cmbToneMapping, &QComboBox::currentIndexChanged, this, &VideoPreferencesPage::markDirty);
+    connect(m_spnTargetPeak, &QSpinBox::valueChanged, this, &VideoPreferencesPage::markDirty);
+    connect(m_chkIccProfileAuto, &QCheckBox::toggled, this, &VideoPreferencesPage::markDirty);
     connect(m_cmbResizeMethod, &QComboBox::currentIndexChanged, this, &VideoPreferencesPage::markDirty);
     connect(m_chkCorrectAspectOnCapture, &QCheckBox::toggled, this, &VideoPreferencesPage::markDirty);
 }
@@ -199,6 +208,7 @@ void VideoPreferencesPage::showSubPage(int subPageIndex) {
 void VideoPreferencesPage::loadFrom(const SettingsTransaction& tx) {
     m_cmbAspectRatio->setCurrentText(QString::fromStdString(tx.getString("Video", "AspectRatio", "Default")));
     m_cmbDeinterlaceMode->setCurrentText(QString::fromStdString(tx.getString("Video", "DeinterlaceMode", "off")));
+    m_cmbDeinterlaceMethod->setCurrentText(QString::fromStdString(tx.getString("Video", "DeinterlaceMethod", "Auto (Default)")));
 
     std::string hwdec = tx.getString("Video", "HwDec", "auto-safe");
     for (int i = 0; i < m_cmbHwDec->count(); ++i) {
@@ -209,6 +219,11 @@ void VideoPreferencesPage::loadFrom(const SettingsTransaction& tx) {
     }
 
     m_cmbColorRange->setCurrentText(QString::fromStdString(tx.getString("Video", "ColorRange", "Auto")));
+    m_cmbColorSpace->setCurrentText(QString::fromStdString(tx.getString("Video", "OutputColorSpace", "Auto")));
+    m_cmbScaler->setCurrentText(QString::fromStdString(tx.getString("Video", "Scaler", "Auto (Spline36)")));
+    m_cmbToneMapping->setCurrentText(QString::fromStdString(tx.getString("Video", "ToneMapping", "auto")));
+    m_spnTargetPeak->setValue(tx.getInt("Video", "TargetPeak", 0));
+    m_chkIccProfileAuto->setChecked(tx.getBool("Video", "IccProfileAuto", false));
     m_sldBrightness->setValue(tx.getInt("Video", "Brightness", 0));
     m_sldContrast->setValue(tx.getInt("Video", "Contrast", 0));
     m_sldSaturation->setValue(tx.getInt("Video", "Saturation", 66));
@@ -223,6 +238,7 @@ void VideoPreferencesPage::loadFrom(const SettingsTransaction& tx) {
 void VideoPreferencesPage::saveTo(SettingsTransaction& tx) {
     tx.setString("Video", "AspectRatio", m_cmbAspectRatio->currentText().toStdString());
     tx.setString("Video", "DeinterlaceMode", m_cmbDeinterlaceMode->currentText().toStdString());
+    tx.setString("Video", "DeinterlaceMethod", m_cmbDeinterlaceMethod->currentText().toStdString());
     tx.setBool("Video", "Deinterlace", m_cmbDeinterlaceMode->currentText() != "off");
 
     QString hwText = m_cmbHwDec->currentText();
@@ -230,6 +246,11 @@ void VideoPreferencesPage::saveTo(SettingsTransaction& tx) {
     tx.setString("Video", "HwDec", hwCode.toStdString());
 
     tx.setString("Video", "ColorRange", m_cmbColorRange->currentText().toStdString());
+    tx.setString("Video", "OutputColorSpace", m_cmbColorSpace->currentText().toStdString());
+    tx.setString("Video", "Scaler", m_cmbScaler->currentText().toStdString());
+    tx.setString("Video", "ToneMapping", m_cmbToneMapping->currentText().toStdString());
+    tx.setInt("Video", "TargetPeak", m_spnTargetPeak->value());
+    tx.setBool("Video", "IccProfileAuto", m_chkIccProfileAuto->isChecked());
     tx.setInt("Video", "Brightness", m_sldBrightness->value());
     tx.setInt("Video", "Contrast", m_sldContrast->value());
     tx.setInt("Video", "Saturation", m_sldSaturation->value());
@@ -245,8 +266,14 @@ void VideoPreferencesPage::resetToDefaults(SettingsTransaction& tx) {
     tx.setString("Video", "AspectRatio", "Default");
     tx.setBool("Video", "Deinterlace", false);
     tx.setString("Video", "DeinterlaceMode", "off");
+    tx.setString("Video", "DeinterlaceMethod", "Auto (Default)");
     tx.setString("Video", "HwDec", "auto-safe");
     tx.setString("Video", "ColorRange", "Auto");
+    tx.setString("Video", "OutputColorSpace", "Auto");
+    tx.setString("Video", "Scaler", "Auto (Spline36)");
+    tx.setString("Video", "ToneMapping", "auto");
+    tx.setInt("Video", "TargetPeak", 0);
+    tx.setBool("Video", "IccProfileAuto", false);
     tx.setInt("Video", "Brightness", 0);
     tx.setInt("Video", "Contrast", 0);
     tx.setInt("Video", "Saturation", 66);

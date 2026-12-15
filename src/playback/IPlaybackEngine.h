@@ -26,6 +26,7 @@ struct TrackInfo {
     std::string language;
     std::string codec;
     bool selected = false;
+    bool external = false;
 };
 
 struct ChapterInfo {
@@ -39,6 +40,24 @@ struct AudioDeviceInfo {
     std::string description;
 };
 
+struct AudioEffects {
+    bool crystal = false;
+    bool noiseReduction = false;
+    bool echo = false;
+    bool voiceRemoval = false;
+    bool voiceEmphasis = false;
+    bool swapStereo = false;
+    int channelMode = 0; // 0=Stereo/Both, 1=Left Only, 2=Right Only
+};
+
+struct VideoEffects {
+    bool soften = false;
+    bool sharpen = false;
+    bool deblock = false;
+    bool denoise3d = false;
+    bool autoLevels = false;
+};
+
 struct MediaDetailedInfo {
     std::string filePath;
     std::string fileFormat;
@@ -50,11 +69,16 @@ struct MediaDetailedInfo {
     int videoHeight = 0;
     double fps = 0.0;
     std::string pixelFormat;
+    std::string colorPrimaries;
+    std::string colorGamma;
+    std::string colorMatrix;
+    double hdrSigPeak = 0.0;
     int64_t videoBitrate = 0;
     std::string hwdecCurrent;
     std::string audioCodec;
     int audioSampleRate = 0;
     int audioChannels = 0;
+    std::string audioChannelLayout;
     std::string audioFormat;
     int64_t audioBitrate = 0;
     std::vector<std::pair<std::string, std::string>> metadata;
@@ -177,9 +201,11 @@ public:
     virtual void loadExternalSubtitle(const std::string& subPath) = 0;
     virtual void setSubtitleVisibility(bool visible) = 0;
     virtual bool isSubtitleVisible() const = 0;
+    virtual std::string getCurrentSubtitleText() const { return ""; }
 
     // --- On-Screen Display (OSD) ---
-    virtual void showOsdMessage(const std::string& text, int durationMs = 1500) = 0;
+    virtual void showOsdMessage(const std::string& text, int durationMs = -1) = 0;
+    virtual void setDefaultOsdDurationMs(int durationMs) { (void)durationMs; }
     virtual void setOsdColors(const std::string& osdColor, const std::string& osdBorderColor) {
         (void)osdColor;
         (void)osdBorderColor;
@@ -231,10 +257,17 @@ public:
     virtual bool getVideoDimensions(int& width, int& height) const {
         width = 0; height = 0; return false;
     }
+    virtual bool getVideoDisplayDimensions(int& width, int& height) const {
+        return getVideoDimensions(width, height);
+    }
     virtual void setVideoRotation(int degrees) { (void)degrees; }
     virtual int getVideoRotation() const { return 0; }
     virtual void setAutoRotate(bool enabled) { (void)enabled; }
     virtual void setColorRange(const std::string& range) { (void)range; }
+    virtual void setVideoResizeMethod(const std::string& method) { (void)method; }
+    virtual void setDemuxer(const std::string& demuxer) { (void)demuxer; }
+    virtual void setAudioDecoderProfile(const std::string& profile) { (void)profile; }
+    virtual void setSubtitleLanguagePriority(const std::string& langs) { (void)langs; }
     virtual void setNetworkCacheKb(int kb) { (void)kb; }
     virtual void setDecoderThreads(int threads) { (void)threads; }
     virtual void setPreventScreenSaver(bool prevent) { (void)prevent; }
@@ -245,9 +278,52 @@ public:
         (void)bold; (void)italic; (void)opaqueBox; (void)shadowOffset; (void)renderInMargins;
     }
     virtual void setSubtitleMargin(int verticalPercent) { (void)verticalPercent; }
+    virtual void setSubtitleAlignment(const std::string& alignX) { (void)alignX; }
+    virtual void setSecondarySubtitlePos(int verticalPercent) { (void)verticalPercent; }
+    virtual void setSubtitleCodepage(const std::string& codepage) { (void)codepage; }
+    virtual void setSubtitleAssOverride(const std::string& mode) { (void)mode; }
+    virtual void setSubtitleBottomMarginRatio(double ratio) { (void)ratio; }
+    virtual double getSubtitleBottomMarginRatio() const { return 0.0; }
+    virtual void setKeepSyncAcrossFiles(bool keepAudio, bool keepSub) { (void)keepAudio; (void)keepSub; }
+    virtual void setExtendCropPreset(const std::string& preset) { (void)preset; }
+    virtual std::string getExtendCropPreset() const { return "Off"; }
+    virtual void setCustomExtendCrop(int top, int bottom, int left, int right, bool extendMode) {
+        (void)top; (void)bottom; (void)left; (void)right; (void)extendMode;
+    }
+    virtual void getCustomExtendCrop(int& top, int& bottom, int& left, int& right, bool& extendMode) const {
+        top = bottom = left = right = 0; extendMode = false;
+    }
+    virtual void setVr360Enabled(bool enabled) { (void)enabled; }
+    virtual bool isVr360Enabled() const { return false; }
+    virtual void setVr360View(double yawDeg, double pitchDeg, double fovDeg) {
+        (void)yawDeg; (void)pitchDeg; (void)fovDeg;
+    }
+    virtual void getVr360View(double& yawDeg, double& pitchDeg, double& fovDeg) const {
+        yawDeg = 0.0; pitchDeg = 0.0; fovDeg = 90.0;
+    }
+    virtual void setStereo3DMode(const std::string& mode) { (void)mode; }
+    virtual std::string getStereo3DMode() const { return "Off"; }
+    virtual void setHdrToneMapping(const std::string& algo, int targetPeak, bool iccAuto) {
+        (void)algo; (void)targetPeak; (void)iccAuto;
+    }
+    virtual void setDeinterlaceMethod(const std::string& method) { (void)method; }
+    virtual void setVideoScaler(const std::string& scaler) { (void)scaler; }
+    virtual void setOutputColorSpace(const std::string& colorspace) { (void)colorspace; }
+    virtual void setVideoEffects(const VideoEffects& fx) { (void)fx; }
+    virtual VideoEffects getVideoEffects() const { return {}; }
+    virtual void setAudioPreampDb(double db) { (void)db; }
+    virtual double getAudioPreampDb() const { return 0.0; }
+    virtual void setAudioPitchCorrection(bool enabled) { (void)enabled; }
+    virtual bool isAudioPitchCorrectionEnabled() const { return true; }
+    virtual void setAudioOutputSampleRate(int hz) { (void)hz; }
+    virtual int getAudioOutputSampleRate() const { return 0; }
     virtual void setNormalizerParams(double targetPeak, int maxGainDb) {
         (void)targetPeak; (void)maxGainDb;
     }
+    virtual void setAudioNormalizationMethod(const std::string& method) { (void)method; }
+    virtual std::string getAudioNormalizationMethod() const { return "dynaudnorm"; }
+    virtual void setAudioMeteringEnabled(bool enabled) { (void)enabled; }
+    virtual double getAudioLevelNormalized() const { return 0.0; }
 
     // --- Audio Output Routing & Passthrough ---
     virtual std::vector<AudioDeviceInfo> getAudioDevices() const { return {}; }
@@ -257,6 +333,10 @@ public:
         (void)channels; (void)expandStereo;
     }
     virtual void setAudioPassthrough(bool enabled) { (void)enabled; }
+    virtual void setAudioEffects(const AudioEffects& fx) { (void)fx; }
+    virtual AudioEffects getAudioEffects() const { return {}; }
+    virtual std::string getActiveAudioFilterString() const { return ""; }
+    virtual std::string getActiveVideoFilterString() const { return ""; }
 
     // --- HTTP Headers, Video Transforms, Shaders & Recording ---
     virtual void setHttpOptions(const std::string& userAgent, const std::string& referer, const std::string& headers) {
@@ -270,9 +350,18 @@ public:
     virtual double getVideoScaleY() const { return 1.0; }
     virtual void setGlslShaders(const std::vector<std::string>& shaderPaths) { (void)shaderPaths; }
     virtual std::vector<std::string> getGlslShaders() const { return {}; }
+    virtual void setGlslShaderStacks(const std::vector<std::string>& preResize, const std::vector<std::string>& postResize) {
+        std::vector<std::string> merged = preResize;
+        merged.insert(merged.end(), postResize.begin(), postResize.end());
+        setGlslShaders(merged);
+    }
+    virtual std::vector<std::string> getPreResizeShaders() const { return {}; }
+    virtual std::vector<std::string> getPostResizeShaders() const { return getGlslShaders(); }
     virtual bool startRecording(const std::string& outputPath) { (void)outputPath; return false; }
+    virtual bool startAudioRecording(const std::string& outputPath) { return startRecording(outputPath); }
     virtual void stopRecording() {}
     virtual bool isRecording() const { return false; }
+    virtual bool isAudioOnlyRecording() const { return false; }
 
     // --- Hardware Decoding Introspection & Configuration ---
     virtual void setHwdecProfile(const std::string& profile) = 0; // "auto-safe", "d3d11va", "d3d11va-copy", "dxva2", "dxva2-copy", "no"
@@ -291,6 +380,15 @@ public:
     virtual double getLoopPointB() const = 0; // -1.0 if unset
     virtual bool isLoopActive() const = 0;
     virtual void toggleLoop() = 0;
+    virtual void setLoopRepeatCount(int count) { (void)count; }
+    virtual int getLoopRepeatCount() const { return 0; }
+    virtual int getLoopCompletedCount() const { return 0; }
+    virtual void setLoopRange(double startSec, double endSec, int repeatCount = 0) {
+        setLoopPointA(startSec);
+        setLoopPointB(endSec);
+        setLoopRepeatCount(repeatCount);
+    }
+    virtual void shiftLoopRange(double deltaSec) { (void)deltaSec; }
 
     // --- TLS / HTTPS Security ---
     virtual void setTlsCaFile(const std::string& path) { (void)path; }

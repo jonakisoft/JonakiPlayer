@@ -56,6 +56,8 @@ private:
     bool m_tooltipsEnabled = true;
 
     ThemePalette m_palette;
+    SpriteSlice m_bgSlice;
+    QImage m_bgAtlas;
 };
 
 } // namespace Jonaki

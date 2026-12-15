@@ -54,6 +54,7 @@ signals:
     void wheelScrolled(int angleDeltaY);
     void ctrlWheelScrolled(int angleDeltaY);
     void mouseMoved();
+    void windowDragged();
 
 protected:
     void initializeGL() override;
@@ -71,7 +72,13 @@ private:
 
     MpvPlaybackEngine* m_engine = nullptr;
     QPoint m_pressGlobalPos;
+    QPoint m_vrLastPos;
     QPoint m_windowDragStartPos;
+    Qt::KeyboardModifiers m_dragModifiers{Qt::NoModifier};
+    double m_dragStartPanX{0.0};
+    double m_dragStartPanY{0.0};
+    double m_dragStartZoom{0.0};
+    int m_dragStartSubMargin{90};
     bool m_leftPressed = false;
     bool m_didDragMove = false;
     bool m_suppressNextClick = false;

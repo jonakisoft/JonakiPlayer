@@ -1,5 +1,6 @@
 #include "SettingsManager.h"
 #include "../core/Logger.h"
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <algorithm>
@@ -25,35 +26,157 @@ void SettingsManager::resetToDefaults() {
     m_settings.clear();
 
     // Default PotPlayer-like values
+    m_settings[makeKey("General", "SnapToEdge")] = true;
+    m_settings[makeKey("General", "ShowTooltips")] = true;
+    m_settings[makeKey("General", "StoreIniFile")] = true;
+    m_settings[makeKey("General", "PauseOnFocusLost")] = false;
+    m_settings[makeKey("General", "PauseOnMinimize")] = true;
+    m_settings[makeKey("General", "AutoRotate")] = true;
+    m_settings[makeKey("General", "MultipleInstances")] = false;
+    m_settings[makeKey("General", "TrayBehavior")] = 0;
+    m_settings[makeKey("General", "Theme")] = std::string("default_dark");
+
     m_settings[makeKey("Window", "Width")] = 960;
     m_settings[makeKey("Window", "Height")] = 540;
-    m_settings[makeKey("Window", "RememberPosition")] = true;
     m_settings[makeKey("Window", "OnTop")] = 0; // 0=Never, 1=Always, 2=While Playing
+    m_settings[makeKey("Window", "Opacity")] = 100;
+
+    m_settings[makeKey("Startup", "WindowSize")] = std::string("723x399 (PotPlayer Baseline)");
+    m_settings[makeKey("Startup", "RestorePosition")] = true;
+    m_settings[makeKey("Startup", "DefaultVolume")] = 100;
+
+    m_settings[makeKey("OSD", "ShowFilename")] = true;
+    m_settings[makeKey("OSD", "ShowPlaybackTime")] = true;
+    m_settings[makeKey("OSD", "ShowCodecInfo")] = false;
+    m_settings[makeKey("OSD", "DurationMs")] = 1500;
+    m_settings[makeKey("OSD", "HideDelayMs")] = 2500;
+    m_settings[makeKey("OSD", "FontName")] = std::string("Segoe UI");
+    m_settings[makeKey("OSD", "FontSize")] = 20;
+
+    m_settings[makeKey("Logo", "Type")] = std::string("Jonaki Default");
+    m_settings[makeKey("Logo", "ShowOnLoad")] = true;
+    m_settings[makeKey("Logo", "RandomOnLoad")] = false;
+    m_settings[makeKey("Logo", "CustomImagePath")] = std::string("");
+    m_settings[makeKey("Logo", "CustomBgColor")] = std::string("");
+
+    m_settings[makeKey("Mouse", "LeftSingleClick")] = std::string("Play/Pause");
+    m_settings[makeKey("Mouse", "LeftDoubleClick")] = std::string("Fullscreen");
+    m_settings[makeKey("Mouse", "MiddleClick")] = std::string("Fullscreen");
+    m_settings[makeKey("Mouse", "WheelAction")] = std::string("Volume");
+    m_settings[makeKey("Mouse", "PreventOutsideDrag")] = false;
+
+    m_settings[makeKey("Keyboard", "GlobalMediaKeys")] = true;
+
+    m_settings[makeKey("Playlist", "AutoHide")] = false;
+    m_settings[makeKey("Playback", "RestoreLastPlaylist")] = true;
 
     m_settings[makeKey("Playback", "Volume")] = 100;
     m_settings[makeKey("Playback", "Mute")] = false;
     m_settings[makeKey("Playback", "Speed")] = 1.0;
+    m_settings[makeKey("Playback", "SpeedStep")] = 0.1;
     m_settings[makeKey("Playback", "AutoResume")] = true;
-    m_settings[makeKey("Playback", "RepeatMode")] = 0; // 0=None, 1=Repeat One, 2=Repeat All
+    m_settings[makeKey("Playback", "RememberVideoPositions")] = true;
+    m_settings[makeKey("Playback", "RememberAudioPositions")] = true;
+    m_settings[makeKey("Playback", "KeepAudioSync")] = false;
+    m_settings[makeKey("Playback", "KeepSubSync")] = false;
+    m_settings[makeKey("Playback", "RecursiveFolderAdd")] = true;
+    m_settings[makeKey("Playback", "AutoAddSimilarFiles")] = true;
+    m_settings[makeKey("Playback", "PreventScreenSaver")] = true;
+    m_settings[makeKey("Playback", "JumpKeyframe")] = true;
+    m_settings[makeKey("Playback", "ShortJumpSec")] = 5;
+    m_settings[makeKey("Playback", "MediumJumpSec")] = 30;
+    m_settings[makeKey("Playback", "LongJumpSec")] = 60;
+    m_settings[makeKey("Playback", "MinResumeThresholdSec")] = 10;
+    m_settings[makeKey("Playback", "HideCursorDuringPlayback")] = true;
+    m_settings[makeKey("Playback", "RepeatMode")] = 0; // 0=None, 1=Repeat One, 2=Repeat All, 3=Shuffle
+    m_settings[makeKey("Playback", "FinishAction")] = 0;
+
+    m_settings[makeKey("Seekbar", "ShowChapters")] = true;
+    m_settings[makeKey("Seekbar", "ShowBookmarks")] = true;
+    m_settings[makeKey("Seekbar", "ShowTimeTooltip")] = true;
 
     m_settings[makeKey("Video", "AspectRatio")] = std::string("Default");
-    m_settings[makeKey("Video", "Deinterlace")] = false;
     m_settings[makeKey("Video", "DeinterlaceMode")] = std::string("off");
+    m_settings[makeKey("Video", "DeinterlaceMethod")] = std::string("Auto (Default)");
     m_settings[makeKey("Video", "HwDec")] = std::string("auto-safe");
+    m_settings[makeKey("Video", "ColorRange")] = std::string("Auto");
+    m_settings[makeKey("Video", "OutputColorSpace")] = std::string("Auto");
+    m_settings[makeKey("Video", "Scaler")] = std::string("Auto (Spline36)");
+    m_settings[makeKey("Video", "Brightness")] = 0;
+    m_settings[makeKey("Video", "Contrast")] = 0;
+    m_settings[makeKey("Video", "Saturation")] = 66;
+    m_settings[makeKey("Video", "Hue")] = 0;
+    m_settings[makeKey("Video", "ResizeMethod")] = std::string("Original");
+    m_settings[makeKey("Video", "ExtendCropPreset")] = std::string("Off");
+    m_settings[makeKey("Video", "CropTop")] = 0;
+    m_settings[makeKey("Video", "CropBottom")] = 0;
+    m_settings[makeKey("Video", "CropLeft")] = 0;
+    m_settings[makeKey("Video", "CropRight")] = 0;
+    m_settings[makeKey("Video", "CropExtendMode")] = false;
+    m_settings[makeKey("Video", "CorrectAspectOnCapture")] = true;
+    m_settings[makeKey("Video", "ToneMapping")] = std::string("auto");
+    m_settings[makeKey("Video", "TargetPeak")] = 0;
+    m_settings[makeKey("Video", "IccProfileAuto")] = false;
+    m_settings[makeKey("Video", "PreResizeShaders")] = std::string("");
+    m_settings[makeKey("Video", "PostResizeShaders")] = std::string("");
 
     m_settings[makeKey("Audio", "Normalization")] = false;
+    m_settings[makeKey("Audio", "NormMethod")] = std::string("dynaudnorm");
+    m_settings[makeKey("Audio", "NormTargetPeak")] = 0.95;
+    m_settings[makeKey("Audio", "NormMaxGain")] = 10;
     m_settings[makeKey("Audio", "EqualizerEnabled")] = false;
     m_settings[makeKey("Audio", "EqualizerBands")] = std::string("0;0;0;0;0;0;0;0;0;0");
     m_settings[makeKey("Audio", "AudioDelay")] = 0.0;
+    m_settings[makeKey("Audio", "OutputDevice")] = std::string("auto");
+    m_settings[makeKey("Audio", "SpeakerChannels")] = std::string("Stereo (2.0 channels)");
+    m_settings[makeKey("Audio", "ExpandStereo")] = false;
+    m_settings[makeKey("Audio", "PassThrough")] = false;
+    m_settings[makeKey("Audio", "PitchCorrection")] = true;
 
     m_settings[makeKey("Subtitles", "ShowSubtitles")] = true;
     m_settings[makeKey("Subtitles", "FontSize")] = 24;
-    m_settings[makeKey("Subtitles", "FontName")] = std::string("Arial");
+    m_settings[makeKey("Subtitles", "FontName")] = std::string("sans-serif");
+    m_settings[makeKey("Subtitles", "FontColor")] = std::string("#FFFFFFFF");
+    m_settings[makeKey("Subtitles", "BorderSize")] = 2;
+    m_settings[makeKey("Subtitles", "Bold")] = false;
+    m_settings[makeKey("Subtitles", "Italic")] = false;
+    m_settings[makeKey("Subtitles", "OpaqueBox")] = false;
+    m_settings[makeKey("Subtitles", "ShadowOffset")] = 1;
+    m_settings[makeKey("Subtitles", "RenderInMargins")] = true;
+    m_settings[makeKey("Subtitles", "VerticalMargin")] = 90;
+    m_settings[makeKey("Subtitles", "SecondaryPos")] = 5;
+    m_settings[makeKey("Subtitles", "DelayStep")] = 0.5;
+    m_settings[makeKey("Subtitles", "LanguagePriority")] = std::string("eng, ben");
+    m_settings[makeKey("Subtitles", "AutoLoadSameName")] = true;
+    m_settings[makeKey("Subtitles", "SearchSubfolders")] = true;
+    m_settings[makeKey("Subtitles", "Codepage")] = std::string("auto");
+    m_settings[makeKey("Subtitles", "AssOverride")] = std::string("no");
+
+    m_settings[makeKey("Filter", "Demuxer")] = std::string("Auto (Built-in libmpv / FFmpeg)");
+    m_settings[makeKey("Filter", "NetworkCacheKb")] = 8192;
+#if defined(_WIN32)
+    m_settings[makeKey("Filter", "VideoDecoderPriority")] = std::string("Hardware DXVA/D3D11 First (Auto Fallback)");
+#else
+    m_settings[makeKey("Filter", "VideoDecoderPriority")] = std::string("Hardware VA-API/NVDEC First (Auto Fallback)");
+#endif
+    m_settings[makeKey("Filter", "MultiThreadDecoding")] = true;
+    m_settings[makeKey("Filter", "AudioDecoderEngine")] = std::string("Built-in FFmpeg (Auto)");
+
+    m_settings[makeKey("Network", "StoreEnteredUrlsOnly")] = true;
+
+    m_settings[makeKey("Capture", "Format")] = std::string("png");
+    m_settings[makeKey("Capture", "Quality")] = 92;
+    m_settings[makeKey("Capture", "FilenameTemplate")] = std::string("%title%_%date%_%time%");
+    m_settings[makeKey("Skin", "TouchMode")] = false;
+}
+
+static std::filesystem::path utf8Path(const std::string& p) {
+    return std::filesystem::path(std::u8string_view(reinterpret_cast<const char8_t*>(p.data()), p.size()));
 }
 
 bool SettingsManager::loadFromFile(const std::string& filePath) {
     std::lock_guard<std::mutex> lock(m_mutex);
-    std::ifstream file(filePath);
+    std::ifstream file(utf8Path(filePath));
     if (!file.is_open()) {
         Logger::warning("Could not open settings file for reading: " + filePath);
         return false;
@@ -121,7 +244,7 @@ bool SettingsManager::loadFromFile(const std::string& filePath) {
 
 bool SettingsManager::saveToFile(const std::string& filePath) const {
     std::lock_guard<std::mutex> lock(m_mutex);
-    std::ofstream file(filePath);
+    std::ofstream file(utf8Path(filePath));
     if (!file.is_open()) {
         Logger::error("Could not open settings file for writing: " + filePath);
         return false;
@@ -199,6 +322,14 @@ double SettingsManager::getDouble(const std::string& section, const std::string&
 std::string SettingsManager::getString(const std::string& section, const std::string& key, const std::string& defaultValue) const {
     auto val = getValue(section, key, defaultValue);
     if (std::holds_alternative<std::string>(val)) return std::get<std::string>(val);
+    if (std::holds_alternative<bool>(val)) return std::get<bool>(val) ? "1" : "0";
+    if (std::holds_alternative<int>(val)) return std::to_string(std::get<int>(val));
+    if (std::holds_alternative<double>(val)) {
+        std::ostringstream oss;
+        oss.imbue(std::locale::classic());
+        oss << std::get<double>(val);
+        return oss.str();
+    }
     return defaultValue;
 }
 
@@ -216,6 +347,11 @@ void SettingsManager::setDouble(const std::string& section, const std::string& k
 
 void SettingsManager::setString(const std::string& section, const std::string& key, const std::string& val) {
     setValue(section, key, val);
+}
+
+std::unordered_map<std::string, SettingValue> SettingsManager::snapshotAll() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_settings;
 }
 
 } // namespace Jonaki

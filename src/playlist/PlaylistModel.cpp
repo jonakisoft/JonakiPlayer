@@ -105,6 +105,21 @@ void PlaylistModel::moveItem(int fromRow, int toRow) {
     endMoveRows();
 }
 
+void PlaylistModel::updateDuration(int row, int64_t durationMs) {
+    if (row < 0 || row >= static_cast<int>(m_items.size()) || durationMs <= 0) return;
+    if (m_items[row].durationMs == durationMs) return;
+    m_items[row].durationMs = durationMs;
+    QModelIndex idx = index(row, 0);
+    emit dataChanged(idx, idx, {DurationRole});
+}
+
+void PlaylistModel::updateTitle(int row, const std::string& title) {
+    if (row < 0 || row >= static_cast<int>(m_items.size())) return;
+    m_items[row].title = title;
+    QModelIndex idx = index(row, 0);
+    emit dataChanged(idx, idx, {Qt::DisplayRole, TitleRole});
+}
+
 void PlaylistModel::clear() {
     beginResetModel();
     m_items.clear();

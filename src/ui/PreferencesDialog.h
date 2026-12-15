@@ -45,6 +45,7 @@ public slots:
     void applySettings();
     void resetCurrentPage();
     void exportSettings();
+    void importSettings();
     void accept() override;
     void reject() override;
 
@@ -70,6 +71,7 @@ private:
     FilterControlPreferencesPage* m_filterPage = nullptr;
 
     QPushButton* m_btnReset = nullptr;
+    QPushButton* m_btnImport = nullptr;
     QPushButton* m_btnExport = nullptr;
     QPushButton* m_btnOk = nullptr;
     QPushButton* m_btnCancel = nullptr;

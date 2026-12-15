@@ -224,6 +224,189 @@ private slots:
         QVERIFY(controller.saveM3u(outM3u));
         QVERIFY(QFile::exists(outM3u));
     }
+
+    void testPlsAsxWplAndReconcileIndex() {
+        QTemporaryDir tmpDir;
+        QVERIFY(tmpDir.isValid());
+
+        QString plsPath = tmpDir.filePath("test.pls");
+        {
+            QFile f(plsPath);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+            f.write("[playlist]\nFile1=ep1.mkv\nTitle1=Episode 1\nLength1=120\nFile2=https://stream.example.org/ep2.m3u8\nNumberOfEntries=2\n");
+        }
+        MockPlaybackEngine engine;
+        QVERIFY(engine.initialize());
+        PlaylistController controller(&engine);
+        QVERIFY(controller.loadPls(plsPath));
+        QCOMPARE(controller.model()->rowCount(), 2);
+        QCOMPARE(QString::fromStdString(controller.model()->getItem(0)->title), QString("Episode 1"));
+        QCOMPARE(controller.model()->getItem(0)->durationMs, static_cast<int64_t>(120000));
+
+        QString asxPath = tmpDir.filePath("test.asx");
+        {
+            QFile f(asxPath);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+            f.write("<ASX version=\"3.0\"><ENTRY><TITLE>Radio Stream</TITLE><REF HREF=\"https://radio.example.org/live\"/></ENTRY></ASX>");
+        }
+        QVERIFY(controller.loadAsx(asxPath));
+        QCOMPARE(controller.model()->rowCount(), 1);
+        QCOMPARE(QString::fromStdString(controller.model()->getItem(0)->title), QString("Radio Stream"));
+
+        QString wplPath = tmpDir.filePath("test.wpl");
+        {
+            QFile f(wplPath);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+            f.write("<?wpl version=\"1.0\"?><smil><body><seq><media src=\"clipA.mp4\"/><media src=\"clipB.mp4\"/></seq></body></smil>");
+        }
+        QVERIFY(controller.loadWpl(wplPath));
+        QCOMPARE(controller.model()->rowCount(), 2);
+
+        controller.setCurrentIndexExplicit(1);
+        QCOMPARE(controller.currentIndex(), 1);
+        controller.model()->removeItem(0);
+        QCOMPARE(controller.currentIndex(), 0);
+    }
+
+    void testCueAndXspfParsingAndShuffleNoRepeat() {
+        QTemporaryDir tmpDir;
+        QVERIFY(tmpDir.isValid());
+        QString flacPath = tmpDir.filePath("album.flac");
+        {
+            QFile af(flacPath);
+            QVERIFY(af.open(QIODevice::WriteOnly));
+        }
+
+        QString cuePath = tmpDir.filePath("album.cue");
+        {
+            QFile cf(cuePath);
+            QVERIFY(cf.open(QIODevice::WriteOnly | QIODevice::Text));
+            cf.write("PERFORMER \"Artist\"\nFILE \"album.flac\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"Intro\"\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    TITLE \"Main Track\"\n    INDEX 01 01:30:00\n");
+        }
+        MockPlaybackEngine engine;
+        QVERIFY(engine.initialize());
+        PlaylistController controller(&engine);
+        QVERIFY(controller.loadCue(cuePath));
+        QCOMPARE(controller.model()->rowCount(), 2);
+        QCOMPARE(controller.model()->getItem(0)->startPosMs, static_cast<int64_t>(0));
+        QCOMPARE(controller.model()->getItem(0)->durationMs, static_cast<int64_t>(90000));
+        QCOMPARE(controller.model()->getItem(1)->startPosMs, static_cast<int64_t>(90000));
+        QCOMPARE(QString::fromStdString(controller.model()->getItem(1)->title), QString("Artist - Main Track"));
+
+        QString xspfPath = tmpDir.filePath("list.xspf");
+        {
+            QFile xf(xspfPath);
+            QVERIFY(xf.open(QIODevice::WriteOnly | QIODevice::Text));
+            xf.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?><playlist version=\"1\"><trackList><track><location>album.flac</location><title>Full Album</title><duration>240000</duration></track></trackList></playlist>");
+        }
+        QVERIFY(controller.loadXspf(xspfPath));
+        QCOMPARE(controller.model()->rowCount(), 1);
+        QCOMPARE(controller.model()->getItem(0)->durationMs, static_cast<int64_t>(240000));
+
+        // Shuffle with 2 items must never repeat currentIndex immediately
+        controller.loadCue(cuePath);
+        QVERIFY(controller.playIndex(0));
+        controller.setPlaybackOrder(PlaybackOrder::Shuffle);
+        QVERIFY(controller.playNext());
+        QCOMPARE(controller.currentIndex(), 1);
+    }
+
+    void testRound6CueOptionalTokenXspfDecodeAndSortedFolder() {
+        QTemporaryDir tmpDir;
+        QVERIFY(tmpDir.isValid());
+
+        QDir sub(tmpDir.path());
+        QVERIFY(sub.mkpath("subdir"));
+        {
+            QFile af1(tmpDir.filePath("subdir/track one.flac"));
+            QVERIFY(af1.open(QIODevice::WriteOnly));
+            QFile af2(tmpDir.filePath("z_last.mp4"));
+            QVERIFY(af2.open(QIODevice::WriteOnly));
+            QFile af3(tmpDir.filePath("a_first.mp4"));
+            QVERIFY(af3.open(QIODevice::WriteOnly));
+        }
+
+        // CUE FILE without trailing WAVE token
+        QString cuePath = tmpDir.filePath("notype.cue");
+        {
+            QFile cf(cuePath);
+            QVERIFY(cf.open(QIODevice::WriteOnly | QIODevice::Text));
+            cf.write("FILE \"subdir/track one.flac\"\n  TRACK 01 AUDIO\n    TITLE \"Solo\"\n    INDEX 01 00:05:00\n");
+        }
+        MockPlaybackEngine engine;
+        QVERIFY(engine.initialize());
+        PlaylistController controller(&engine);
+        QVERIFY(controller.loadCue(cuePath));
+        QCOMPARE(controller.model()->rowCount(), 1);
+        QCOMPARE(controller.model()->getItem(0)->startPosMs, static_cast<int64_t>(5000));
+
+        // XSPF with relative %20 percent-encoded path
+        QString xspfPath = tmpDir.filePath("encoded.xspf");
+        {
+            QFile xf(xspfPath);
+            QVERIFY(xf.open(QIODevice::WriteOnly | QIODevice::Text));
+            xf.write("<?xml version=\"1.0\"?><playlist version=\"1\"><trackList><track><location>subdir/track%20one.flac</location><title>Decoded Track</title></track></trackList></playlist>");
+        }
+        QVERIFY(controller.loadXspf(xspfPath));
+        QCOMPARE(controller.model()->rowCount(), 1);
+        QVERIFY(QFileInfo::exists(QString::fromStdString(controller.model()->getItem(0)->filePath)));
+
+        // Deterministic recursive folder sort (a_first.mp4 < subdir/track one.flac < z_last.mp4)
+        controller.model()->clear();
+        SettingsManager::instance().setBool("Playback", "RecursiveFolderAdd", true);
+        controller.addPath(tmpDir.path());
+        QVERIFY(controller.model()->rowCount() >= 3);
+        QString firstFile = QFileInfo(QString::fromStdString(controller.model()->getItem(0)->filePath)).fileName();
+        QCOMPARE(firstFile, QString("a_first.mp4"));
+    }
+
+    void testCueResumeIsolationAndRemainingDuration() {
+        QTemporaryDir tmpDir;
+        QVERIFY(tmpDir.isValid());
+        QString audioPath = tmpDir.filePath("album_r7.flac");
+        {
+            QFile af(audioPath);
+            QVERIFY(af.open(QIODevice::WriteOnly));
+            af.write("fake flac");
+        }
+        QString cuePath = tmpDir.filePath("album_r7.cue");
+        {
+            QFile cf(cuePath);
+            QVERIFY(cf.open(QIODevice::WriteOnly | QIODevice::Text));
+            cf.write("FILE \"album_r7.flac\" WAVE\n"
+                     "  TRACK 01 AUDIO\n"
+                     "    TITLE \"Track One\"\n"
+                     "    INDEX 01 00:05:00\n"
+                     "  TRACK 02 AUDIO\n"
+                     "    TITLE \"Track Two\"\n"
+                     "    INDEX 01 01:05:00\n");
+        }
+
+        ResumeStore::instance().savePosition(audioPath.toStdString(), 90000, 180000);
+
+        MockPlaybackEngine engine;
+        QVERIFY(engine.initialize());
+        PlaylistController controller(&engine);
+        SettingsManager::instance().setBool("Playback", "AutoResume", true);
+        QVERIFY(controller.loadCue(cuePath));
+        QCOMPARE(controller.model()->rowCount(), 2);
+
+        QVERIFY(controller.playIndex(0));
+        QCOMPARE(engine.getCurrentTime(), 5.0);
+
+        // Saving resume must not clobber underlying file's ResumeStore entry for CUE sub-tracks
+        engine.seek(25.0, true);
+        controller.saveCurrentResumePosition();
+        int64_t posMs = 0, durMs = 0;
+        QVERIFY(ResumeStore::instance().getPosition(audioPath.toStdString(), posMs, durMs));
+        QCOMPARE(posMs, static_cast<int64_t>(90000));
+
+        // Last CUE track duration update must subtract startPosMs (120000 - 65000 = 55000)
+        QVERIFY(controller.playIndex(1));
+        QCOMPARE(engine.getCurrentTime(), 65.0);
+        QCoreApplication::processEvents();
+        QCOMPARE(controller.model()->getItem(1)->durationMs, static_cast<int64_t>(55000));
+    }
 };
 
 QTEST_MAIN(TestPlaylist)

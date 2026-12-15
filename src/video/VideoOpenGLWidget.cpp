@@ -168,6 +168,14 @@ void VideoOpenGLWidget::mousePressEvent(QMouseEvent* event) {
         m_leftPressed = true;
         m_didDragMove = false;
         m_pressGlobalPos = event->globalPosition().toPoint();
+        m_vrLastPos = m_pressGlobalPos;
+        m_dragModifiers = event->modifiers();
+        if (m_engine) {
+            m_dragStartPanX = m_engine->getVideoPanX();
+            m_dragStartPanY = m_engine->getVideoPanY();
+            m_dragStartZoom = m_engine->getVideoZoom();
+        }
+        m_dragStartSubMargin = SettingsManager::instance().getInt("Subtitles", "VerticalMargin", 90);
         if (window()) {
             m_windowDragStartPos = window()->pos();
         }
@@ -204,6 +212,13 @@ void VideoOpenGLWidget::mouseDoubleClickEvent(QMouseEvent* event) {
 void VideoOpenGLWidget::wheelEvent(QWheelEvent* event) {
     int deltaY = event->angleDelta().y();
     if (deltaY != 0) {
+        if (m_engine && m_engine->isVr360Enabled() && !(event->modifiers() & Qt::ControlModifier)) {
+            double yaw = 0.0, pitch = 0.0, fov = 90.0;
+            m_engine->getVr360View(yaw, pitch, fov);
+            m_engine->setVr360View(yaw, pitch, std::clamp(fov - deltaY * 0.05, 35.0, 120.0));
+            event->accept();
+            return;
+        }
         if (event->modifiers() & Qt::ControlModifier) {
             emit ctrlWheelScrolled(deltaY);
         } else {
@@ -214,6 +229,48 @@ void VideoOpenGLWidget::wheelEvent(QWheelEvent* event) {
 }
 
 void VideoOpenGLWidget::mouseMoveEvent(QMouseEvent* event) {
+    if (m_leftPressed && (event->buttons() & Qt::LeftButton) && m_engine &&
+        !m_engine->isVr360Enabled() &&
+        ((m_dragModifiers & Qt::ControlModifier) || (m_dragModifiers & Qt::AltModifier))) {
+        QPoint curGlobal = event->globalPosition().toPoint();
+        if (!m_didDragMove && (curGlobal - m_pressGlobalPos).manhattanLength() >= QApplication::startDragDistance()) {
+            m_didDragMove = true;
+        }
+        if (m_didDragMove) {
+            const QPoint delta = curGlobal - m_pressGlobalPos;
+            if (m_dragModifiers & Qt::ControlModifier) {
+                const double wSpan = static_cast<double>(std::max(100, width()));
+                const double hSpan = static_cast<double>(std::max(100, height()));
+                const double px = std::clamp(m_dragStartPanX + (delta.x() / wSpan) * 1.5, -1.0, 1.0);
+                const double py = std::clamp(m_dragStartPanY + (delta.y() / hSpan) * 1.5, -1.0, 1.0);
+                m_engine->setVideoPan(px, py);
+            } else if (m_dragModifiers & Qt::AltModifier) {
+                if (std::abs(delta.x()) >= std::abs(delta.y())) {
+                    const double nextZoom = std::clamp(m_dragStartZoom + delta.x() * 0.004, -1.5, 3.0);
+                    m_engine->setVideoZoom(nextZoom);
+                } else {
+                    const int nextMargin = std::clamp(m_dragStartSubMargin + delta.y() / 3, 0, 150);
+                    SettingsManager::instance().setInt("Subtitles", "VerticalMargin", nextMargin);
+                    m_engine->setSubtitleMargin(nextMargin);
+                }
+            }
+            return;
+        }
+    }
+    if (m_leftPressed && (event->buttons() & Qt::LeftButton) && m_engine && m_engine->isVr360Enabled()) {
+        QPoint curGlobal = event->globalPosition().toPoint();
+        if (!m_didDragMove && (curGlobal - m_pressGlobalPos).manhattanLength() >= QApplication::startDragDistance()) {
+            m_didDragMove = true;
+        }
+        if (m_didDragMove) {
+            QPoint delta = curGlobal - m_vrLastPos;
+            m_vrLastPos = curGlobal;
+            double yaw = 0.0, pitch = 0.0, fov = 90.0;
+            m_engine->getVr360View(yaw, pitch, fov);
+            m_engine->setVr360View(yaw - delta.x() * 0.25, pitch + delta.y() * 0.25, fov);
+            return;
+        }
+    }
     if (m_leftPressed && (event->buttons() & Qt::LeftButton) && window() &&
         !window()->isMaximized() && !window()->isFullScreen() &&
         !SettingsManager::instance().getBool("Mouse", "PreventOutsideDrag", false)) {
@@ -227,6 +284,7 @@ void VideoOpenGLWidget::mouseMoveEvent(QMouseEvent* event) {
         }
         if (m_didDragMove) {
             window()->move(m_windowDragStartPos + (curGlobal - m_pressGlobalPos));
+            emit windowDragged();
             return;
         }
     }

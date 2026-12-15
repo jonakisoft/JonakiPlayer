@@ -6,6 +6,8 @@
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QGroupBox>
+#include <QInputDialog>
+#include <QMessageBox>
 #include <cmath>
 #include <sstream>
 
@@ -29,7 +31,10 @@ void AudioPreferencesPage::setPlaybackEngine(IPlaybackEngine* engine) {
 void AudioPreferencesPage::populateAudioDevices() {
     if (!m_cmbOutputDevice || !m_engine) return;
     QString currentData = m_cmbOutputDevice->currentData().toString();
-    if (currentData.isEmpty()) currentData = m_cmbOutputDevice->currentText();
+    if (currentData.isEmpty() || !m_pendingOutputDevice.isEmpty()) {
+        if (!m_pendingOutputDevice.isEmpty()) currentData = m_pendingOutputDevice;
+        else currentData = m_cmbOutputDevice->currentText();
+    }
     m_cmbOutputDevice->blockSignals(true);
     m_cmbOutputDevice->clear();
     m_cmbOutputDevice->addItem("Default (Auto)", "auto");
@@ -42,6 +47,10 @@ void AudioPreferencesPage::populateAudioDevices() {
     }
     int idx = m_cmbOutputDevice->findData(currentData);
     if (idx < 0) idx = m_cmbOutputDevice->findText(currentData, Qt::MatchContains);
+    if (idx < 0 && !currentData.isEmpty() && currentData != "auto") {
+        m_cmbOutputDevice->addItem(currentData, currentData);
+        idx = m_cmbOutputDevice->count() - 1;
+    }
     if (idx >= 0) m_cmbOutputDevice->setCurrentIndex(idx);
     m_cmbOutputDevice->blockSignals(false);
 }
@@ -81,9 +90,13 @@ void AudioPreferencesPage::setupUi() {
     auto* l1 = new QVBoxLayout(page1);
     l1->setContentsMargins(0, 0, 0, 0);
 
-    auto* grp1 = new QGroupBox("Dynamic Volume Normalizer (dynaudnorm)", page1);
+    auto* grp1 = new QGroupBox("Volume Normalization & Dynamics", page1);
     auto* f1 = new QFormLayout(grp1);
-    m_chkNormalization = new QCheckBox("Enable real-time dynamic volume normalization (Shift+N)", grp1);
+    m_chkNormalization = new QCheckBox("Enable real-time volume normalization (Shift+N)", grp1);
+    m_cmbNormMethod = new QComboBox(grp1);
+    m_cmbNormMethod->addItem("Dynamic Normalizer (dynaudnorm)", "dynaudnorm");
+    m_cmbNormMethod->addItem("EBU R128 Loudness (loudnorm)", "loudnorm");
+    m_cmbNormMethod->addItem("Dynamic Compressor (acompressor)", "acompressor");
     m_spnNormTargetPeak = new QDoubleSpinBox(grp1);
     m_spnNormTargetPeak->setRange(0.50, 1.00);
     m_spnNormTargetPeak->setSingleStep(0.05);
@@ -94,6 +107,7 @@ void AudioPreferencesPage::setupUi() {
     m_spnNormMaxGain->setSuffix(" dB");
 
     f1->addRow("", m_chkNormalization);
+    f1->addRow("Normalization Method:", m_cmbNormMethod);
     f1->addRow("Target Peak Level:", m_spnNormTargetPeak);
     f1->addRow("Maximum Gain Amplification:", m_spnNormMaxGain);
     l1->addWidget(grp1);
@@ -112,16 +126,18 @@ void AudioPreferencesPage::setupUi() {
     auto* topH = new QHBoxLayout();
     m_chkEqualizerEnabled = new QCheckBox("Enable 10-band graphic equalizer (Shift+E)", grp2);
     m_cmbEqPresets = new QComboBox(grp2);
-    for (const auto& pr : getBuiltinEqPresets()) {
-        m_cmbEqPresets->addItem(pr.name);
-    }
     m_btnResetEq = new QPushButton("Reset (0 dB)", grp2);
+    m_btnSaveEqPreset = new QPushButton("Save...", grp2);
+    m_btnDeleteEqPreset = new QPushButton("Delete", grp2);
     topH->addWidget(m_chkEqualizerEnabled);
     topH->addStretch();
     topH->addWidget(new QLabel("Preset:", grp2));
     topH->addWidget(m_cmbEqPresets);
+    topH->addWidget(m_btnSaveEqPreset);
+    topH->addWidget(m_btnDeleteEqPreset);
     topH->addWidget(m_btnResetEq);
     v2->addLayout(topH);
+    refreshEqPresets();
 
     auto* sliderH = new QHBoxLayout();
     const char* bandNames[] = {"31Hz", "62Hz", "125Hz", "250Hz", "500Hz", "1kHz", "2kHz", "4kHz", "8kHz", "16kHz"};
@@ -167,11 +183,30 @@ void AudioPreferencesPage::setupUi() {
     });
 
     connect(m_cmbEqPresets, &QComboBox::currentIndexChanged, this, [this](int idx) {
-        const auto& presets = getBuiltinEqPresets();
+        auto presets = getAllEqPresets();
         if (idx >= 0 && idx < static_cast<int>(presets.size())) {
             for (int i = 0; i < 10; ++i) {
                 m_eqSliders[i]->setValue(static_cast<int>(std::lround(presets[idx].bands[i])));
             }
+            markDirty();
+        }
+    });
+    connect(m_btnSaveEqPreset, &QPushButton::clicked, this, [this]() {
+        bool ok = false;
+        QString name = QInputDialog::getText(this, "Save Custom EQ Preset", "Preset name:", QLineEdit::Normal, "", &ok);
+        if (!ok || name.trimmed().isEmpty()) return;
+        std::array<double, 10> bands{};
+        for (int i = 0; i < 10; ++i) bands[i] = m_eqSliders[i]->value();
+        saveCustomEqPreset(name.trimmed().toStdString(), bands);
+        refreshEqPresets();
+        int idx = m_cmbEqPresets->findText(name.trimmed());
+        if (idx >= 0) m_cmbEqPresets->setCurrentIndex(idx);
+        markDirty();
+    });
+    connect(m_btnDeleteEqPreset, &QPushButton::clicked, this, [this]() {
+        QString name = m_cmbEqPresets->currentText();
+        if (deleteCustomEqPreset(name.toStdString())) {
+            refreshEqPresets();
             markDirty();
         }
     });
@@ -209,11 +244,25 @@ void AudioPreferencesPage::setupUi() {
     connect(m_cmbSpeakerChannels, &QComboBox::currentIndexChanged, this, &AudioPreferencesPage::markDirty);
     connect(m_chkExpandStereo, &QCheckBox::toggled, this, &AudioPreferencesPage::markDirty);
     connect(m_chkNormalization, &QCheckBox::toggled, this, &AudioPreferencesPage::markDirty);
+    connect(m_cmbNormMethod, &QComboBox::currentIndexChanged, this, &AudioPreferencesPage::markDirty);
     connect(m_spnNormTargetPeak, &QDoubleSpinBox::valueChanged, this, &AudioPreferencesPage::markDirty);
     connect(m_spnNormMaxGain, &QSpinBox::valueChanged, this, &AudioPreferencesPage::markDirty);
     connect(m_chkEqualizerEnabled, &QCheckBox::toggled, this, &AudioPreferencesPage::markDirty);
     connect(m_spnAudioDelay, &QDoubleSpinBox::valueChanged, this, &AudioPreferencesPage::markDirty);
     connect(m_chkPassThrough, &QCheckBox::toggled, this, &AudioPreferencesPage::markDirty);
+}
+
+void AudioPreferencesPage::refreshEqPresets() {
+    if (!m_cmbEqPresets) return;
+    QString prev = m_cmbEqPresets->currentText();
+    m_cmbEqPresets->blockSignals(true);
+    m_cmbEqPresets->clear();
+    for (const auto& pr : getAllEqPresets()) {
+        m_cmbEqPresets->addItem(QString::fromStdString(pr.name));
+    }
+    int idx = m_cmbEqPresets->findText(prev);
+    if (idx >= 0) m_cmbEqPresets->setCurrentIndex(idx);
+    m_cmbEqPresets->blockSignals(false);
 }
 
 void AudioPreferencesPage::showSubPage(int subPageIndex) {
@@ -223,16 +272,22 @@ void AudioPreferencesPage::showSubPage(int subPageIndex) {
 }
 
 void AudioPreferencesPage::loadFrom(const SettingsTransaction& tx) {
-    populateAudioDevices();
     QString savedDev = QString::fromStdString(tx.getString("Audio", "OutputDevice", "auto"));
-    int dIdx = m_cmbOutputDevice->findData(savedDev);
-    if (dIdx < 0) dIdx = m_cmbOutputDevice->findText(savedDev, Qt::MatchContains);
+    m_pendingOutputDevice = savedDev.isEmpty() ? QStringLiteral("auto") : savedDev;
+    populateAudioDevices();
+    int dIdx = m_cmbOutputDevice->findData(m_pendingOutputDevice);
+    if (dIdx < 0) dIdx = m_cmbOutputDevice->findText(m_pendingOutputDevice, Qt::MatchContains);
+    if (dIdx < 0 && m_cmbOutputDevice->count() > 0 && !m_pendingOutputDevice.isEmpty() && m_pendingOutputDevice != "auto") {
+        m_cmbOutputDevice->addItem(m_pendingOutputDevice, m_pendingOutputDevice);
+        dIdx = m_cmbOutputDevice->count() - 1;
+    }
     if (dIdx >= 0) m_cmbOutputDevice->setCurrentIndex(dIdx);
-    else m_cmbOutputDevice->setCurrentText(savedDev);
     m_cmbSpeakerChannels->setCurrentText(QString::fromStdString(tx.getString("Audio", "SpeakerChannels", "Stereo (2.0 channels)")));
     m_chkExpandStereo->setChecked(tx.getBool("Audio", "ExpandStereo", false));
 
     m_chkNormalization->setChecked(tx.getBool("Audio", "Normalization", false));
+    int nmIdx = m_cmbNormMethod->findData(QString::fromStdString(tx.getString("Audio", "NormMethod", "dynaudnorm")));
+    m_cmbNormMethod->setCurrentIndex(nmIdx >= 0 ? nmIdx : 0);
     m_spnNormTargetPeak->setValue(tx.getDouble("Audio", "NormTargetPeak", 0.95));
     m_spnNormMaxGain->setValue(tx.getInt("Audio", "NormMaxGain", 10));
 
@@ -266,6 +321,7 @@ void AudioPreferencesPage::saveTo(SettingsTransaction& tx) {
     tx.setBool("Audio", "ExpandStereo", m_chkExpandStereo->isChecked());
 
     tx.setBool("Audio", "Normalization", m_chkNormalization->isChecked());
+    tx.setString("Audio", "NormMethod", m_cmbNormMethod->currentData().toString().toStdString());
     tx.setDouble("Audio", "NormTargetPeak", m_spnNormTargetPeak->value());
     tx.setInt("Audio", "NormMaxGain", m_spnNormMaxGain->value());
 
@@ -289,6 +345,7 @@ void AudioPreferencesPage::resetToDefaults(SettingsTransaction& tx) {
     tx.setString("Audio", "SpeakerChannels", "Stereo (2.0 channels)");
     tx.setBool("Audio", "ExpandStereo", false);
     tx.setBool("Audio", "Normalization", false);
+    tx.setString("Audio", "NormMethod", "dynaudnorm");
     tx.setDouble("Audio", "NormTargetPeak", 0.95);
     tx.setInt("Audio", "NormMaxGain", 10);
     tx.setBool("Audio", "EqualizerEnabled", false);

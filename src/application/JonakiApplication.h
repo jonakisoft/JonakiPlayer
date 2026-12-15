@@ -27,6 +27,7 @@ public slots:
 private:
     void initTelemetryLogging();
     void recordTelemetrySample();
+    void applyCliMediaAndOptions(const QStringList& rawArgs, bool isStartup);
 
     std::unique_ptr<MainWindow> m_mainWindow;
     std::unique_ptr<SingleInstanceGuard> m_singleInstanceGuard;

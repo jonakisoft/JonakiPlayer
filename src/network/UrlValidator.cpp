@@ -18,9 +18,10 @@ UrlValidator::ValidationResult UrlValidator::validate(const QString& urlStr, QSt
     }
 
     QUrl url(trimmed, QUrl::StrictMode);
-    if (!url.isValid()) {
-        // Fall back to tolerant parsing
-        url = QUrl::fromUserInput(trimmed);
+    if (!url.isValid() || (url.scheme().isEmpty() && !trimmed.contains("://"))) {
+        if (trimmed.contains("://") || (!trimmed.startsWith('.') && !trimmed.startsWith('/') && !trimmed.contains('\\') && trimmed.section('/', 0, 0).contains('.'))) {
+            url = QUrl::fromUserInput(trimmed);
+        }
         if (!url.isValid()) {
             if (outError) *outError = "Invalid URL format.";
             return ValidationResult::InvalidFormat;
@@ -44,6 +45,41 @@ UrlValidator::ValidationResult UrlValidator::validate(const QString& urlStr, QSt
 
 bool UrlValidator::isValidMediaUrl(const QString& urlStr, QString* outError) {
     return validate(urlStr, outError) == ValidationResult::Valid;
+}
+
+bool UrlValidator::isOpenableStreamUrl(const QString& urlStr, QString* outError) {
+    QString trimmed = normalizeUrl(urlStr);
+    if (trimmed.isEmpty()) {
+        if (outError) *outError = "URL cannot be empty.";
+        return false;
+    }
+    QUrl url(trimmed, QUrl::StrictMode);
+    if (!url.isValid() || (url.scheme().isEmpty() && !trimmed.contains("://"))) {
+        if (trimmed.contains("://") || (!trimmed.startsWith('.') && !trimmed.startsWith('/') && !trimmed.contains('\\') && trimmed.section('/', 0, 0).contains('.'))) {
+            url = QUrl::fromUserInput(trimmed);
+        }
+        if (!url.isValid()) {
+            if (outError) *outError = "Invalid URL format.";
+            return false;
+        }
+    }
+    const QString scheme = url.scheme().toLower();
+    static const QSet<QString> allowed = {
+        "http", "https", "rtmp", "rtmps", "mms", "rtsp",
+        "ftp", "ftps", "dav", "davs", "udp", "rtp", "smb"
+    };
+    if (!allowed.contains(scheme)) {
+        if (outError) {
+            *outError = QString("Unsupported URL scheme '%1'.").arg(scheme);
+        }
+        return false;
+    }
+    if (url.host().trimmed().isEmpty()) {
+        if (outError) *outError = "URL is missing a valid host name.";
+        return false;
+    }
+    if (outError) outError->clear();
+    return true;
 }
 
 bool UrlValidator::isHlsUrl(const QString& urlStr) {

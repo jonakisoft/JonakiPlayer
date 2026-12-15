@@ -3,6 +3,8 @@
 #include "../ui/MainWindow.h"
 #include "../ui/TitleBarWidget.h"
 #include "../ui/BottomControlBar.h"
+#include "../platform/PlatformWindowHelper.h"
+#include "../platform/PlatformSystemInfo.h"
 #include "../playlist/PlaylistController.h"
 #include "../playback/IPlaybackEngine.h"
 #include "../playback/MpvPlaybackEngine.h"
@@ -26,78 +28,7 @@
 #include <random>
 #include <iostream>
 
-#ifdef Q_OS_WIN
-#include <windows.h>
-#include <psapi.h>
-#elif defined(Q_OS_LINUX)
-#include <unistd.h>
-#include <sys/resource.h>
-#include <fstream>
-#endif
-
 namespace Jonaki {
-
-static void getProcessMemory(qint64& workingSetBytes, qint64& pagefileBytes) {
-    workingSetBytes = 0;
-    pagefileBytes = 0;
-#ifdef Q_OS_WIN
-    PROCESS_MEMORY_COUNTERS_EX pmc;
-    if (GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&pmc, sizeof(pmc))) {
-        workingSetBytes = static_cast<qint64>(pmc.WorkingSetSize);
-        pagefileBytes = static_cast<qint64>(pmc.PagefileUsage);
-    }
-#elif defined(Q_OS_LINUX)
-    std::ifstream status("/proc/self/status");
-    std::string line;
-    while (std::getline(status, line)) {
-        if (line.rfind("VmRSS:", 0) == 0) {
-            long kb = 0;
-            if (sscanf(line.c_str(), "VmRSS: %ld kB", &kb) == 1) {
-                workingSetBytes = kb * 1024;
-            }
-        } else if (line.rfind("VmSize:", 0) == 0) {
-            long kb = 0;
-            if (sscanf(line.c_str(), "VmSize: %ld kB", &kb) == 1) {
-                pagefileBytes = kb * 1024;
-            }
-        }
-    }
-#endif
-}
-
-static double getProcessCpuPercent(qint64& lastCpuTimeMs, qint64& lastWallTimeMs) {
-    qint64 nowWall = QDateTime::currentMSecsSinceEpoch();
-    qint64 currentCpuMs = 0;
-#ifdef Q_OS_WIN
-    FILETIME createTime, exitTime, kernelTime, userTime;
-    if (GetProcessTimes(GetCurrentProcess(), &createTime, &exitTime, &kernelTime, &userTime)) {
-        ULARGE_INTEGER k, u;
-        k.LowPart = kernelTime.dwLowDateTime;
-        k.HighPart = kernelTime.dwHighDateTime;
-        u.LowPart = userTime.dwLowDateTime;
-        u.HighPart = userTime.dwHighDateTime;
-        currentCpuMs = static_cast<qint64>((k.QuadPart + u.QuadPart) / 10000ULL);
-    }
-#elif defined(Q_OS_LINUX)
-    struct rusage usage;
-    if (getrusage(RUSAGE_SELF, &usage) == 0) {
-        currentCpuMs = (usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) * 1000 +
-                       (usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1000;
-    }
-#endif
-
-    double cpuPercent = 0.0;
-    if (lastWallTimeMs > 0 && nowWall > lastWallTimeMs) {
-        qint64 wallDelta = nowWall - lastWallTimeMs;
-        qint64 cpuDelta = currentCpuMs - lastCpuTimeMs;
-        if (wallDelta > 0 && cpuDelta >= 0) {
-            cpuPercent = (static_cast<double>(cpuDelta) / static_cast<double>(wallDelta)) * 100.0;
-        }
-    }
-    lastCpuTimeMs = currentCpuMs;
-    lastWallTimeMs = nowWall;
-    return cpuPercent;
-}
 
 JonakiApplication::JonakiApplication(int& argc, char** argv)
     : QApplication(argc, argv) {
@@ -157,8 +88,8 @@ void JonakiApplication::recordTelemetrySample() {
 
     qint64 workingSet = 0;
     qint64 pagefile = 0;
-    getProcessMemory(workingSet, pagefile);
-    double cpu = getProcessCpuPercent(m_lastCpuTimeMs, m_lastWallTimeMs);
+    PlatformSystemInfo::getProcessMemory(workingSet, pagefile);
+    double cpu = PlatformSystemInfo::getProcessCpuPercent(m_lastCpuTimeMs, m_lastWallTimeMs);
 
     QFile file(m_telemetryFilePath);
     if (file.open(QIODevice::Append | QIODevice::Text)) {
@@ -211,26 +142,281 @@ static double parseSeekTimeArg(const QString& val) {
     return s.toDouble();
 }
 
+struct ParsedCliArgs {
+    QStringList mediaPaths;
+    QHash<QString, QString> customTitlesByMedia;
+    QString captureFile;
+    QString telemetryFile;
+    int telemetryIntervalMs = 250;
+    int exitAfterSeconds = -1;
+    QString hwdecProfile;
+    bool loopMedia = false;
+    bool startMuted = false;
+    bool forceCurrentInstance = false;
+    bool addOnly = false;
+    bool insertAfterCurrent = false;
+    bool autoPlayLast = false;
+    bool sameMode = false;
+    bool sortArgs = false;
+    bool randomizeArgs = false;
+    bool useClipboard = false;
+    bool openFileDlg = false;
+    bool openFolderDlg = false;
+    bool openUrlDlg = false;
+    bool capAutoTrigger = false;
+    QString externalSubPath;
+    QString externalAudPath;
+    QString userAgent;
+    QString referer;
+    QString extraHeaders;
+    QString customTitle;
+    QString configProfile;
+    int initialVolume = -1;
+    double initialSeekSec = -1.0;
+};
+
+static ParsedCliArgs parseCliArgs(const QStringList& args, int startIndex) {
+    ParsedCliArgs p;
+    for (int i = startIndex; i < args.size(); ++i) {
+        const QString& a = args[i];
+        if (a == "--capture" && i + 1 < args.size()) {
+            p.captureFile = args[++i];
+        } else if (a == "--telemetry-file" && i + 1 < args.size()) {
+            p.telemetryFile = args[++i];
+        } else if (a == "--telemetry-interval-ms" && i + 1 < args.size()) {
+            p.telemetryIntervalMs = std::max(1, args[++i].toInt());
+        } else if (a == "--exit-after" && i + 1 < args.size()) {
+            p.exitAfterSeconds = args[++i].toInt();
+        } else if (a == "--loop") {
+            p.loopMedia = true;
+        } else if (a == "--hwdec" && i + 1 < args.size()) {
+            p.hwdecProfile = args[++i];
+        } else if (a == "--start-muted") {
+            p.startMuted = true;
+        } else if (a == "--new-instance" || a.compare("/new", Qt::CaseInsensitive) == 0) {
+            // Resolved prior to window initialization
+        } else if (a.compare("/current", Qt::CaseInsensitive) == 0) {
+            p.forceCurrentInstance = true;
+        } else if (a.compare("/add", Qt::CaseInsensitive) == 0) {
+            p.addOnly = true;
+        } else if (a.compare("/insert", Qt::CaseInsensitive) == 0) {
+            p.insertAfterCurrent = true;
+        } else if (a.compare("/autoplay", Qt::CaseInsensitive) == 0) {
+            p.autoPlayLast = true;
+        } else if (a.compare("/same", Qt::CaseInsensitive) == 0) {
+            p.sameMode = true;
+        } else if (a.compare("/sort", Qt::CaseInsensitive) == 0) {
+            p.sortArgs = true;
+        } else if (a.compare("/randomize", Qt::CaseInsensitive) == 0) {
+            p.randomizeArgs = true;
+        } else if (a.compare("/clipboard", Qt::CaseInsensitive) == 0) {
+            p.useClipboard = true;
+        } else if (a.compare("/filedlg", Qt::CaseInsensitive) == 0) {
+            p.openFileDlg = true;
+        } else if (a.compare("/folderdlg", Qt::CaseInsensitive) == 0) {
+            p.openFolderDlg = true;
+        } else if (a.compare("/urldlg", Qt::CaseInsensitive) == 0) {
+            p.openUrlDlg = true;
+        } else if (a.compare("/cap", Qt::CaseInsensitive) == 0) {
+            p.capAutoTrigger = true;
+        } else if (a.startsWith("/sub=", Qt::CaseInsensitive)) {
+            p.externalSubPath = stripQuotes(a.mid(5));
+        } else if (a.startsWith("/aud=", Qt::CaseInsensitive)) {
+            p.externalAudPath = stripQuotes(a.mid(5));
+        } else if (a.startsWith("/user_agent=", Qt::CaseInsensitive)) {
+            p.userAgent = stripQuotes(a.mid(12));
+        } else if (a.startsWith("/referer=", Qt::CaseInsensitive)) {
+            p.referer = stripQuotes(a.mid(9));
+        } else if (a.startsWith("/headers=", Qt::CaseInsensitive)) {
+            p.extraHeaders = stripQuotes(a.mid(9));
+        } else if (a.startsWith("/title=", Qt::CaseInsensitive)) {
+            p.customTitle = stripQuotes(a.mid(7));
+        } else if (a.startsWith("/volume=", Qt::CaseInsensitive)) {
+            bool ok = false;
+            int v = stripQuotes(a.mid(8)).toInt(&ok);
+            if (ok) p.initialVolume = std::clamp(v, 0, 200);
+        } else if (a.startsWith("/seek=", Qt::CaseInsensitive)) {
+            p.initialSeekSec = parseSeekTimeArg(a.mid(6));
+        } else if (a.startsWith("config=", Qt::CaseInsensitive)) {
+            p.configProfile = stripQuotes(a.mid(7));
+        } else if (a == "-platform" && i + 1 < args.size()) {
+            ++i;
+        } else if (a == "-") {
+            p.mediaPaths.append("-");
+        } else if (!a.startsWith("-") && !a.isEmpty()) {
+            const bool looksLikePosixPath = !a.startsWith("/") || a.indexOf('/', 1) > 0 || QFileInfo::exists(a);
+            if (!looksLikePosixPath) continue;
+            const int slashSep = a.indexOf('\\');
+            if (slashSep > 0 && a.contains("://") && slashSep > a.indexOf("://") + 2) {
+                const QString cleanUrl = a.left(slashSep);
+                const QString inlineTitle = a.mid(slashSep + 1).trimmed();
+                p.mediaPaths.append(cleanUrl);
+                if (!inlineTitle.isEmpty()) {
+                    p.customTitlesByMedia.insert(cleanUrl, inlineTitle);
+                }
+            } else {
+                p.mediaPaths.append(a);
+            }
+        }
+    }
+    return p;
+}
+
 void JonakiApplication::handleForwardedArguments(const QStringList& arguments) {
     if (!m_mainWindow) return;
+    PlatformWindowHelper::bringToFront(m_mainWindow.get());
+    applyCliMediaAndOptions(arguments, false);
+}
 
-    m_mainWindow->show();
-    m_mainWindow->raise();
-    m_mainWindow->activateWindow();
-#ifdef Q_OS_WIN
-    HWND hwnd = reinterpret_cast<HWND>(m_mainWindow->winId());
-    SetForegroundWindow(hwnd);
-#endif
+void JonakiApplication::applyCliMediaAndOptions(const QStringList& rawArgs, bool isStartup) {
+    if (!m_mainWindow) return;
+    ParsedCliArgs p = parseCliArgs(rawArgs, isStartup ? 1 : 0);
 
-    bool addOnly = arguments.contains("/add", Qt::CaseInsensitive);
-    for (const QString& arg : arguments) {
-        if (arg.startsWith('-') || arg.startsWith('/') || arg.isEmpty()) continue;
-        if (addOnly && m_mainWindow->playlistController()) {
-            m_mainWindow->playlistController()->addPath(arg);
-        } else {
-            m_mainWindow->openMediaPath(arg);
-            break;
+    if (p.useClipboard && clipboard()) {
+        QString clip = clipboard()->text().trimmed();
+        if (!clip.isEmpty()) p.mediaPaths.append(clip);
+    }
+    if (p.autoPlayLast && p.mediaPaths.isEmpty()) {
+        QStringList recents = m_mainWindow->recentFiles();
+        if (!recents.isEmpty()) p.mediaPaths.append(recents.first());
+    }
+    if (p.sortArgs && p.mediaPaths.size() > 1) {
+        std::sort(p.mediaPaths.begin(), p.mediaPaths.end(), [](const QString& x, const QString& y) {
+            return x.compare(y, Qt::CaseInsensitive) < 0;
+        });
+    } else if (p.randomizeArgs && p.mediaPaths.size() > 1) {
+        std::random_device rd;
+        std::mt19937 g(rd());
+        std::shuffle(p.mediaPaths.begin(), p.mediaPaths.end(), g);
+    }
+
+    const QString mediaToOpen = p.mediaPaths.isEmpty() ? QString() : p.mediaPaths.first();
+
+    if (auto* eng = m_mainWindow->engine()) {
+        if (!p.userAgent.isEmpty() || !p.referer.isEmpty() || !p.extraHeaders.isEmpty()) {
+            eng->setHttpOptions(
+                p.userAgent.toStdString(), p.referer.toStdString(), p.extraHeaders.toStdString());
         }
+        if (!p.hwdecProfile.isEmpty()) {
+            eng->setHwdecProfile(p.hwdecProfile.toStdString());
+        }
+        if (p.initialVolume >= 0) {
+            eng->setVolume(p.initialVolume);
+            if (m_mainWindow->controlBar()) m_mainWindow->controlBar()->setVolume(p.initialVolume);
+        }
+        if (p.startMuted) {
+            eng->setMute(true);
+        }
+        if (p.loopMedia) {
+            m_loopMedia = true;
+            if (auto* mpvEngine = dynamic_cast<MpvPlaybackEngine*>(eng)) {
+#if defined(HAVE_MPV)
+                if (mpvEngine->rawHandle()) {
+                    mpv_set_property_string(mpvEngine->rawHandle(), "loop-file", "inf");
+                }
+#endif
+            }
+            if (isStartup) {
+                QString loopTarget = mediaToOpen;
+                eng->addOnStateChanged([this, loopTarget](PlaybackState st) {
+                    if (st == PlaybackState::Stopped && m_loopMedia && !loopTarget.isEmpty()) {
+                        QTimer::singleShot(50, [this, loopTarget]() {
+                            if (m_mainWindow && m_mainWindow->engine()) {
+                                m_mainWindow->engine()->loadMedia(loopTarget.toStdString());
+                            }
+                        });
+                    }
+                });
+            }
+        }
+
+        if (!p.mediaPaths.isEmpty()) {
+            if (p.insertAfterCurrent && m_mainWindow->playlistController()) {
+                m_mainWindow->playlistController()->insertPathsAfterCurrent(p.mediaPaths);
+            } else if (p.addOnly && m_mainWindow->playlistController()) {
+                m_mainWindow->playlistController()->addPaths(p.mediaPaths);
+            } else if (p.mediaPaths.first() == "-") {
+                eng->loadMedia("-");
+            } else {
+                m_mainWindow->openMediaPath(p.mediaPaths.first());
+                if (p.sameMode && p.mediaPaths.size() > 1) {
+                    static const QStringList subExts = {"srt", "ass", "ssa", "vtt", "sub", "smi", "idx"};
+                    static const QStringList audExts = {"mp3", "aac", "ac3", "dts", "flac", "ogg", "opus", "m4a", "wav", "mka"};
+                    for (int k = 1; k < p.mediaPaths.size(); ++k) {
+                        const QString ext = QFileInfo(p.mediaPaths[k]).suffix().toLower();
+                        if (subExts.contains(ext)) {
+                            eng->loadExternalSubtitle(p.mediaPaths[k].toStdString());
+                        } else if (audExts.contains(ext)) {
+                            eng->loadExternalAudio(p.mediaPaths[k].toStdString());
+                        }
+                    }
+                } else if (p.mediaPaths.size() > 1 && m_mainWindow->playlistController()) {
+                    m_mainWindow->playlistController()->addPaths(p.mediaPaths.mid(1));
+                }
+            }
+            if (!p.externalSubPath.isEmpty()) {
+                eng->loadExternalSubtitle(p.externalSubPath.toStdString());
+            }
+            if (!p.externalAudPath.isEmpty()) {
+                eng->loadExternalAudio(p.externalAudPath.toStdString());
+            }
+            if (p.initialSeekSec > 0.0) {
+                eng->seek(p.initialSeekSec, true);
+            }
+            if (!p.customTitlesByMedia.isEmpty() && m_mainWindow->playlistController()) {
+                auto* mdl = m_mainWindow->playlistController()->model();
+                auto items = mdl->items();
+                bool changed = false;
+                for (auto& it : items) {
+                    const QString key = QString::fromStdString(it.filePath);
+                    if (p.customTitlesByMedia.contains(key)) {
+                        it.title = p.customTitlesByMedia.value(key).toStdString();
+                        changed = true;
+                    }
+                }
+                if (changed) mdl->setItems(items);
+            }
+            const QString activeCustom = !p.customTitle.isEmpty()
+                                             ? p.customTitle
+                                             : p.customTitlesByMedia.value(p.mediaPaths.first());
+            if (!activeCustom.isEmpty() && m_mainWindow->titleBar()) {
+                m_mainWindow->titleBar()->setTitleText(activeCustom);
+            }
+        }
+    }
+
+    if (p.openFileDlg) {
+        QTimer::singleShot(0, m_mainWindow.get(), &MainWindow::openFileDialog);
+    } else if (p.openFolderDlg) {
+        QTimer::singleShot(0, m_mainWindow.get(), [this]() {
+            QString dir = QFileDialog::getExistingDirectory(m_mainWindow.get(), "Open Media Folder");
+            if (!dir.isEmpty() && m_mainWindow->playlistController()) {
+                const int before = m_mainWindow->playlistController()->model()->rowCount();
+                m_mainWindow->playlistController()->addPath(dir);
+                const int after = m_mainWindow->playlistController()->model()->rowCount();
+                if (after > before) {
+                    m_mainWindow->playlistController()->playIndex(before);
+                }
+            }
+        });
+    } else if (p.openUrlDlg) {
+        QTimer::singleShot(0, m_mainWindow.get(), &MainWindow::openUrlDialog);
+    }
+    if (p.capAutoTrigger) {
+        auto captured = std::make_shared<bool>(false);
+        auto tryCap = [this, captured]() {
+            if (*captured || !m_mainWindow) return;
+            *captured = true;
+            m_mainWindow->triggerPlayerAction(PlayerAction::CaptureScreenFrame);
+        };
+        if (auto* eng = m_mainWindow->engine()) {
+            eng->addOnStateChanged([this, captured, tryCap](PlaybackState st) {
+                if (st == PlaybackState::Playing && !*captured && m_mainWindow) {
+                    QTimer::singleShot(250, m_mainWindow.get(), tryCap);
+                }
+            });
+        }
+        QTimer::singleShot(4000, m_mainWindow.get(), tryCap);
     }
 }
 
@@ -247,8 +433,21 @@ bool JonakiApplication::init(int* exitCode) {
         }
     }
 
-    // 2. Single-Instance Check & Argument Forwarding
-    if (!SingleInstanceGuard::shouldBypass(args)) {
+    // 2. Centralized path resolution & early settings load (for MultipleInstances)
+    QString appDataDir = AppPaths::appDataDir();
+    const ParsedCliArgs startupArgs = parseCliArgs(args, 1);
+    QString cfgPath = AppPaths::configFilePath();
+    if (!startupArgs.configProfile.isEmpty()) {
+        QString profileCandidate = appDataDir + "/" + startupArgs.configProfile + ".ini";
+        if (QFileInfo::exists(profileCandidate)) {
+            cfgPath = profileCandidate;
+        }
+    }
+    SettingsManager::instance().loadFromFile(cfgPath.toStdString());
+
+    // 3. Single-Instance Check & Argument Forwarding (/current overrides MultipleInstances)
+    const bool allowMultiple = SettingsManager::instance().getBool("General", "MultipleInstances", false);
+    if ((!allowMultiple || startupArgs.forceCurrentInstance) && !SingleInstanceGuard::shouldBypass(args)) {
         m_singleInstanceGuard = std::make_unique<SingleInstanceGuard>(QString(), this);
         QStringList forwardedArgs;
         for (int i = 1; i < args.size(); ++i) {
@@ -262,8 +461,6 @@ bool JonakiApplication::init(int* exitCode) {
                 this, &JonakiApplication::handleForwardedArguments);
     }
 
-    // 3. Centralized path resolution & portable mode routing
-    QString appDataDir = AppPaths::appDataDir();
     Logger::init(AppPaths::logFilePath().toStdString());
 
     Logger::info("Starting JonakiPlayer...");
@@ -271,201 +468,16 @@ bool JonakiApplication::init(int* exitCode) {
         Logger::info("Running in PORTABLE mode (data directory: " + appDataDir.toStdString() + ")");
     }
 
-    // Load Settings
-    SettingsManager::instance().loadFromFile(AppPaths::configFilePath().toStdString());
-
     // Create & Show Main Window
     m_mainWindow = std::make_unique<MainWindow>();
     m_mainWindow->show();
 
-    // Check command line arguments
-    QStringList mediaPaths;
-    QString captureFile;
-    int exitAfterSeconds = -1;
-    QString hwdecProfile;
-    bool startMuted = false;
-    bool addOnly = false;
-    bool insertAfterCurrent = false;
-    bool autoPlayLast = false;
-    bool sortArgs = false;
-    bool randomizeArgs = false;
-    bool useClipboard = false;
-    bool openFileDlg = false;
-    bool openFolderDlg = false;
-    bool openUrlDlg = false;
-    QString externalSubPath;
-    QString externalAudPath;
-    QString userAgent;
-    QString referer;
-    QString extraHeaders;
-    QString customTitle;
-    int initialVolume = -1;
-    double initialSeekSec = -1.0;
+    applyCliMediaAndOptions(args, true);
 
-    for (int i = 1; i < args.size(); ++i) {
-        const QString& a = args[i];
-        if (a == "--capture" && i + 1 < args.size()) {
-            captureFile = args[++i];
-        } else if (a == "--telemetry-file" && i + 1 < args.size()) {
-            m_telemetryFilePath = args[++i];
-        } else if (a == "--telemetry-interval-ms" && i + 1 < args.size()) {
-            m_telemetryIntervalMs = args[++i].toInt();
-            if (m_telemetryIntervalMs <= 0) m_telemetryIntervalMs = 250;
-        } else if (a == "--exit-after" && i + 1 < args.size()) {
-            exitAfterSeconds = args[++i].toInt();
-        } else if (a == "--loop") {
-            m_loopMedia = true;
-        } else if (a == "--hwdec" && i + 1 < args.size()) {
-            hwdecProfile = args[++i];
-        } else if (a == "--start-muted") {
-            startMuted = true;
-        } else if (a == "--new-instance" || a.compare("/new", Qt::CaseInsensitive) == 0 ||
-                   a.compare("/current", Qt::CaseInsensitive) == 0) {
-            // Single-instance / new-instance already resolved
-        } else if (a.compare("/add", Qt::CaseInsensitive) == 0) {
-            addOnly = true;
-        } else if (a.compare("/insert", Qt::CaseInsensitive) == 0) {
-            insertAfterCurrent = true;
-        } else if (a.compare("/autoplay", Qt::CaseInsensitive) == 0) {
-            autoPlayLast = true;
-        } else if (a.compare("/sort", Qt::CaseInsensitive) == 0) {
-            sortArgs = true;
-        } else if (a.compare("/randomize", Qt::CaseInsensitive) == 0) {
-            randomizeArgs = true;
-        } else if (a.compare("/clipboard", Qt::CaseInsensitive) == 0) {
-            useClipboard = true;
-        } else if (a.compare("/filedlg", Qt::CaseInsensitive) == 0) {
-            openFileDlg = true;
-        } else if (a.compare("/folderdlg", Qt::CaseInsensitive) == 0) {
-            openFolderDlg = true;
-        } else if (a.compare("/urldlg", Qt::CaseInsensitive) == 0) {
-            openUrlDlg = true;
-        } else if (a.startsWith("/sub=", Qt::CaseInsensitive)) {
-            externalSubPath = stripQuotes(a.mid(5));
-        } else if (a.startsWith("/aud=", Qt::CaseInsensitive)) {
-            externalAudPath = stripQuotes(a.mid(5));
-        } else if (a.startsWith("/user_agent=", Qt::CaseInsensitive)) {
-            userAgent = stripQuotes(a.mid(12));
-        } else if (a.startsWith("/referer=", Qt::CaseInsensitive)) {
-            referer = stripQuotes(a.mid(9));
-        } else if (a.startsWith("/headers=", Qt::CaseInsensitive)) {
-            extraHeaders = stripQuotes(a.mid(9));
-        } else if (a.startsWith("/title=", Qt::CaseInsensitive)) {
-            customTitle = stripQuotes(a.mid(7));
-        } else if (a.startsWith("/volume=", Qt::CaseInsensitive)) {
-            bool ok = false;
-            int v = stripQuotes(a.mid(8)).toInt(&ok);
-            if (ok) initialVolume = std::clamp(v, 0, 200);
-        } else if (a.startsWith("/seek=", Qt::CaseInsensitive)) {
-            initialSeekSec = parseSeekTimeArg(a.mid(6));
-        } else if (a == "-platform" && i + 1 < args.size()) {
-            ++i;
-        } else if (a == "-") {
-            mediaPaths.append("-");
-        } else if (!a.startsWith("-") && !a.startsWith("/") && !a.isEmpty()) {
-            mediaPaths.append(a);
-        }
-    }
-
-    if (useClipboard && clipboard()) {
-        QString clip = clipboard()->text().trimmed();
-        if (!clip.isEmpty()) mediaPaths.append(clip);
-    }
-    if (autoPlayLast && mediaPaths.isEmpty() && m_mainWindow) {
-        QStringList recents = m_mainWindow->recentFiles();
-        if (!recents.isEmpty()) mediaPaths.append(recents.first());
-    }
-    if (sortArgs && mediaPaths.size() > 1) {
-        std::sort(mediaPaths.begin(), mediaPaths.end(), [](const QString& x, const QString& y) {
-            return x.compare(y, Qt::CaseInsensitive) < 0;
-        });
-    } else if (randomizeArgs && mediaPaths.size() > 1) {
-        std::random_device rd;
-        std::mt19937 g(rd());
-        std::shuffle(mediaPaths.begin(), mediaPaths.end(), g);
-    }
-    const QString mediaToOpen = mediaPaths.isEmpty() ? QString() : mediaPaths.first();
-
-    if (m_mainWindow && m_mainWindow->engine()) {
-        if (!userAgent.isEmpty() || !referer.isEmpty() || !extraHeaders.isEmpty()) {
-            m_mainWindow->engine()->setHttpOptions(
-                userAgent.toStdString(), referer.toStdString(), extraHeaders.toStdString());
-        }
-        if (!hwdecProfile.isEmpty()) {
-            m_mainWindow->engine()->setHwdecProfile(hwdecProfile.toStdString());
-        }
-        if (initialVolume >= 0) {
-            m_mainWindow->engine()->setVolume(initialVolume);
-            if (m_mainWindow->controlBar()) m_mainWindow->controlBar()->setVolume(initialVolume);
-        }
-        if (startMuted) {
-            m_mainWindow->engine()->setMute(true);
-        }
-
-        if (m_loopMedia) {
-            if (auto* mpvEngine = dynamic_cast<MpvPlaybackEngine*>(m_mainWindow->engine())) {
-#if defined(HAVE_MPV)
-                if (mpvEngine->rawHandle()) {
-                    mpv_set_property_string(mpvEngine->rawHandle(), "loop-file", "inf");
-                }
-#endif
-            }
-            // Also install a fallback loop observer
-            QString loopTarget = mediaToOpen;
-            m_mainWindow->engine()->addOnStateChanged([this, loopTarget](PlaybackState st) {
-                if (st == PlaybackState::Stopped && m_loopMedia && !loopTarget.isEmpty()) {
-                    QTimer::singleShot(50, [this, loopTarget]() {
-                        if (m_mainWindow && m_mainWindow->engine()) {
-                            m_mainWindow->engine()->loadMedia(loopTarget.toStdString());
-                        }
-                    });
-                }
-            });
-        }
-
-        if (!mediaPaths.isEmpty()) {
-            if (insertAfterCurrent && m_mainWindow->playlistController()) {
-                m_mainWindow->playlistController()->insertPathsAfterCurrent(mediaPaths);
-            } else if (addOnly && m_mainWindow->playlistController()) {
-                m_mainWindow->playlistController()->addPaths(mediaPaths);
-            } else if (mediaPaths.first() == "-") {
-                m_mainWindow->engine()->loadMedia("-");
-            } else {
-                m_mainWindow->openMediaPath(mediaPaths.first());
-                if (mediaPaths.size() > 1 && m_mainWindow->playlistController()) {
-                    m_mainWindow->playlistController()->addPaths(mediaPaths.mid(1));
-                }
-            }
-            if (!externalSubPath.isEmpty()) {
-                m_mainWindow->engine()->loadExternalSubtitle(externalSubPath.toStdString());
-            }
-            if (!externalAudPath.isEmpty()) {
-                m_mainWindow->engine()->loadExternalAudio(externalAudPath.toStdString());
-            }
-            if (initialSeekSec > 0.0) {
-                m_mainWindow->engine()->seek(initialSeekSec, true);
-            }
-            if (!customTitle.isEmpty() && m_mainWindow->titleBar()) {
-                m_mainWindow->titleBar()->setTitleText(customTitle);
-            }
-        }
-    }
-
-    if (openFileDlg && m_mainWindow) {
-        QTimer::singleShot(0, m_mainWindow.get(), &MainWindow::openFileDialog);
-    } else if (openFolderDlg && m_mainWindow) {
-        QTimer::singleShot(0, m_mainWindow.get(), [this]() {
-            QString dir = QFileDialog::getExistingDirectory(m_mainWindow.get(), "Open Media Folder");
-            if (!dir.isEmpty() && m_mainWindow->playlistController()) {
-                m_mainWindow->playlistController()->addPath(dir);
-                if (m_mainWindow->playlistController()->model()->rowCount() > 0) {
-                    m_mainWindow->playlistController()->playIndex(0);
-                }
-            }
-        });
-    } else if (openUrlDlg && m_mainWindow) {
-        QTimer::singleShot(0, m_mainWindow.get(), &MainWindow::openUrlDialog);
-    }
+    m_telemetryFilePath = startupArgs.telemetryFile;
+    m_telemetryIntervalMs = startupArgs.telemetryIntervalMs;
+    const QString captureFile = startupArgs.captureFile;
+    const int exitAfterSeconds = startupArgs.exitAfterSeconds;
 
     // Start telemetry if requested
     if (!m_telemetryFilePath.isEmpty()) {

@@ -78,6 +78,75 @@ private slots:
 
         QFile::remove(tempPath);
     }
+
+    void testNumericStringHotkeyRoundTrip() {
+        auto& mgr = Jonaki::SettingsManager::instance();
+        QString tempPath = QDir::temp().filePath("jonaki_settings_numeric_str_test.ini");
+        std::string stdPath = tempPath.toStdString();
+
+        mgr.setString("Hotkeys", "window.custom_size", "0");
+        mgr.setString("Hotkeys", "window.scale_05x", "1");
+        mgr.setString("Hotkeys", "window.max_size", "5");
+        mgr.setString("Hotkeys", "window.fit_aspect", "8");
+        QVERIFY(mgr.saveToFile(stdPath));
+
+        mgr.resetToDefaults();
+        QVERIFY(mgr.loadFromFile(stdPath));
+        QCOMPARE(mgr.getString("Hotkeys", "window.custom_size", "bad"), std::string("0"));
+        QCOMPARE(mgr.getString("Hotkeys", "window.scale_05x", "bad"), std::string("1"));
+        QCOMPARE(mgr.getString("Hotkeys", "window.max_size", "bad"), std::string("5"));
+        QCOMPARE(mgr.getString("Hotkeys", "window.fit_aspect", "bad"), std::string("8"));
+
+        QFile::remove(tempPath);
+    }
+
+    void testUtf8PathAndSnapshotAll() {
+        auto& mgr = Jonaki::SettingsManager::instance();
+        QString utf8Name = QString::fromUtf8("jonaki_\xE0\xA6\x9C\xE0\xA7\x8B\xE0\xA6\xA8\xE0\xA6\xBE\xE0\xA6\x95\xE0\xA6\xBF.ini");
+        QString tempPath = QDir::temp().filePath(utf8Name);
+
+        mgr.setString("UnicodeSection", "Label", "Jonaki");
+        mgr.setBool("UnicodeSection", "Flag", true);
+        const auto snap = mgr.snapshotAll();
+        QVERIFY(snap.find("UnicodeSection/Label") != snap.end());
+
+        QVERIFY(mgr.saveToFile(tempPath.toUtf8().toStdString()));
+        mgr.resetToDefaults();
+        QCOMPARE(mgr.getString("UnicodeSection", "Label", ""), std::string(""));
+
+        QVERIFY(mgr.loadFromFile(tempPath.toUtf8().toStdString()));
+        QCOMPARE(mgr.getString("UnicodeSection", "Label", ""), std::string("Jonaki"));
+        QCOMPARE(mgr.getBool("UnicodeSection", "Flag", false), true);
+        QFile::remove(tempPath);
+    }
+
+    void testSubtitleAndPlaybackDefaultsPresent() {
+        auto& mgr = Jonaki::SettingsManager::instance();
+        mgr.resetToDefaults();
+        QCOMPARE(mgr.getString("Subtitles", "FontColor", ""), std::string("#FFFFFFFF"));
+        QCOMPARE(mgr.getInt("Subtitles", "BorderSize", -1), 2);
+        QCOMPARE(mgr.getBool("Subtitles", "Bold", true), false);
+        QCOMPARE(mgr.getInt("Subtitles", "VerticalMargin", -1), 90);
+        QCOMPARE(mgr.getInt("Subtitles", "SecondaryPos", -1), 5);
+        QCOMPARE(mgr.getInt("Playback", "FinishAction", -1), 0);
+        QCOMPARE(mgr.getBool("Playlist", "AutoHide", true), false);
+        QCOMPARE(mgr.getBool("Playback", "KeepAudioSync", true), false);
+        QCOMPARE(mgr.getBool("Playback", "KeepSubSync", true), false);
+        QCOMPARE(mgr.getBool("Playback", "RecursiveFolderAdd", false), true);
+        QCOMPARE(mgr.getDouble("Playback", "SpeedStep", -1.0), 0.1);
+        QCOMPARE(mgr.getString("Audio", "NormMethod", ""), std::string("dynaudnorm"));
+        QCOMPARE(mgr.getString("Video", "DeinterlaceMethod", ""), std::string("Auto (Default)"));
+        QCOMPARE(mgr.getString("General", "Theme", ""), std::string("default_dark"));
+        QCOMPARE(mgr.getString("Video", "ExtendCropPreset", ""), std::string("Off"));
+        QCOMPARE(mgr.getInt("Video", "CropTop", -1), 0);
+        QCOMPARE(mgr.getBool("Video", "CropExtendMode", true), false);
+        QCOMPARE(mgr.getBool("Audio", "PitchCorrection", false), true);
+        QCOMPARE(mgr.getString("Capture", "FilenameTemplate", ""), std::string("%title%_%date%_%time%"));
+        QCOMPARE(mgr.getBool("Playback", "RestoreLastPlaylist", false), true);
+        QCOMPARE(mgr.getBool("Logo", "RandomOnLoad", true), false);
+        QCOMPARE(mgr.getString("Logo", "CustomBgColor", "x"), std::string(""));
+        QCOMPARE(mgr.getBool("Skin", "TouchMode", true), false);
+    }
 };
 
 QTEST_MAIN(TestSettings)

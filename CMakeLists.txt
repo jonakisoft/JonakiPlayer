@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(JonakiPlayer
-    VERSION 0.1.3
+    VERSION 0.1.4
     DESCRIPTION "Autonomous Cross-Platform PotPlayer Reimplementation"
     LANGUAGES C CXX
 )
@@ -60,6 +60,9 @@ find_package(Qt6 6.2 REQUIRED COMPONENTS
     OpenGL
     OpenGLWidgets
 )
+if(UNIX AND NOT APPLE)
+    find_package(Qt6 QUIET COMPONENTS DBus)
+endif()
 
 # Multi-threading library
 find_package(Threads REQUIRED)
@@ -183,6 +186,17 @@ set(CORE_SOURCES
     src/core/AppPaths.h
 )
 
+set(PLATFORM_SOURCES
+    src/platform/PlatformScreensaver.cpp
+    src/platform/PlatformScreensaver.h
+    src/platform/PlatformWindowHelper.cpp
+    src/platform/PlatformWindowHelper.h
+    src/platform/PlatformSystemInfo.cpp
+    src/platform/PlatformSystemInfo.h
+    src/platform/MprisController.cpp
+    src/platform/MprisController.h
+)
+
 set(SETTINGS_SOURCES
     src/settings/SettingsManager.cpp
     src/settings/SettingsManager.h
@@ -269,8 +283,22 @@ set(UI_SOURCES
     src/ui/JumpToTimeDialog.h
     src/ui/MediaInfoDialog.cpp
     src/ui/MediaInfoDialog.h
+    src/ui/FilterManagerDialog.cpp
+    src/ui/FilterManagerDialog.h
     src/ui/SubtitleBrowserDialog.cpp
     src/ui/SubtitleBrowserDialog.h
+    src/ui/ExtendCropDialog.cpp
+    src/ui/ExtendCropDialog.h
+    src/ui/ShaderStackDialog.cpp
+    src/ui/ShaderStackDialog.h
+    src/ui/ChapterBookmarkDialog.cpp
+    src/ui/ChapterBookmarkDialog.h
+    src/ui/SceneBrowserDialog.cpp
+    src/ui/SceneBrowserDialog.h
+    src/ui/AbRepeatListDialog.cpp
+    src/ui/AbRepeatListDialog.h
+    src/ui/FileNavigatorDialog.cpp
+    src/ui/FileNavigatorDialog.h
     src/ui/ControlBoxDialog.cpp
     src/ui/ControlBoxDialog.h
     src/ui/PreferencesDialog.cpp
@@ -325,6 +353,7 @@ endif()
 add_executable(JonakiPlayer
     ${APP_SOURCES}
     ${CORE_SOURCES}
+    ${PLATFORM_SOURCES}
     ${SETTINGS_SOURCES}
     ${INPUT_SOURCES}
     ${NETWORK_SOURCES}
@@ -364,6 +393,10 @@ if(WIN32)
     target_link_libraries(JonakiPlayer PRIVATE dwmapi shell32 user32 opengl32 psapi)
 elseif(UNIX AND NOT APPLE)
     target_link_libraries(JonakiPlayer PRIVATE Threads::Threads GL)
+    if(Qt6DBus_FOUND)
+        target_link_libraries(JonakiPlayer PRIVATE Qt6::DBus)
+        target_compile_definitions(JonakiPlayer PRIVATE HAVE_QT_DBUS=1)
+    endif()
 endif()
 
 # Copy native clean-room themes and GLSL shaders into build directory for local execution and testing

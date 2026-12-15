@@ -35,10 +35,16 @@ private:
     // Sub-page 0: Video Settings (Dialog 366)
     QComboBox* m_cmbAspectRatio = nullptr;
     QComboBox* m_cmbDeinterlaceMode = nullptr;
+    QComboBox* m_cmbDeinterlaceMethod = nullptr;
 
     // Sub-page 1: Video Renderer & HWDEC (Dialog 355/360)
     QComboBox* m_cmbHwDec = nullptr;
     QComboBox* m_cmbColorRange = nullptr;
+    QComboBox* m_cmbColorSpace = nullptr;
+    QComboBox* m_cmbScaler = nullptr;
+    QComboBox* m_cmbToneMapping = nullptr;
+    QSpinBox* m_spnTargetPeak = nullptr;
+    QCheckBox* m_chkIccProfileAuto = nullptr;
     QLabel* m_lblActiveHwdec = nullptr;
 
     // Sub-page 2: Color & Level Control (Dialog 371)

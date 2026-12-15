@@ -3,6 +3,8 @@
 #include <QDialog>
 #include <QTabWidget>
 #include <QPlainTextEdit>
+#include <QCheckBox>
+#include <QTimer>
 #include "SkinThemeModel.h"
 
 namespace Jonaki {
@@ -17,6 +19,10 @@ public:
 
     void refresh();
 
+protected:
+    void hideEvent(QHideEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+
 private:
     void setupUi();
     void applyTheme(const SkinThemeModel& model);
@@ -26,6 +32,11 @@ private:
     QPlainTextEdit* m_txtOverview = nullptr;
     QPlainTextEdit* m_txtStreams = nullptr;
     QPlainTextEdit* m_txtMetadata = nullptr;
+    QCheckBox* m_chkAutoRefresh = nullptr;
+    QTimer* m_refreshTimer = nullptr;
+    QString m_lastOverview;
+    QString m_lastStreams;
+    QString m_lastMetadata;
 };
 
 } // namespace Jonaki

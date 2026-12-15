@@ -19,10 +19,24 @@
 #include "ui/OpenUrlDialog.h"
 #include "ui/JumpToTimeDialog.h"
 #include "ui/MediaInfoDialog.h"
+#include "ui/FilterManagerDialog.h"
 #include "ui/SubtitleBrowserDialog.h"
+#include "ui/ExtendCropDialog.h"
+#include "ui/FileNavigatorDialog.h"
+#include "ui/FrameCaptureHelper.h"
+#include "ui/PotPlayerSkinCompiler.h"
+#include "ui/PaletteSampler.h"
+#include "ui/preferences/AudioPreferencesPage.h"
+#include "ui/SkinParser.h"
 #include "ui/ContextMenuBuilder.h"
+#include "settings/SettingsTransaction.h"
+#include <QPushButton>
+#include <QComboBox>
+#include <QAbstractItemView>
+#include "audio/AudioPresets.h"
 #include "playlist/BookmarkManager.h"
 #include "input/ActionManager.h"
+#include "network/UrlValidator.h"
 #include "ui/PlayPauseOverlayWidget.h"
 #include "playback/MpvPlaybackEngine.h"
 #include "playlist/PlaylistController.h"
@@ -47,6 +61,7 @@ private slots:
     void testSyntheticDsfToLiveWindowPipeline();
     void testMainWindowShortcutsAndWiring();
     void testPotPlayerGapParityFeatures();
+    void testRound7GapClosureRegression();
 };
 
 void AppVisualRegressionTest::initTestCase() {
@@ -737,8 +752,77 @@ void AppVisualRegressionTest::testPotPlayerGapParityFeatures() {
     w.applyPixelShader("grayscale.glsl");
     QCOMPARE(w.activeShader(), QString("grayscale.glsl"));
     QVERIFY(!w.engine()->getGlslShaders().empty());
-    w.applyPixelShader("");
-    QVERIFY(w.activeShader().isEmpty());
+    w.togglePixelShader("vibrance.glsl");
+    QCOMPARE(w.activeShaders().size(), 2);
+    QCOMPARE(w.engine()->getGlslShaders().size(), static_cast<size_t>(2));
+    w.clearPixelShaders();
+    QVERIFY(w.activeShaders().isEmpty());
+
+    // Round-2: AudioEffects + Custom EQ Presets
+    AudioEffects fx;
+    fx.crystal = true;
+    fx.echo = true;
+    fx.channelMode = 1;
+    w.engine()->setAudioEffects(fx);
+    QVERIFY(QString::fromStdString(w.engine()->getActiveAudioFilterString()).contains("treble="));
+    QVERIFY(QString::fromStdString(w.engine()->getActiveAudioFilterString()).contains("aecho="));
+    w.engine()->setAudioEffects(AudioEffects{});
+
+    saveCustomEqPreset("JonakiTestCustom", {3, 2, 1, 0, -1, -1, 0, 2, 3, 4});
+    auto customList = loadCustomEqPresets();
+    QVERIFY(!customList.empty());
+    QVERIFY(deleteCustomEqPreset("JonakiTestCustom"));
+
+    // Round-2: MicroDVD .sub & SAMI .smi SubtitleBrowserDialog parsing
+    QString subPath = tmp.filePath("sample.sub");
+    QFile subf(subPath);
+    QVERIFY(subf.open(QIODevice::WriteOnly | QIODevice::Text));
+    subf.write("{24}{72}MicroDVD Line One|Second\n");
+    subf.close();
+    auto subCues = SubtitleBrowserDialog::parseSubtitleFile(subPath, 24.0);
+    QCOMPARE(subCues.size(), static_cast<size_t>(1));
+    QCOMPARE(subCues[0].startSec, 1.0);
+    QCOMPARE(subCues[0].text, QString("MicroDVD Line One Second"));
+
+    QString smiPath = tmp.filePath("sample.smi");
+    QFile smif(smiPath);
+    QVERIFY(smif.open(QIODevice::WriteOnly | QIODevice::Text));
+    smif.write("<SAMI><BODY><SYNC Start=1500><P>SAMI Hello<SYNC Start=3500><P>&nbsp;</BODY></SAMI>");
+    smif.close();
+    auto smiCues = SubtitleBrowserDialog::parseSubtitleFile(smiPath);
+    QCOMPARE(smiCues.size(), static_cast<size_t>(1));
+    QCOMPARE(smiCues[0].startSec, 1.5);
+    QCOMPARE(smiCues[0].text, QString("SAMI Hello"));
+
+    // Round-2: ActionManager cleared hotkey disabling & KeypadModifier separation
+    ActionManager::instance().resetAllHotkeys();
+    ActionManager::instance().setCustomHotkey("playback.toggle_play_pause", "");
+    QKeyEvent evSpace(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier);
+    QVERIFY(!ActionManager::instance().matchAction(&evSpace, matched, false));
+    QKeyEvent evNum2(QEvent::KeyPress, Qt::Key_2, Qt::KeypadModifier);
+    QVERIFY(ActionManager::instance().matchAction(&evNum2, matched, false));
+    QCOMPARE(matched, PlayerAction::VideoPanDown);
+    QKeyEvent evRow2(QEvent::KeyPress, Qt::Key_2, Qt::NoModifier);
+    QVERIFY(ActionManager::instance().matchAction(&evRow2, matched, false));
+    QCOMPARE(matched, PlayerAction::WindowScale10x);
+    ActionManager::instance().resetAllHotkeys();
+
+    // Round-2: PlaylistController Playback Queue FIFO
+    PlaylistController qCtrl(w.engine());
+    PlaylistItem pi1{1, "a.mp4", "Track A", 1000, 0, {}};
+    PlaylistItem pi2{2, "b.mp4", "Track B", 1000, 0, {}};
+    PlaylistItem pi3{3, "c.mp4", "Track C", 1000, 0, {}};
+    qCtrl.model()->setItems({pi1, pi2, pi3});
+    qCtrl.enqueueIndex(2);
+    qCtrl.enqueueIndex(0);
+    QCOMPARE(qCtrl.queuePosition(2), 1);
+    QCOMPARE(qCtrl.queuePosition(0), 2);
+    QCOMPARE(qCtrl.queuePosition(1), -1);
+    qCtrl.clearQueue();
+    QVERIFY(qCtrl.playbackQueue().empty());
+
+    FilterManagerDialog fmDlg(w.engine(), {"grayscale.glsl"}, &w);
+    QVERIFY(fmDlg.windowTitle().contains("Manage Active Filters"));
 
     MediaInfoDialog miDlg(w.engine(), &w);
     QVERIFY(miDlg.windowTitle().contains("Media Information"));
@@ -768,11 +852,19 @@ void AppVisualRegressionTest::testPotPlayerGapParityFeatures() {
     QVERIFY(joined.contains("Desktop Wallpaper Mode"));
     QVERIFY(joined.contains("Window Opacity"));
     QVERIFY(joined.contains("Skins / Themes"));
+    QVERIFY(joined.contains("Manage Active Filters..."));
+    QVERIFY(joined.contains("Equalizer Presets"));
+    QVERIFY(joined.contains("Audio Effects"));
+    QVERIFY(joined.contains("Custom Window Size..."));
+    QVERIFY(joined.contains("Compact Audio Mini-Mode"));
+    QVERIFY(joined.contains("Copy Current Subtitle"));
+    QVERIFY(joined.contains("Capture Format"));
 
     // Verify stationary seekbar click emits seekMoved once with exact clicked ratio
     BottomControlBar bar;
     bar.resize(723, 62);
     bar.setPosition(40.0, 100.0);
+    bar.setBookmarks({15.0, 70.0});
     auto* slider = bar.findChild<QSlider*>();
     QVERIFY(slider != nullptr);
     QList<int> emittedSeeks;
@@ -784,7 +876,386 @@ void AppVisualRegressionTest::testPotPlayerGapParityFeatures() {
     QCOMPARE(emittedSeeks.size(), 1);
     QVERIFY(emittedSeeks.first() >= 200 && emittedSeeks.first() <= 300);
 
+    // Round-3 assertions: PreAmp/Pitch/SampleRate, ExtendCrop/3D, ActionManager Ctrl+Num+, ContextMenu submenus, Playlist extensions
+    w.engine()->setAudioPreampDb(6.0);
+    QCOMPARE(w.engine()->getAudioPreampDb(), 6.0);
+    QVERIFY(QString::fromStdString(w.engine()->getActiveAudioFilterString()).contains("volume=6dB"));
+    w.engine()->setAudioPreampDb(0.0);
+
+    w.engine()->setExtendCropPreset("16:9 Crop");
+    QCOMPARE(w.engine()->getExtendCropPreset(), std::string("16:9 Crop"));
+    w.engine()->setStereo3DMode("SBS -> Anaglyph");
+    QVERIFY(QString::fromStdString(w.engine()->getActiveVideoFilterString()).contains("stereo3d=sbsl:arcd"));
+    w.engine()->setExtendCropPreset("Off");
+    w.engine()->setStereo3DMode("Off");
+
+    QKeyEvent evCtrlNum6(QEvent::KeyPress, Qt::Key_6, Qt::ControlModifier | Qt::KeypadModifier);
+    QVERIFY(ActionManager::instance().matchAction(&evCtrlNum6, matched, false));
+    QCOMPARE(matched, PlayerAction::VideoStretchHorizInc);
+
+    QVERIFY(qCtrl.isSupportedMediaFile("movie.vob"));
+    QVERIFY(qCtrl.isSupportedMediaFile("lossless.alac"));
+    QVERIFY(qCtrl.isSupportedMediaFile("studio.aiff"));
+    qCtrl.model()->updateDuration(0, 42000);
+    QCOMPARE(qCtrl.model()->getItem(0)->durationMs, static_cast<int64_t>(42000));
+    qCtrl.model()->updateTitle(0, "Renamed Track A");
+    QCOMPARE(qCtrl.model()->getItem(0)->title, std::string("Renamed Track A"));
+
+    w.setOnTopMode(2);
+    QCOMPARE(w.onTopMode(), 2);
+    w.setOnTopMode(0);
+
+    labels.clear();
+    auto menu3 = ContextMenuBuilder::buildMenu(&w);
+    collect(menu3.get());
+    const QString joined3 = labels.join("\n");
+    QVERIFY(joined3.contains("PreAmp Gain"));
+    QVERIFY(joined3.contains("Output Sample Rate"));
+    QVERIFY(joined3.contains("Extend / Crop"));
+    QVERIFY(joined3.contains("3D Video Mode"));
+    QVERIFY(joined3.contains("Subtitle Character Encoding"));
+    QVERIFY(joined3.contains("ASS/SSA Style Handling"));
+    QVERIFY(joined3.contains("While Playing in Fullscreen"));
+
+    // Round-4 assertions: Visualization, Skip Intro/Outro, Record Audio, Window actions, Sec Sub cycle, Stream URL protocols
+    QKeyEvent evShiftQuote(QEvent::KeyPress, Qt::Key_QuoteDbl, Qt::ShiftModifier);
+    QVERIFY(ActionManager::instance().matchAction(&evShiftQuote, matched, false));
+    QCOMPARE(matched, PlayerAction::ToggleSkipIntroOutro);
+    QKeyEvent evCtrlV(QEvent::KeyPress, Qt::Key_V, Qt::ControlModifier);
+    QVERIFY(ActionManager::instance().matchAction(&evCtrlV, matched, false));
+    QCOMPARE(matched, PlayerAction::PasteClipboard);
+    QKeyEvent evShiftTab(QEvent::KeyPress, Qt::Key_Backtab, Qt::ShiftModifier);
+    QVERIFY(ActionManager::instance().matchAction(&evShiftTab, matched, false));
+    QCOMPARE(matched, PlayerAction::ShowShortInfoOsd);
+
+    QVERIFY(UrlValidator::isOpenableStreamUrl("ftp://files.example.org/movie.mkv"));
+    QVERIFY(UrlValidator::isOpenableStreamUrl("smb://nas.local/media/film.mp4"));
+
+    w.setAudioVisualizationMode(1);
+    QCOMPARE(SettingsManager::instance().getInt("Audio", "VisualizationMode", 0), 1);
+    w.setAudioVisualizationMode(0);
+
+    labels.clear();
+    auto menu4 = ContextMenuBuilder::buildMenu(&w);
+    collect(menu4.get());
+    const QString joined4 = labels.join("\n");
+    QVERIFY(joined4.contains("Audio Visualization"));
+    QVERIFY(joined4.contains("Skip Intro / Outro"));
+    QVERIFY(joined4.contains("Record Audio Only..."));
+    QVERIFY(joined4.contains("Cycle Secondary Subtitle"));
+    QVERIFY(joined4.contains("Center Window on Screen"));
+    QVERIFY(joined4.contains("Show Short Playback Info OSD"));
+
+    // Round-5 assertions: P0 fixes (ControlBox strings, Audio/Video Fx, LRC, Favorites, BossKey, Shaders)
+    VideoEffects vfx;
+    vfx.sharpen = true;
+    vfx.denoise3d = true;
+    w.engine()->setVideoEffects(vfx);
+    QVERIFY(QString::fromStdString(w.engine()->getActiveVideoFilterString()).contains("unsharp"));
+    QVERIFY(QString::fromStdString(w.engine()->getActiveVideoFilterString()).contains("hqdn3d"));
+    w.engine()->setVideoEffects(VideoEffects{});
+
+    ControlBoxDialog cb(w.engine(), &qCtrl);
+    auto combos = cb.findChildren<QComboBox*>();
+    bool foundCanonicalCrop = false;
+    bool foundCanonical3D = false;
+    for (auto* c : combos) {
+        if (c->findText("16:9 Crop") >= 0 && c->findText("16:10 Expand") >= 0) foundCanonicalCrop = true;
+        if (c->findText("SBS -> Anaglyph") >= 0) foundCanonical3D = true;
+    }
+    QVERIFY(foundCanonicalCrop);
+    QVERIFY(foundCanonical3D);
+
+    QKeyEvent evShiftC(QEvent::KeyPress, Qt::Key_C, Qt::ShiftModifier);
+    QVERIFY(ActionManager::instance().matchAction(&evShiftC, matched, false));
+    QCOMPARE(matched, PlayerAction::AudioFxCrystal);
+    QKeyEvent evCtrlR(QEvent::KeyPress, Qt::Key_R, Qt::ControlModifier);
+    QVERIFY(ActionManager::instance().matchAction(&evCtrlR, matched, false));
+    QCOMPARE(matched, PlayerAction::VideoFxSharpen);
+    QKeyEvent evHome(QEvent::KeyPress, Qt::Key_Home, Qt::NoModifier);
+    QVERIFY(ActionManager::instance().matchAction(&evHome, matched, false));
+    QCOMPARE(matched, PlayerAction::SubJumpPrevCue);
+
+    w.addFavoriteItem("C:/Media/fav_demo.mkv");
+    QVERIFY(w.favoriteItems().contains("C:/Media/fav_demo.mkv"));
+    w.clearFavorites();
+
+    labels.clear();
+    auto menu5 = ContextMenuBuilder::buildMenu(&w);
+    collect(menu5.get());
+    const QString joined5 = labels.join("\n");
+    QVERIFY(joined5.contains("Video Effects (Filters)"));
+    QVERIFY(joined5.contains("Playback Speed Presets"));
+    QVERIFY(joined5.contains("Subtitle Cue Navigation"));
+    QVERIFY(joined5.contains("Album / Favorites"));
+    QVERIFY(joined5.contains("Secondary Subtitle Position"));
+
+    // Round-6 assertions: Audio norm methods, custom extend/crop, 360 VR, pre/post shaders, RealText, PBF repeat, AutoHide, XML case, Hotkeys
+    QTemporaryDir r6Dir;
+    QVERIFY(r6Dir.isValid());
+    QString r6Media = r6Dir.filePath("sample.mkv");
+    {
+        QFile mf(r6Media);
+        QVERIFY(mf.open(QIODevice::WriteOnly));
+    }
+    QVERIFY(BookmarkManager::addBookmark(r6Media, 12000, "Intro End"));
+    MediaRepeatSection rep;
+    rep.startMs = 20000;
+    rep.endMs = 45000;
+    rep.loopCount = 3;
+    rep.delayMs = 250;
+    rep.title = "Chorus Loop";
+    QVERIFY(BookmarkManager::addRepeatSection(r6Media, rep));
+    // Re-saving bookmarks must preserve [Repeat] sections
+    QVERIFY(BookmarkManager::addBookmark(r6Media, 60000, "Midpoint"));
+    auto r6Bms = BookmarkManager::loadBookmarks(r6Media);
+    auto r6Reps = BookmarkManager::loadRepeatSections(r6Media);
+    QCOMPARE(r6Bms.size(), static_cast<size_t>(2));
+    QCOMPARE(r6Reps.size(), static_cast<size_t>(1));
+    QCOMPARE(r6Reps[0].loopCount, 3);
+    QCOMPARE(r6Reps[0].delayMs, 250);
+
+    QString rtPath = r6Dir.filePath("sample.rt");
+    {
+        QFile rf(rtPath);
+        QVERIFY(rf.open(QIODevice::WriteOnly | QIODevice::Text));
+        rf.write("<Window><Time begin=\"00:00:01.00\" end=\"00:00:03.50\"/>Hello RealText Cue</Window>");
+    }
+    auto rtCues = SubtitleBrowserDialog::parseSubtitleFile(rtPath);
+    QCOMPARE(rtCues.size(), static_cast<size_t>(1));
+    QVERIFY(rtCues[0].text.contains("Hello RealText Cue"));
+
+    w.engine()->setAudioNormalization(true);
+    w.engine()->setAudioNormalizationMethod("loudnorm");
+    QVERIFY(QString::fromStdString(w.engine()->getActiveAudioFilterString()).contains("loudnorm"));
+    w.engine()->setAudioNormalizationMethod("acompressor");
+    QVERIFY(QString::fromStdString(w.engine()->getActiveAudioFilterString()).contains("acompressor"));
+    w.engine()->setAudioNormalizationMethod("dynaudnorm");
+    w.engine()->setAudioNormalization(false);
+
+    w.engine()->setCustomExtendCrop(20, 20, 40, 40, true);
+    QVERIFY(QString::fromStdString(w.engine()->getActiveVideoFilterString()).contains("pad=iw+80:ih+40:40:20"));
+    w.engine()->setVr360Enabled(true);
+    w.engine()->setVr360View(45.0, -10.0, 80.0);
+    QVERIFY(QString::fromStdString(w.engine()->getActiveVideoFilterString()).contains("v360=equirect:rectilinear:yaw=45"));
+    w.engine()->setVr360Enabled(false);
+    w.engine()->setCustomExtendCrop(0, 0, 0, 0, false);
+    w.engine()->setExtendCropPreset("Off");
+
+    QStringList availSh = w.availableShaders();
+    QVERIFY(availSh.contains("super_resolution_edge.glsl"));
+    QVERIFY(availSh.contains("lanczos_sharpen.glsl"));
+    QVERIFY(availSh.contains("chroma_upsample.glsl"));
+    QVERIFY(availSh.contains("lcd_angle.glsl"));
+
+    if (auto* drawer = w.playlistDrawer()) {
+        drawer->setAutoHideEnabled(true);
+        QVERIFY(drawer->isAutoHideEnabled());
+        QVERIFY(SettingsManager::instance().getBool("Playlist", "AutoHide", false));
+        drawer->setAutoHideEnabled(false);
+    }
+
+    SkinParser upperParser;
+    std::shared_ptr<SkinElementNode> upperRoot;
+    QVERIFY(upperParser.parseXmlString("<?XML version=\"1.0\"?><Skin><Panel Name=\"Audio\"/></Skin>", upperRoot));
+
+    QKeyEvent evH(QEvent::KeyPress, Qt::Key_H, Qt::NoModifier);
+    QVERIFY(ActionManager::instance().matchAction(&evH, matched, false));
+    QCOMPARE(matched, PlayerAction::ChapterBookmarkManager);
+    QKeyEvent evShiftZ(QEvent::KeyPress, Qt::Key_Z, Qt::ShiftModifier);
+    QVERIFY(ActionManager::instance().matchAction(&evShiftZ, matched, false));
+    QCOMPARE(matched, PlayerAction::SceneBrowserTime);
+    QKeyEvent evF12(QEvent::KeyPress, Qt::Key_F12, Qt::NoModifier);
+    QVERIFY(ActionManager::instance().matchAction(&evF12, matched, false));
+    QCOMPARE(matched, PlayerAction::FileNavigator);
+    QKeyEvent evShiftP(QEvent::KeyPress, Qt::Key_P, Qt::ShiftModifier);
+    QVERIFY(ActionManager::instance().matchAction(&evShiftP, matched, false));
+    QCOMPARE(matched, PlayerAction::ShaderPreResizeStack);
+    QKeyEvent evShiftBackslash(QEvent::KeyPress, Qt::Key_Backslash, Qt::ShiftModifier);
+    QVERIFY(ActionManager::instance().matchAction(&evShiftBackslash, matched, false));
+    QCOMPARE(matched, PlayerAction::AbRepeatList);
+
+    labels.clear();
+    auto menu6 = ContextMenuBuilder::buildMenu(&w);
+    collect(menu6.get());
+    const QString joined6 = labels.join("\n");
+    QVERIFY(joined6.contains("File Navigator..."));
+    QVERIFY(joined6.contains("Edit Favorites..."));
+    QVERIFY(joined6.contains("Chapter / Bookmark Manager..."));
+    QVERIFY(joined6.contains("Scene Browser (Time Interval)..."));
+    QVERIFY(joined6.contains("360° VR Projection"));
+    QVERIFY(joined6.contains("When Playback Finished"));
+
     w.hide();
+}
+
+void AppVisualRegressionTest::testRound7GapClosureRegression() {
+    // 1. Hotkey table conflict check (VideoFxDeblock Ctrl+Shift+D vs AddBookmark Ctrl+H)
+    const auto conflicts = ActionManager::instance().findHotkeyConflicts();
+    QVERIFY2(conflicts.empty(), "Default ActionManager hotkeys must have zero collisions");
+
+    // 2. AudioPreferencesPage OutputDevice preservation across loadFrom -> setPlaybackEngine
+    {
+        SettingsTransaction tx(SettingsManager::instance());
+        tx.setString("Audio", "OutputDevice", "wasapi/{round7-custom-dev}");
+        AudioPreferencesPage audioPage;
+        audioPage.loadFrom(tx);
+        MpvPlaybackEngine dummyEngine;
+        audioPage.setPlaybackEngine(&dummyEngine);
+        QComboBox* devCombo = nullptr;
+        for (auto* cb : audioPage.findChildren<QComboBox*>()) {
+            if (cb->findData("auto") >= 0) {
+                devCombo = cb;
+                break;
+            }
+        }
+        QVERIFY(devCombo != nullptr);
+        QCOMPARE(devCombo->currentData().toString(), QString("wasapi/{round7-custom-dev}"));
+    }
+
+    // 3. MpvPlaybackEngine Pre-Resize vs Post-Resize GLSL stage separation & A-B loop reset/reactivation
+    {
+        QTemporaryDir shDir;
+        QVERIFY(shDir.isValid());
+        QString prePath = shDir.filePath("pre_test.glsl");
+        QString postPath = shDir.filePath("post_test.glsl");
+        for (const QString& p : {prePath, postPath}) {
+            QFile f(p);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+            f.write("//!HOOK MAIN\nvec4 hook() { return vec4(1.0); }\n");
+        }
+        MpvPlaybackEngine eng;
+        eng.setGlslShaderStacks({prePath.toStdString()}, {postPath.toStdString()});
+        QCOMPARE(eng.getPreResizeShaders().size(), static_cast<size_t>(1));
+        QCOMPARE(eng.getPostResizeShaders().size(), static_cast<size_t>(1));
+        const auto active = eng.getGlslShaders();
+        QCOMPARE(active.size(), static_cast<size_t>(2));
+        auto readText = [](const std::string& p) {
+            QFile f(QString::fromStdString(p));
+            return f.open(QIODevice::ReadOnly | QIODevice::Text) ? QString::fromUtf8(f.readAll()) : QString();
+        };
+        QVERIFY(readText(active[0]).contains("//!HOOK PREKERNEL"));
+        QVERIFY(readText(active[1]).contains("//!HOOK OUTPUT"));
+
+        eng.setLoopPointA(10.0);
+        eng.setLoopPointB(20.0);
+        eng.setLoopRepeatCount(2);
+        QVERIFY(eng.isLoopActive());
+        eng.toggleLoop();
+        QVERIFY(!eng.isLoopActive());
+        eng.setLoopRepeatCount(3);
+        QVERIFY(eng.isLoopActive());
+        QCOMPARE(eng.getLoopCompletedCount(), 0);
+    }
+
+    // 4. ExtendCropDialog persistence & Cancel revert
+    {
+        MpvPlaybackEngine eng;
+        eng.setCustomExtendCrop(10, 12, 0, 0, false);
+        SettingsManager::instance().setString("Video", "ExtendCropPreset", "Custom");
+        SettingsManager::instance().setInt("Video", "CropTop", 10);
+        SettingsManager::instance().setInt("Video", "CropBottom", 12);
+        SettingsManager::instance().setInt("Video", "CropLeft", 0);
+        SettingsManager::instance().setInt("Video", "CropRight", 0);
+
+        ExtendCropDialog dlg(&eng);
+        QCOMPARE(dlg.windowTitle(), QString("Extend / Crop Video (Ctrl+Shift+Q)"));
+        dlg.reject();
+        int t = 0, b = 0, l = 0, r = 0;
+        bool ext = false;
+        eng.getCustomExtendCrop(t, b, l, r, ext);
+        QCOMPARE(t, 10);
+        QCOMPARE(b, 12);
+    }
+
+    // 5. FileNavigatorDialog buttons must not hijack Enter key via autoDefault
+    {
+        FileNavigatorDialog nav({}, {}, QDir::tempPath());
+        for (auto* btn : nav.findChildren<QPushButton*>()) {
+            QVERIFY(!btn->autoDefault());
+            QVERIFY(!btn->isDefault());
+        }
+    }
+
+    // 6. PlaylistDrawer undo removal stack
+    {
+        MpvPlaybackEngine eng;
+        PlaylistController ctrl(&eng);
+        PlaylistDrawer drawer(&ctrl);
+        PlaylistItem i1; i1.filePath = "a.mp4"; i1.title = "Alpha";
+        PlaylistItem i2; i2.filePath = "b.mp4"; i2.title = "Beta";
+        ctrl.model()->setItems({i1, i2});
+        QListView* lv = drawer.findChild<QListView*>();
+        QVERIFY(lv != nullptr);
+        lv->setCurrentIndex(lv->model()->index(0, 0));
+        lv->selectionModel()->select(lv->model()->index(0, 0), QItemSelectionModel::Select);
+        QKeyEvent delEv(QEvent::KeyPress, Qt::Key_Delete, Qt::NoModifier);
+        QCoreApplication::sendEvent(lv, &delEv);
+        QCOMPARE(ctrl.model()->rowCount(), 1);
+        QKeyEvent undoEv(QEvent::KeyPress, Qt::Key_Z, Qt::ControlModifier);
+        QCoreApplication::sendEvent(lv, &undoEv);
+        QCOMPARE(ctrl.model()->rowCount(), 2);
+    }
+
+    // 7. PotPlayerSkinCompiler AudioSkin WidthLimit/HeightLimit + TouchBottom metadata
+    {
+        QTemporaryDir skinDir;
+        QVERIFY(skinDir.isValid());
+        {
+            QFile xmlF(skinDir.filePath("Skin.xml"));
+            QVERIFY(xmlF.open(QIODevice::WriteOnly | QIODevice::Text));
+            xmlF.write("<Skin Width=\"400\" Height=\"300\"/>");
+            QFile audioF(skinDir.filePath("AudioSkin.xml"));
+            QVERIFY(audioF.open(QIODevice::WriteOnly | QIODevice::Text));
+            audioF.write("<Skin WidthLimit=\"480\" HeightLimit=\"112\"/>");
+            QFile touchF(skinDir.filePath("TouchBottom.txt"));
+            QVERIFY(touchF.open(QIODevice::WriteOnly | QIODevice::Text));
+            touchF.write("<Skin><Static Height=\"72\"/></Skin>");
+        }
+        PotPlayerSkinCompiler comp;
+        PaletteSampler paletteSampler;
+        QVERIFY(comp.compileFromDirectory(skinDir.path(), paletteSampler));
+        QVERIFY(comp.themeModel() != nullptr);
+        QVERIFY(comp.themeModel()->hasAudioSkin);
+        QCOMPARE(comp.themeModel()->audioWindowSize, QSize(480, 112));
+        QVERIFY(comp.themeModel()->hasTouchSkin);
+        QVERIFY(comp.themeModel()->touchBarHeight >= 72);
+    }
+
+    // 8. Capture Filename Template & Wave 3/4 ContextMenu / ActionManager wiring
+    {
+        FrameCaptureHelper::setFilenameTemplate("Shot_%date%_%time%");
+        QString out = FrameCaptureHelper::generateTemplatedFilePath(nullptr, QDir::tempPath(), "png");
+        QVERIFY(QFileInfo(out).fileName().startsWith("Shot_"));
+        FrameCaptureHelper::setFilenameTemplate("%title%_%date%_%time%");
+
+        QKeyEvent evAltS(QEvent::KeyPress, Qt::Key_S, Qt::AltModifier);
+        PlayerAction matched = PlayerAction::Play;
+        QVERIFY(ActionManager::instance().matchAction(&evAltS, matched, false));
+        QCOMPARE(matched, PlayerAction::SubtitleSave);
+
+        QKeyEvent evCtrlShiftS(QEvent::KeyPress, Qt::Key_S, Qt::ControlModifier | Qt::ShiftModifier);
+        QVERIFY(ActionManager::instance().matchAction(&evCtrlShiftS, matched, false));
+        QCOMPARE(matched, PlayerAction::SubtitleSaveAsVideoName);
+
+        MainWindow w;
+        QStringList labels;
+        std::function<void(QMenu*)> collect = [&](QMenu* m) {
+            for (QAction* a : m->actions()) {
+                labels.append(a->text());
+                if (a->menu()) collect(a->menu());
+            }
+        };
+        auto menu7 = ContextMenuBuilder::buildMenu(&w);
+        collect(menu7.get());
+        const QString joined7 = labels.join("\n");
+        QVERIFY(joined7.contains("Recent Folders"));
+        QVERIFY(joined7.contains("Capture Filename Template..."));
+        QVERIFY(joined7.contains("Save Subtitle"));
+        QVERIFY(joined7.contains("Save Subtitle As Video Name"));
+        QVERIFY(joined7.contains("Convert Subtitle FPS..."));
+        QVERIFY(joined7.contains("Touchscreen Enlarged Toolbar"));
+    }
 }
 
 QTEST_MAIN(AppVisualRegressionTest)

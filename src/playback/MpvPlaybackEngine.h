@@ -76,9 +76,11 @@ public:
     void loadExternalSubtitle(const std::string& subPath) override;
     void setSubtitleVisibility(bool visible) override;
     bool isSubtitleVisible() const override;
+    std::string getCurrentSubtitleText() const override;
 
     // --- On-Screen Display (OSD) ---
-    void showOsdMessage(const std::string& text, int durationMs = 1500) override;
+    void showOsdMessage(const std::string& text, int durationMs = -1) override;
+    void setDefaultOsdDurationMs(int durationMs) override;
     void setOsdColors(const std::string& osdColor, const std::string& osdBorderColor) override;
     void configureOsdStyle(const std::string& fontName, int fontSize) override;
     void setAudioDelay(double seconds) override;
@@ -114,17 +116,55 @@ public:
     void setVideoFillMode(bool fill) override;
     bool isVideoFillMode() const override;
     bool getVideoDimensions(int& width, int& height) const override;
+    bool getVideoDisplayDimensions(int& width, int& height) const override;
     void setVideoRotation(int degrees) override;
     int getVideoRotation() const override;
     void setAutoRotate(bool enabled) override;
     void setColorRange(const std::string& range) override;
+    void setVideoResizeMethod(const std::string& method) override;
+    void setDemuxer(const std::string& demuxer) override;
+    void setAudioDecoderProfile(const std::string& profile) override;
+    void setSubtitleLanguagePriority(const std::string& langs) override;
     void setNetworkCacheKb(int kb) override;
     void setDecoderThreads(int threads) override;
     void setPreventScreenSaver(bool prevent) override;
     void setSubtitleStyle(const std::string& fontName, int fontSize, const std::string& fontColor, int borderSize) override;
     void setSubtitleStyleExtended(bool bold, bool italic, bool opaqueBox, int shadowOffset, bool renderInMargins) override;
     void setSubtitleMargin(int verticalPercent) override;
+    void setSubtitleAlignment(const std::string& alignX) override;
+    void setSecondarySubtitlePos(int verticalPercent) override;
+    void setSubtitleCodepage(const std::string& codepage) override;
+    void setSubtitleAssOverride(const std::string& mode) override;
+    void setSubtitleBottomMarginRatio(double ratio) override;
+    double getSubtitleBottomMarginRatio() const override;
+    void setKeepSyncAcrossFiles(bool keepAudio, bool keepSub) override;
+    void setExtendCropPreset(const std::string& preset) override;
+    std::string getExtendCropPreset() const override;
+    void setStereo3DMode(const std::string& mode) override;
+    std::string getStereo3DMode() const override;
+    void setHdrToneMapping(const std::string& algo, int targetPeak, bool iccAuto) override;
+    void setDeinterlaceMethod(const std::string& method) override;
+    void setVideoScaler(const std::string& scaler) override;
+    void setOutputColorSpace(const std::string& colorspace) override;
+    void setVideoEffects(const VideoEffects& fx) override;
+    VideoEffects getVideoEffects() const override;
+    void setAudioPreampDb(double db) override;
+    double getAudioPreampDb() const override;
+    void setAudioPitchCorrection(bool enabled) override;
+    bool isAudioPitchCorrectionEnabled() const override;
+    void setAudioOutputSampleRate(int hz) override;
+    int getAudioOutputSampleRate() const override;
     void setNormalizerParams(double targetPeak, int maxGainDb) override;
+    void setAudioNormalizationMethod(const std::string& method) override;
+    std::string getAudioNormalizationMethod() const override;
+    void setAudioMeteringEnabled(bool enabled) override;
+    double getAudioLevelNormalized() const override;
+    void setCustomExtendCrop(int top, int bottom, int left, int right, bool extendMode) override;
+    void getCustomExtendCrop(int& top, int& bottom, int& left, int& right, bool& extendMode) const override;
+    void setVr360Enabled(bool enabled) override;
+    bool isVr360Enabled() const override;
+    void setVr360View(double yawDeg, double pitchDeg, double fovDeg) override;
+    void getVr360View(double& yawDeg, double& pitchDeg, double& fovDeg) const override;
 
     // --- Audio Output Routing & Passthrough ---
     std::vector<AudioDeviceInfo> getAudioDevices() const override;
@@ -132,6 +172,10 @@ public:
     std::string getAudioDevice() const override;
     void setSpeakerChannels(const std::string& channels, bool expandStereo) override;
     void setAudioPassthrough(bool enabled) override;
+    void setAudioEffects(const AudioEffects& fx) override;
+    AudioEffects getAudioEffects() const override;
+    std::string getActiveAudioFilterString() const override;
+    std::string getActiveVideoFilterString() const override;
 
     // --- HTTP Headers, Video Transforms, Shaders & Recording ---
     void setHttpOptions(const std::string& userAgent, const std::string& referer, const std::string& headers) override;
@@ -143,9 +187,14 @@ public:
     double getVideoScaleY() const override;
     void setGlslShaders(const std::vector<std::string>& shaderPaths) override;
     std::vector<std::string> getGlslShaders() const override;
+    void setGlslShaderStacks(const std::vector<std::string>& preResize, const std::vector<std::string>& postResize) override;
+    std::vector<std::string> getPreResizeShaders() const override;
+    std::vector<std::string> getPostResizeShaders() const override;
     bool startRecording(const std::string& outputPath) override;
+    bool startAudioRecording(const std::string& outputPath) override;
     void stopRecording() override;
     bool isRecording() const override;
+    bool isAudioOnlyRecording() const override;
     // --- Hardware Decoding Introspection & Configuration ---
     void setHwdecProfile(const std::string& profile) override;
     std::string getRequestedHwdecProfile() const override;
@@ -163,6 +212,11 @@ public:
     double getLoopPointB() const override;
     bool isLoopActive() const override;
     void toggleLoop() override;
+    void setLoopRepeatCount(int count) override;
+    int getLoopRepeatCount() const override;
+    int getLoopCompletedCount() const override;
+    void setLoopRange(double startSec, double endSec, int repeatCount = 0) override;
+    void shiftLoopRange(double deltaSec) override;
 
     // --- TLS / HTTPS Security ---
     void setTlsCaFile(const std::string& path) override;
@@ -240,6 +294,7 @@ private:
     double m_normTargetPeak = 0.95;
     int m_normMaxGainDb = 10;
     std::string m_deinterlaceMode = "off";
+    std::string m_deinterlaceMethod = "Auto (Default)";
     std::string m_aspectRatio = "default";
     int m_videoRotation = 0;
     int m_brightness = 0;
@@ -260,6 +315,9 @@ private:
     double m_loopA = -1.0;
     double m_loopB = -1.0;
     bool m_loopActive = false;
+    int m_loopMaxCount = 0; // 0 = infinite
+    int m_loopCompletedCount = 0;
+    double m_lastLoopObservedSec = -1.0;
     std::vector<TrackInfo> m_tracks;
     std::vector<ChapterInfo> m_chapters;
     int m_currentChapter = -1;
@@ -271,7 +329,42 @@ private:
     double m_videoScaleX = 1.0;
     double m_videoScaleY = 1.0;
     std::vector<std::string> m_glslShaders;
+    std::vector<std::string> m_preResizeShaders;
+    std::vector<std::string> m_postResizeShaders;
     bool m_recording = false;
+    bool m_audioOnlyRecording = false;
+    bool m_httpOptionsArmed = false;
+    bool m_keepAudioDelay = false;
+    bool m_keepSubDelay = false;
+    bool m_fileLoaded = false;
+    double m_pendingSeekSec = -1.0;
+    bool m_pendingSeekExact = true;
+    std::vector<std::string> m_pendingExternalSubs;
+    std::vector<std::string> m_pendingExternalAudios;
+    int m_defaultOsdDurationMs = 1500;
+    std::string m_speakerChannels = "Stereo (2.0 channels)";
+    bool m_expandStereo = false;
+    AudioEffects m_audioEffects;
+    double m_audioPreampDb = 0.0;
+    bool m_audioPitchCorrection = true;
+    int m_audioSampleRate = 0;
+    double m_subBottomMarginRatio = 0.0;
+    std::string m_extendCropPreset = "Off";
+    int m_cropTop = 0;
+    int m_cropBottom = 0;
+    int m_cropLeft = 0;
+    int m_cropRight = 0;
+    bool m_cropExtendMode = false;
+    bool m_vr360Enabled = false;
+    double m_vrYawDeg = 0.0;
+    double m_vrPitchDeg = 0.0;
+    double m_vrFovDeg = 90.0;
+    std::string m_normMethod = "dynaudnorm";
+    bool m_audioMeteringEnabled = false;
+    std::string m_stereo3DMode = "Off";
+    VideoEffects m_videoEffects;
+    std::string m_activeAudioFilter;
+    std::string m_activeVideoFilter;
 
     struct PendingCapture {
         uint64_t id{0};

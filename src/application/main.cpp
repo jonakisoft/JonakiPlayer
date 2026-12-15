@@ -38,6 +38,8 @@ int main(int argc, char* argv[]) {
                           << "  /filedlg            Show Open File dialog on startup\n"
                           << "  /folderdlg          Show Open Folder dialog on startup\n"
                           << "  /urldlg             Show Open URL dialog on startup\n"
+                          << "  /cap                Capture frame after media playback starts\n"
+                          << "  config=<name>       Load named profile INI from config directory\n"
                           << "  /sub=<path>         Load external subtitle file\n"
                           << "  /aud=<path>         Load external audio file\n"
                           << "  /seek=<time>        Seek to seconds or hh:mm:ss on start\n"

@@ -39,8 +39,9 @@ private:
     QComboBox* m_cmbSpeakerChannels = nullptr;
     QCheckBox* m_chkExpandStereo = nullptr;
 
-    // Sub-page 1: Volume Normalizer (dynaudnorm)
+    // Sub-page 1: Volume Normalizer (dynaudnorm / loudnorm / acompressor)
     QCheckBox* m_chkNormalization = nullptr;
+    QComboBox* m_cmbNormMethod = nullptr;
     QDoubleSpinBox* m_spnNormTargetPeak = nullptr;
     QSpinBox* m_spnNormMaxGain = nullptr;
 
@@ -48,8 +49,11 @@ private:
     QCheckBox* m_chkEqualizerEnabled = nullptr;
     QComboBox* m_cmbEqPresets = nullptr;
     QPushButton* m_btnResetEq = nullptr;
+    QPushButton* m_btnSaveEqPreset = nullptr;
+    QPushButton* m_btnDeleteEqPreset = nullptr;
     std::vector<QSlider*> m_eqSliders;
     std::vector<QLabel*> m_eqLabels;
+    void refreshEqPresets();
 
     // Sub-page 3: Audio Delay & Codec (Dialog 361)
     QDoubleSpinBox* m_spnAudioDelay = nullptr;
@@ -57,6 +61,7 @@ private:
 
     bool m_dirty = false;
     IPlaybackEngine* m_engine = nullptr;
+    QString m_pendingOutputDevice = "auto";
     void markDirty();
     void populateAudioDevices();
 };

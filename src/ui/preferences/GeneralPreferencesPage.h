@@ -7,6 +7,7 @@
 #include <QSpinBox>
 #include <QFontComboBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QKeySequenceEdit>
@@ -37,6 +38,8 @@ private:
     QCheckBox* m_chkPauseOnFocusLost = nullptr;
     QCheckBox* m_chkPauseOnMinimize = nullptr;
     QCheckBox* m_chkAutoRotate = nullptr;
+    QCheckBox* m_chkMultipleInstances = nullptr;
+    QComboBox* m_cmbTrayBehavior = nullptr;
 
     // Sub-page 1: Startup (Dialog 354/355)
     QComboBox* m_cmbStartupWindowSize = nullptr;
@@ -50,25 +53,37 @@ private:
     QSpinBox* m_spnOsdDurationMs = nullptr;
     QFontComboBox* m_fntOsdFont = nullptr;
     QSpinBox* m_spnOsdFontSize = nullptr;
+    QSpinBox* m_spnOsdHideDelayMs = nullptr;
 
     // Sub-page 3: Logo (Dialog 378)
     QComboBox* m_cmbLogoType = nullptr;
+    QLineEdit* m_edtCustomLogoPath = nullptr;
+    QPushButton* m_btnBrowseLogo = nullptr;
     QCheckBox* m_chkLogoShowOnLoad = nullptr;
+    QCheckBox* m_chkLogoRandomOnLoad = nullptr;
+    QLineEdit* m_edtLogoBgColor = nullptr;
+    QPushButton* m_btnLogoBgColor = nullptr;
+    QPushButton* m_btnResetLogoBgColor = nullptr;
 
     // Sub-page 4: Mouse (Dialog 366)
     QComboBox* m_cmbMouseLeftSingle = nullptr;
     QComboBox* m_cmbMouseLeftDouble = nullptr;
+    QComboBox* m_cmbMouseMiddleClick = nullptr;
     QComboBox* m_cmbMouseWheel = nullptr;
     QCheckBox* m_chkMousePreventOutsideDrag = nullptr;
 
     // Sub-page 5: Keyboard / Hotkeys (Dialog 367)
     QCheckBox* m_chkGlobalMediaKeys = nullptr;
+    QLineEdit* m_edtShortcutSearch = nullptr;
+    QLabel* m_lblHotkeyConflict = nullptr;
     QTableWidget* m_tblShortcuts = nullptr;
     QKeySequenceEdit* m_keySeqEdit = nullptr;
     QPushButton* m_btnAssignHotkey = nullptr;
     QPushButton* m_btnClearHotkey = nullptr;
     QPushButton* m_btnResetHotkeys = nullptr;
     void populateShortcutTable();
+    void filterShortcutTable(const QString& text);
+    void refreshConflictBanner();
 
     // Sub-page 6: Skin / Theme (Dialog 376)
     QComboBox* m_cmbActiveSkin = nullptr;

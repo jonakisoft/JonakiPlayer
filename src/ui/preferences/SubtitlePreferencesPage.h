@@ -8,6 +8,7 @@
 #include <QSpinBox>
 #include <QDoubleSpinBox>
 #include <QComboBox>
+#include <QPushButton>
 
 namespace Jonaki {
 
@@ -30,6 +31,8 @@ private:
 
     // Sub-page 0: Subtitle Language & Priority (Dialog 368)
     QLineEdit* m_txtLanguagePriority = nullptr;
+    QComboBox* m_cmbCodepage = nullptr;
+    QComboBox* m_cmbAssOverride = nullptr;
     QCheckBox* m_chkAutoLoadSameName = nullptr;
     QCheckBox* m_chkSearchSubfolders = nullptr;
 
@@ -47,6 +50,7 @@ private:
     // Sub-page 2: Sync & Placement (Dialog 374)
     QDoubleSpinBox* m_spnDelayStep = nullptr;
     QSpinBox* m_spnVerticalMargin = nullptr;
+    QSpinBox* m_spnSecondaryPos = nullptr;
     QCheckBox* m_chkRenderInMargins = nullptr;
 
     bool m_dirty = false;

@@ -11,6 +11,8 @@
 #include <QLineEdit>
 #include <QCheckBox>
 #include <QPushButton>
+#include <QGroupBox>
+#include <QFormLayout>
 #include <QIcon>
 #include <QGuiApplication>
 #include <QClipboard>
@@ -50,7 +52,7 @@ void OpenUrlDialog::setupUi() {
     mainLayout->addWidget(promptLabel);
 
     // Example subtext
-    auto* exampleLabel = new QLabel("For example, http://www.daum.net/test.mp3", this);
+    auto* exampleLabel = new QLabel("For example, http://www.example.com/stream.m3u8 (HTTP/HLS/RTSP/FTP/SMB)", this);
     QPalette exPal = exampleLabel->palette();
     exPal.setColor(QPalette::WindowText, Qt::gray);
     exampleLabel->setPalette(exPal);
@@ -85,6 +87,33 @@ void OpenUrlDialog::setupUi() {
     m_chkStoreEnteredOnly->setObjectName("chkStoreEnteredOnly");
     m_chkStoreEnteredOnly->setChecked(true);
     mainLayout->addWidget(m_chkStoreEnteredOnly);
+
+    // Collapsible HTTP Headers Group
+    m_btnToggleHttp = new QPushButton("HTTP Headers / User-Agent ▼", this);
+    m_btnToggleHttp->setFlat(true);
+    m_btnToggleHttp->setStyleSheet("text-align: left; font-size: 11px; padding: 2px 0px;");
+    mainLayout->addWidget(m_btnToggleHttp);
+
+    m_httpGroup = new QGroupBox("HTTP Request Headers (Optional)", this);
+    auto* httpForm = new QFormLayout(m_httpGroup);
+    m_edtUserAgent = new QLineEdit(m_httpGroup);
+    m_edtUserAgent->setPlaceholderText("Custom User-Agent");
+    m_edtReferer = new QLineEdit(m_httpGroup);
+    m_edtReferer->setPlaceholderText("Custom Referer URL");
+    m_edtHeaders = new QLineEdit(m_httpGroup);
+    m_edtHeaders->setPlaceholderText("Extra headers (e.g. Cookie: a=1,Authorization: Bearer ...)");
+    httpForm->addRow("User-Agent:", m_edtUserAgent);
+    httpForm->addRow("Referer:", m_edtReferer);
+    httpForm->addRow("Headers:", m_edtHeaders);
+    m_httpGroup->setVisible(false);
+    mainLayout->addWidget(m_httpGroup);
+
+    connect(m_btnToggleHttp, &QPushButton::clicked, this, [this]() {
+        bool vis = !m_httpGroup->isVisible();
+        m_httpGroup->setVisible(vis);
+        m_btnToggleHttp->setText(vis ? "HTTP Headers / User-Agent ▲" : "HTTP Headers / User-Agent ▼");
+        adjustSize();
+    });
 
     // Button Row (History management & Action buttons)
     auto* buttonRow = new QHBoxLayout();
@@ -136,6 +165,9 @@ void OpenUrlDialog::loadHistory() {
     m_chkAutoPaste->setChecked(autoPaste);
     m_chkProcessSubtitles->setChecked(processSubs);
     m_chkStoreEnteredOnly->setChecked(storeEnteredOnly);
+    if (m_edtUserAgent) m_edtUserAgent->setText(QString::fromStdString(s.getString("Network", "DefaultUserAgent", "")));
+    if (m_edtReferer) m_edtReferer->setText(QString::fromStdString(s.getString("Network", "DefaultReferer", "")));
+    if (m_edtHeaders) m_edtHeaders->setText(QString::fromStdString(s.getString("Network", "DefaultHeaders", "")));
 
     QString historyRaw = QString::fromStdString(s.getString("Network", "RecentUrls", ""));
     QStringList urls = historyRaw.split(";;", Qt::SkipEmptyParts);
@@ -158,6 +190,9 @@ void OpenUrlDialog::saveHistory() {
     s.setBool("Network", "AutoPasteClipboard", m_chkAutoPaste->isChecked());
     s.setBool("Network", "ProcessSubtitles", m_chkProcessSubtitles->isChecked());
     s.setBool("Network", "StoreEnteredUrlsOnly", m_chkStoreEnteredOnly->isChecked());
+    if (m_edtUserAgent) s.setString("Network", "DefaultUserAgent", m_edtUserAgent->text().trimmed().toStdString());
+    if (m_edtReferer) s.setString("Network", "DefaultReferer", m_edtReferer->text().trimmed().toStdString());
+    if (m_edtHeaders) s.setString("Network", "DefaultHeaders", m_edtHeaders->text().trimmed().toStdString());
 
     QStringList urls;
     for (int i = 0; i < m_urlCombo->count() && i < MaxHistoryCount; ++i) {
@@ -175,7 +210,7 @@ void OpenUrlDialog::checkClipboardForUrl() {
     QString clipText = clipboard->text().trimmed();
     if (clipText.isEmpty()) return;
 
-    if (UrlValidator::isValidMediaUrl(clipText)) {
+    if (UrlValidator::isOpenableStreamUrl(clipText)) {
         m_urlCombo->setEditText(clipText);
         m_urlCombo->lineEdit()->selectAll();
     }
@@ -204,7 +239,7 @@ void OpenUrlDialog::accept() {
     QString rawUrl = m_urlCombo->currentText().trimmed();
     QString errorMsg;
 
-    if (!UrlValidator::isValidMediaUrl(rawUrl, &errorMsg)) {
+    if (!UrlValidator::isOpenableStreamUrl(rawUrl, &errorMsg)) {
         m_errorLabel->setText(errorMsg);
         m_errorLabel->setVisible(true);
         m_urlCombo->setFocus();
@@ -248,6 +283,18 @@ bool OpenUrlDialog::isStoreEnteredUrlsOnlyEnabled() const {
 
 void OpenUrlDialog::setStoreEnteredUrlsOnlyEnabled(bool enabled) {
     m_chkStoreEnteredOnly->setChecked(enabled);
+}
+
+QString OpenUrlDialog::userAgent() const {
+    return m_edtUserAgent ? m_edtUserAgent->text().trimmed() : QString();
+}
+
+QString OpenUrlDialog::referer() const {
+    return m_edtReferer ? m_edtReferer->text().trimmed() : QString();
+}
+
+QString OpenUrlDialog::extraHeaders() const {
+    return m_edtHeaders ? m_edtHeaders->text().trimmed() : QString();
 }
 
 void OpenUrlDialog::applyTheme(const SkinThemeModel& model) {

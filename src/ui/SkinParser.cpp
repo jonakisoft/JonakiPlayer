@@ -6,6 +6,8 @@
 #include <QSet>
 #include <sstream>
 #include <regex>
+#include <algorithm>
+#include <cctype>
 
 namespace Jonaki {
 
@@ -182,8 +184,11 @@ bool SkinParser::parseFile(const std::string& filePath, std::shared_ptr<SkinElem
 bool SkinParser::parseXmlString(const std::string& xmlContent, std::shared_ptr<SkinElementNode>& rootOut) {
     std::string processed = preprocessMacros(xmlContent);
 
-    // Strip any <?xml ... ?> declaration before wrapping with <SkinRoot>
-    size_t xmlDeclStart = processed.find("<?xml");
+    // Strip any <?xml ... ?> or <?XML ... ?> declaration before wrapping with <SkinRoot>
+    std::string lowerProcessed = processed;
+    std::transform(lowerProcessed.begin(), lowerProcessed.end(), lowerProcessed.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    size_t xmlDeclStart = lowerProcessed.find("<?xml");
     if (xmlDeclStart != std::string::npos) {
         size_t xmlDeclEnd = processed.find("?>", xmlDeclStart);
         if (xmlDeclEnd != std::string::npos) {

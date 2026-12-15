@@ -28,6 +28,12 @@ public:
     static bool isValidMediaUrl(const QString& urlStr, QString* outError = nullptr);
 
     /**
+     * @brief Extended validation for user-initiated stream/network URLs
+     * including FTP, WebDAV, UDP, RTP, and SMB alongside HTTP/HLS/RTSP/RTMP/MMS.
+     */
+    static bool isOpenableStreamUrl(const QString& urlStr, QString* outError = nullptr);
+
+    /**
      * @brief Detailed validation check returning specific result code.
      */
     static ValidationResult validate(const QString& urlStr, QString* outError = nullptr);

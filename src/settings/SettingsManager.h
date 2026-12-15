@@ -29,6 +29,7 @@ public:
     void setDouble(const std::string& section, const std::string& key, double val);
     void setString(const std::string& section, const std::string& key, const std::string& val);
 
+    std::unordered_map<std::string, SettingValue> snapshotAll() const;
     void resetToDefaults();
 
 private:

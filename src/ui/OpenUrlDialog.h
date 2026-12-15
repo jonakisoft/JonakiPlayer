@@ -7,7 +7,9 @@
 class QComboBox;
 class QCheckBox;
 class QLabel;
+class QLineEdit;
 class QPushButton;
+class QGroupBox;
 
 namespace Jonaki {
 
@@ -52,6 +54,10 @@ public:
     bool isStoreEnteredUrlsOnlyEnabled() const;
     void setStoreEnteredUrlsOnlyEnabled(bool enabled);
 
+    QString userAgent() const;
+    QString referer() const;
+    QString extraHeaders() const;
+
     void applyTheme(const SkinThemeModel& model);
 
     /**
@@ -82,6 +88,11 @@ private:
     QPushButton* m_btnCancel{nullptr};
     QPushButton* m_btnClearAll{nullptr};
     QPushButton* m_btnDeleteSelected{nullptr};
+    QPushButton* m_btnToggleHttp{nullptr};
+    QGroupBox* m_httpGroup{nullptr};
+    QLineEdit* m_edtUserAgent{nullptr};
+    QLineEdit* m_edtReferer{nullptr};
+    QLineEdit* m_edtHeaders{nullptr};
 
     QString m_selectedUrl;
     bool m_userEditedText{false};

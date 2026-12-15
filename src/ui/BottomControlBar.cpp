@@ -1,4 +1,5 @@
 #include "BottomControlBar.h"
+#include "NinePatchRenderer.h"
 #include "../video/ThumbnailExtractor.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -196,6 +197,21 @@ void BottomControlBar::setTooltipsEnabled(bool enabled) {
     if (!enabled) QToolTip::hideText();
 }
 
+void BottomControlBar::setSeekbarOptions(bool showThumbnails, bool showChapters, bool showBookmarks, bool showTimeTooltip) {
+    m_showSeekThumbnails = showThumbnails;
+    m_showSeekChapters = showChapters;
+    m_showSeekBookmarks = showBookmarks;
+    m_showSeekTimeTooltip = showTimeTooltip;
+    if (m_thumbImageLbl && !showThumbnails) {
+        m_thumbImageLbl->clear();
+        m_thumbImageLbl->setVisible(false);
+    }
+    if (m_thumbPopup && !showTimeTooltip && !showThumbnails) {
+        m_thumbPopup->hide();
+    }
+    if (m_seekSlider) m_seekSlider->update();
+}
+
 void BottomControlBar::setPlaying(bool playing) {
     m_btnPlay->setVisible(!playing);
     m_btnPause->setVisible(playing);
@@ -260,12 +276,34 @@ void BottomControlBar::setLoopPoints(double aSec, double bSec, double totalSec) 
 
 void BottomControlBar::setChapters(const std::vector<double>& chapterTimesSec) {
     m_chapterTimesSec = chapterTimesSec;
+    m_chapterEntries.clear();
+    update();
+    if (m_seekSlider) m_seekSlider->update();
+}
+
+void BottomControlBar::setChapterEntries(const std::vector<std::pair<double, QString>>& chapters) {
+    m_chapterEntries = chapters;
+    m_chapterTimesSec.clear();
+    m_chapterTimesSec.reserve(chapters.size());
+    for (const auto& ch : chapters) {
+        m_chapterTimesSec.push_back(ch.first);
+    }
+    update();
+    if (m_seekSlider) m_seekSlider->update();
+}
+
+void BottomControlBar::setBookmarks(const std::vector<double>& bookmarkTimesSec) {
+    m_bookmarkTimesSec = bookmarkTimesSec;
     if (m_seekSlider) m_seekSlider->update();
 }
 
 void BottomControlBar::setBufferedDuration(double bufferedSec) {
     m_bufferedDurationSec = std::max(0.0, bufferedSec);
     if (m_seekSlider) m_seekSlider->update();
+}
+
+void BottomControlBar::setSeekStepSeconds(int seconds) {
+    m_seekStepSec = std::max(1, seconds);
 }
 
 void BottomControlBar::setThumbnailMediaPath(const QString& path) {
@@ -278,11 +316,33 @@ void BottomControlBar::setThumbnailMediaPath(const QString& path) {
     }
 }
 
+void BottomControlBar::setTouchMode(bool enabled) {
+    if (m_touchMode == enabled) return;
+    m_touchMode = enabled;
+    SkinThemeModel fallback;
+    fallback.palette = m_palette;
+    applyTheme(fallback);
+}
+
 void BottomControlBar::applyTheme(const SkinThemeModel& model) {
     m_palette = model.palette;
 
-    int totalH = (model.windowChrome.bottomControlHeight > 0) ? model.windowChrome.bottomControlHeight : 62;
+    const bool touch = m_touchMode;
+    const int baseBtnH = touch ? std::max(54, model.hasTouchSkin ? model.touchBarHeight : 54) : 40;
+    const int baseBtnW = touch ? 54 : 41;
+    const int auxBtnW = touch ? 54 : 40;
+    const int totalH = touch ? (22 + baseBtnH) : ((model.windowChrome.bottomControlHeight > 0) ? model.windowChrome.bottomControlHeight : 62);
+    if (m_buttonRow) m_buttonRow->setFixedHeight(baseBtnH);
     setFixedHeight(totalH);
+
+    for (auto* b : {m_btnPlay, m_btnPause, m_btnStop, m_btnPrev, m_btnNext, m_btnOpen}) {
+        if (b) b->setFixedSize(baseBtnW, baseBtnH);
+    }
+    for (auto* b : {m_btnControlBox, m_btnPlaylist}) {
+        if (b) b->setFixedSize(auxBtnW, baseBtnH);
+    }
+    if (m_btnMute) m_btnMute->setFixedSize(touch ? 28 : 22, touch ? 20 : 18);
+    if (m_volumeSlider) m_volumeSlider->setFixedSize(touch ? 90 : 74, touch ? 20 : 18);
 
     // Apply model sprite frames & palette to all SkinButtons
     QList<SkinButton*> skinBtns = {m_btnPlay, m_btnPause, m_btnStop, m_btnPrev, m_btnNext, m_btnOpen, m_btnControlBox, m_btnPlaylist, m_btnMute};
@@ -299,6 +359,27 @@ void BottomControlBar::applyTheme(const SkinThemeModel& model) {
         QString totTextCol = m_palette.secondaryText.isValid() ? m_palette.secondaryText.name() : "#8c8c92";
         m_lblTotalTime->setStyleSheet(QString("color: %1; font-family: 'Segoe UI', sans-serif; font-size: 9pt; background: transparent;").arg(totTextCol));
     }
+
+    m_seekTrackSlice = SpriteSlice();
+    m_seekThumbSlice = SpriteSlice();
+    m_volTrackSlice = SpriteSlice();
+    m_volThumbSlice = SpriteSlice();
+    m_seekAtlas = QImage();
+    m_volAtlas = QImage();
+
+    auto bindSlider = [&model](const char* cmd1, const char* cmd2, SpriteSlice& bgOut, SpriteSlice& thumbOut, QImage& atlasOut) {
+        const auto* ctrl = model.findControlByCommand(cmd1);
+        if (!ctrl && cmd2) ctrl = model.findControlByCommand(cmd2);
+        if (!ctrl) return;
+        std::string asset = ctrl->backgroundSlice.isValid() ? ctrl->backgroundSlice.assetId : ctrl->thumbSlice.assetId;
+        if (const QImage* atlas = model.getAtlas(asset)) {
+            bgOut = ctrl->backgroundSlice;
+            thumbOut = ctrl->thumbSlice;
+            atlasOut = *atlas;
+        }
+    };
+    bindSlider("ID_PLAY_TIME_SLIDER", "CMD_TIMEBAR_CTRL", m_seekTrackSlice, m_seekThumbSlice, m_seekAtlas);
+    bindSlider("ID_AUDIO_VOLUME_SLIDER", "CMD_VOLUME_CTRL", m_volTrackSlice, m_volThumbSlice, m_volAtlas);
 
     if (m_seekSlider) m_seekSlider->update();
     if (m_volumeSlider) m_volumeSlider->update();
@@ -395,7 +476,7 @@ bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
             int dy = we->angleDelta().y();
             if (dy != 0) {
                 if (isSeek) {
-                    emit seekStepRequested(dy > 0 ? 5 : -5);
+                    emit seekStepRequested(dy > 0 ? m_seekStepSec : -m_seekStepSec);
                 } else {
                     emit volumeStepRequested(dy > 0 ? 5 : -5);
                 }
@@ -428,8 +509,20 @@ bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
             if (isSeek && m_totalDurationSec > 0.0) {
                 double hoverSec = (static_cast<double>(val) / std::max(1, slider->maximum())) * m_totalDurationSec;
                 m_lastHoverSec = hoverSec;
-                if (m_thumbPopup && m_thumbTimeLbl) {
-                    m_thumbTimeLbl->setText(formatTime(hoverSec));
+                QString hoverText = formatTime(hoverSec);
+                if (!m_chapterEntries.empty()) {
+                    QString activeChap;
+                    for (const auto& ch : m_chapterEntries) {
+                        if (ch.first <= hoverSec + 0.5) activeChap = ch.second;
+                        else break;
+                    }
+                    if (!activeChap.isEmpty()) {
+                        hoverText += " - " + activeChap;
+                    }
+                }
+                if (m_showSeekThumbnails && m_thumbPopup && m_thumbTimeLbl) {
+                    m_thumbTimeLbl->setText(hoverText);
+                    m_thumbTimeLbl->setVisible(m_showSeekTimeTooltip);
                     if (m_thumbExtractor) {
                         m_thumbExtractor->requestThumbnail(hoverSec, QSize(160, 90));
                     }
@@ -440,8 +533,11 @@ bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
                     m_thumbPopup->move(px, std::max(0, py));
                     m_thumbPopup->show();
                 } else {
-                    QToolTip::showText(me->globalPosition().toPoint() + QPoint(-22, -32),
-                                       formatTime(hoverSec), slider);
+                    if (m_thumbPopup) m_thumbPopup->hide();
+                    if (m_showSeekTimeTooltip) {
+                        QToolTip::showText(me->globalPosition().toPoint() + QPoint(-22, -32),
+                                           hoverText, slider);
+                    }
                 }
             }
             if ((isSeek && m_seekDragging) || (!isSeek && m_volDragging)) {
@@ -499,12 +595,24 @@ bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
             QColor progCol = m_palette.seekbarProgress.isValid() ? m_palette.seekbarProgress : QColor(240, 180, 20);
             QColor handleCol = m_palette.seekbarHandle.isValid() ? m_palette.seekbarHandle : QColor(240, 240, 244);
 
-            // Track background
-            p.setPen(Qt::NoPen);
-            p.setBrush(trackCol);
-            p.drawRoundedRect(QRectF(margin, cy - trackH * 0.5, span, trackH), trackH * 0.5, trackH * 0.5);
+            const SpriteSlice& trackSlice = isSeek ? m_seekTrackSlice : m_volTrackSlice;
+            const SpriteSlice& thumbSlice = isSeek ? m_seekThumbSlice : m_volThumbSlice;
+            const QImage& sliderAtlas = isSeek ? m_seekAtlas : m_volAtlas;
+
+            if (trackSlice.isValid() && !sliderAtlas.isNull()) {
+                QImage trackImg = NinePatchRenderer::renderToImage(sliderAtlas, trackSlice, QSize(static_cast<int>(span), static_cast<int>(trackH + 4)));
+                if (!trackImg.isNull()) {
+                    p.drawImage(QPointF(margin, cy - trackImg.height() * 0.5), trackImg);
+                }
+            } else {
+                // Track background
+                p.setPen(Qt::NoPen);
+                p.setBrush(trackCol);
+                p.drawRoundedRect(QRectF(margin, cy - trackH * 0.5, span, trackH), trackH * 0.5, trackH * 0.5);
+            }
 
             // Buffered range indicator (ahead of current position)
+            p.setPen(Qt::NoPen);
             if (isSeek && m_totalDurationSec > 0.0 && m_bufferedDurationSec > 0.0) {
                 double bufEnd = std::clamp((m_lastCurrentSec + m_bufferedDurationSec) / m_totalDurationSec, 0.0, 1.0);
                 if (bufEnd > frac) {
@@ -521,14 +629,26 @@ bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
                 p.drawRoundedRect(QRectF(margin, cy - trackH * 0.5, knobX - margin, trackH), trackH * 0.5, trackH * 0.5);
             }
 
-            // Chapter markers & A-B repeat ticks on seekbar
+            // Chapter markers, .pbf bookmark ticks & A-B repeat ticks on seekbar
             if (isSeek && m_totalDurationSec > 0.0) {
-                if (!m_chapterTimesSec.empty()) {
+                if (m_showSeekChapters && !m_chapterTimesSec.empty()) {
                     p.setBrush(QColor(210, 210, 224, 195));
                     for (double chSec : m_chapterTimesSec) {
                         if (chSec > 0.0 && chSec < m_totalDurationSec) {
                             qreal cx = margin + (chSec / m_totalDurationSec) * span;
                             p.drawRect(QRectF(cx - 0.8, cy - 4.0, 1.6, 8.0));
+                        }
+                    }
+                }
+                if (m_showSeekBookmarks && !m_bookmarkTimesSec.empty()) {
+                    p.setBrush(QColor(95, 225, 255, 230));
+                    for (double bmSec : m_bookmarkTimesSec) {
+                        if (bmSec >= 0.0 && bmSec <= m_totalDurationSec) {
+                            qreal bx = margin + (bmSec / m_totalDurationSec) * span;
+                            QPolygonF dia;
+                            dia << QPointF(bx, cy - 5.5) << QPointF(bx + 3.0, cy - 2.0)
+                                << QPointF(bx, cy + 1.5) << QPointF(bx - 3.0, cy - 2.0);
+                            p.drawPolygon(dia);
                         }
                     }
                 }
@@ -541,6 +661,14 @@ bool BottomControlBar::eventFilter(QObject* watched, QEvent* event) {
                     qreal bx = margin + (m_loopBSec / m_totalDurationSec) * span;
                     p.setBrush(QColor(255, 85, 85));
                     p.drawRoundedRect(QRectF(bx - 1.2, cy - 5.0, 2.4, 10.0), 1.0, 1.0);
+                }
+            }
+
+            if (thumbSlice.isValid() && !sliderAtlas.isNull()) {
+                QImage thumbImg = NinePatchRenderer::renderToImage(sliderAtlas, thumbSlice, thumbSlice.sourceRect.size());
+                if (!thumbImg.isNull()) {
+                    p.drawImage(QPointF(knobX - thumbImg.width() * 0.5, cy - thumbImg.height() * 0.5), thumbImg);
+                    return true;
                 }
             }
 

@@ -1,7 +1,8 @@
 #include "TitleBarWidget.h"
+#include "NinePatchRenderer.h"
+#include "../platform/PlatformWindowHelper.h"
 #include <QPainter>
 #include <QMouseEvent>
-#include <QWindow>
 #include <QIcon>
 #include <QFrame>
 
@@ -154,12 +155,31 @@ void TitleBarWidget::applyTheme(const SkinThemeModel& model) {
         m_btnClose->applyTheme(model);
     }
 
+    m_bgSlice = SpriteSlice();
+    m_bgAtlas = QImage();
+    if (const auto* topCtrl = model.findControlByCommand("CMD_TOP_CTRL")) {
+        if (topCtrl->backgroundSlice.isValid()) {
+            if (const QImage* atlas = model.getAtlas(topCtrl->backgroundSlice.assetId)) {
+                m_bgSlice = topCtrl->backgroundSlice;
+                m_bgAtlas = *atlas;
+            }
+        }
+    }
+
     update();
 }
 
 void TitleBarWidget::paintEvent(QPaintEvent* event) {
     Q_UNUSED(event);
     QPainter p(this);
+
+    if (m_bgSlice.isValid() && !m_bgAtlas.isNull()) {
+        QImage rendered = NinePatchRenderer::renderToImage(m_bgAtlas, m_bgSlice, size());
+        if (!rendered.isNull()) {
+            p.drawImage(0, 0, rendered);
+            return;
+        }
+    }
 
     QColor baseBg = m_palette.titleBarBackground.isValid() ? m_palette.titleBarBackground : QColor(30, 30, 34);
     p.fillRect(rect(), baseBg);
@@ -172,11 +192,7 @@ void TitleBarWidget::paintEvent(QPaintEvent* event) {
 
 void TitleBarWidget::mousePressEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton) {
-#if !defined(Q_OS_WIN)
-        if (window() && window()->windowHandle()) {
-            window()->windowHandle()->startSystemMove();
-        }
-#endif
+        PlatformWindowHelper::startSystemMove(window());
     }
     QWidget::mousePressEvent(event);
 }

@@ -1,5 +1,6 @@
 #include "PlaylistDrawer.h"
 #include "../playlist/PlaylistController.h"
+#include "../settings/SettingsManager.h"
 #include "../core/AppPaths.h"
 #include <QHBoxLayout>
 #include <QFileDialog>
@@ -13,6 +14,17 @@
 #include <QMenu>
 #include <QStyledItemDelegate>
 #include <QPainter>
+#include <QDesktopServices>
+#include <QGuiApplication>
+#include <QApplication>
+#include <QClipboard>
+#include <QCoreApplication>
+#include <QMessageBox>
+#include <QProcess>
+#include <QShortcut>
+#include <QTimer>
+#include <QDateTime>
+#include <QUrl>
 #include <algorithm>
 #include <random>
 
@@ -20,27 +32,52 @@ namespace Jonaki {
 
 class PlaylistItemDelegate : public QStyledItemDelegate {
 public:
-    explicit PlaylistItemDelegate(QObject* parent = nullptr) : QStyledItemDelegate(parent) {}
+    explicit PlaylistItemDelegate(PlaylistController* ctrl, QSortFilterProxyModel* proxy, const QSet<QString>* playedPaths, QObject* parent = nullptr)
+        : QStyledItemDelegate(parent), m_controller(ctrl), m_proxy(proxy), m_playedPaths(playedPaths) {}
 
     void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
         QStyledItemDelegate::paint(painter, option, index);
         int64_t durMs = index.data(PlaylistModel::DurationRole).toLongLong();
+        int qPos = -1;
+        bool isPlayed = false;
+        if (m_controller && m_proxy) {
+            QModelIndex src = m_proxy->mapToSource(index);
+            if (src.isValid()) {
+                qPos = m_controller->queuePosition(src.row());
+                if (m_playedPaths && src.row() != m_controller->currentIndex()) {
+                    const QString path = index.data(PlaylistModel::FilePathRole).toString();
+                    isPlayed = !path.isEmpty() && m_playedPaths->contains(path);
+                }
+            }
+        }
+        QString rightTag;
+        if (isPlayed) rightTag += "✓ ";
+        if (qPos > 0) rightTag += QString("[Q%1] ").arg(qPos);
         if (durMs > 0) {
             int totalSec = static_cast<int>(durMs / 1000);
-            QString durText = (totalSec >= 3600)
-                                  ? QString::asprintf("%d:%02d:%02d", totalSec / 3600, (totalSec % 3600) / 60, totalSec % 60)
-                                  : QString::asprintf("%02d:%02d", totalSec / 60, totalSec % 60);
+            rightTag += (totalSec >= 3600)
+                            ? QString::asprintf("%d:%02d:%02d", totalSec / 3600, (totalSec % 3600) / 60, totalSec % 60)
+                            : QString::asprintf("%02d:%02d", totalSec / 60, totalSec % 60);
+        }
+        if (!rightTag.isEmpty()) {
             painter->save();
-            QColor col = (option.state & QStyle::State_Selected) ? option.palette.highlightedText().color() : QColor(145, 145, 155);
+            QColor col = (qPos > 0)
+                             ? QColor(240, 180, 20)
+                             : ((option.state & QStyle::State_Selected) ? option.palette.highlightedText().color() : QColor(145, 145, 155));
             painter->setPen(col);
             QFont f = option.font;
             f.setPointSizeF(std::max(7.5, f.pointSizeF() - 0.5));
             painter->setFont(f);
             QRect r = option.rect.adjusted(0, 0, -8, 0);
-            painter->drawText(r, Qt::AlignRight | Qt::AlignVCenter, durText);
+            painter->drawText(r, Qt::AlignRight | Qt::AlignVCenter, rightTag);
             painter->restore();
         }
     }
+
+private:
+    PlaylistController* m_controller = nullptr;
+    QSortFilterProxyModel* m_proxy = nullptr;
+    const QSet<QString>* m_playedPaths = nullptr;
 };
 
 PlaylistDrawer::PlaylistDrawer(PlaylistController* controller, QWidget* parent)
@@ -74,6 +111,7 @@ void PlaylistDrawer::setupUi() {
         "QTabBar::tab:selected { background: #26262c; color: #ececf2; border-bottom: 2px solid #f0b414; font-weight: 600; }"
     );
     connect(m_albumTabs, &QTabBar::currentChanged, this, &PlaylistDrawer::switchAlbumTab);
+    connect(m_albumTabs, &QTabBar::tabBarDoubleClicked, this, &PlaylistDrawer::renameAlbumTab);
     connect(m_albumTabs, &QTabBar::tabCloseRequested, this, [this](int idx) {
         if (m_albums.size() <= 1 || idx < 0 || idx >= static_cast<int>(m_albums.size())) return;
         QString dpl = m_albums[idx].dplPath;
@@ -98,6 +136,22 @@ void PlaylistDrawer::setupUi() {
     connect(m_btnNewTab, &QPushButton::clicked, this, &PlaylistDrawer::addNewAlbumTab);
     headerLayout->addWidget(m_btnNewTab);
 
+    m_btnAutoHide = new QPushButton("Pin", m_tabHeader);
+    m_btnAutoHide->setCheckable(true);
+    m_btnAutoHide->setFixedSize(30, 22);
+    m_btnAutoHide->setFocusPolicy(Qt::NoFocus);
+    m_btnAutoHide->setCursor(Qt::PointingHandCursor);
+    m_btnAutoHide->setToolTip("Auto-Hide Playlist Drawer on Mouse Leave");
+    m_btnAutoHide->setStyleSheet(
+        "QPushButton { background: transparent; color: #9a9aa2; border: 1px solid transparent; font-size: 7.5pt; } "
+        "QPushButton:checked { color: #f0b414; border-color: #4a4a52; } "
+        "QPushButton:hover { color: #ffffff; }"
+    );
+    connect(m_btnAutoHide, &QPushButton::toggled, this, [this](bool on) {
+        setAutoHideEnabled(on);
+    });
+    headerLayout->addWidget(m_btnAutoHide);
+
     m_btnClose = new QPushButton("×", m_tabHeader);
     m_btnClose->setFixedSize(22, 22);
     m_btnClose->setFocusPolicy(Qt::NoFocus);
@@ -107,6 +161,10 @@ void PlaylistDrawer::setupUi() {
     connect(m_btnClose, &QPushButton::clicked, this, &PlaylistDrawer::closeRequested);
     headerLayout->addWidget(m_btnClose);
     mainLayout->addWidget(m_tabHeader);
+
+    for (QWidget* w : {static_cast<QWidget*>(m_btnNewTab), static_cast<QWidget*>(m_btnAutoHide), static_cast<QWidget*>(m_btnClose)}) {
+        if (w) w->installEventFilter(this);
+    }
 
     // Compact live search filter bar
     m_searchBox = new QLineEdit(this);
@@ -124,7 +182,6 @@ void PlaylistDrawer::setupUi() {
     m_listView = new QListView(this);
     m_listView->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_listView->setContextMenuPolicy(Qt::CustomContextMenu);
-    m_listView->setItemDelegate(new PlaylistItemDelegate(m_listView));
     m_listView->installEventFilter(this);
     m_listView->setStyleSheet(
         "QListView { background: #16161a; color: #dcdce2; border: none; font-family: 'Segoe UI', sans-serif; font-size: 9pt; outline: 0; } "
@@ -138,7 +195,22 @@ void PlaylistDrawer::setupUi() {
     m_proxyModel->setFilterRole(Qt::DisplayRole);
     connect(m_searchBox, &QLineEdit::textChanged, m_proxyModel, &QSortFilterProxyModel::setFilterFixedString);
 
+    m_listView->setItemDelegate(new PlaylistItemDelegate(m_controller, m_proxyModel, &m_playedPaths, m_listView));
+
+    auto* searchShortcut = new QShortcut(QKeySequence("Ctrl+S"), this);
+    searchShortcut->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(searchShortcut, &QShortcut::activated, this, [this]() {
+        if (m_searchBox) {
+            m_searchBox->setFocus();
+            m_searchBox->selectAll();
+        }
+    });
+    m_searchBox->installEventFilter(this);
+
     if (m_controller) {
+        connect(m_controller, &PlaylistController::queueChanged, m_listView, [this]() {
+            if (m_listView && m_listView->viewport()) m_listView->viewport()->update();
+        });
         m_proxyModel->setSourceModel(m_controller->model());
         m_listView->setModel(m_proxyModel);
         connect(m_listView, &QListView::doubleClicked, this, [this](const QModelIndex& proxyIdx) {
@@ -148,13 +220,18 @@ void PlaylistDrawer::setupUi() {
                 m_controller->playIndex(srcIdx.row());
             }
         });
-        connect(m_controller, &PlaylistController::currentItemChanged, this, [this](int idx, const PlaylistItem*) {
+        connect(m_controller, &PlaylistController::currentItemChanged, this, [this](int idx, const PlaylistItem* item) {
+            if (!m_activeTrackPath.isEmpty()) {
+                m_playedPaths.insert(m_activeTrackPath);
+            }
+            m_activeTrackPath = item ? QString::fromStdString(item->filePath) : QString();
             if (m_listView && idx >= 0 && m_proxyModel && m_controller) {
                 QModelIndex srcIdx = m_controller->model()->index(idx, 0);
                 QModelIndex proxyIdx = m_proxyModel->mapFromSource(srcIdx);
                 if (proxyIdx.isValid()) {
                     m_listView->setCurrentIndex(proxyIdx);
                 }
+                if (m_listView->viewport()) m_listView->viewport()->update();
             }
         });
     }
@@ -170,11 +247,49 @@ void PlaylistDrawer::setupUi() {
         if (proxyIdx.isValid()) {
             int srcRow = m_proxyModel->mapToSource(proxyIdx).row();
             menu.addAction("Play Selected", [this, srcRow]() { m_controller->playIndex(srcRow); });
-            menu.addAction("Move Up", [this]() { moveSelected(-1); });
-            menu.addAction("Move Down", [this]() { moveSelected(1); });
+            menu.addAction("Add to Playback Queue", [this]() {
+                if (!m_controller || !m_listView || !m_proxyModel) return;
+                for (const QModelIndex& pIdx : m_listView->selectionModel()->selectedRows()) {
+                    QModelIndex sIdx = m_proxyModel->mapToSource(pIdx);
+                    if (sIdx.isValid()) m_controller->enqueueIndex(sIdx.row());
+                }
+            });
+            if (!m_controller->playbackQueue().empty()) {
+                menu.addAction("Clear Playback Queue", [this]() { m_controller->clearQueue(); });
+            }
+            menu.addSeparator();
+            if (const PlaylistItem* item = m_controller->model()->getItem(srcRow)) {
+                QString pStr = QString::fromStdString(item->filePath);
+                if (QFileInfo::exists(pStr)) {
+                    menu.addAction("Open File Location", [pStr]() {
+                        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(pStr).absolutePath()));
+                    });
+                }
+                menu.addAction("Copy File Path", [pStr]() {
+                    QGuiApplication::clipboard()->setText(pStr);
+                });
+                menu.addAction("Play in New Instance", [pStr]() {
+                    QProcess::startDetached(QCoreApplication::applicationFilePath(), {"--new-instance", pStr});
+                });
+            }
+            menu.addAction("Edit Item Title...", [this]() { editSelectedTitle(); });
+            menu.addAction("Move Up\tCtrl+Up", [this]() { moveSelected(-1); });
+            menu.addAction("Move Down\tCtrl+Down", [this]() { moveSelected(1); });
+            menu.addAction("Move to Top", [this]() { moveSelectedToEdge(true); });
+            menu.addAction("Move to Bottom", [this]() { moveSelectedToEdge(false); });
             menu.addAction("Remove Selected\tDel", [this]() { removeSelectedItems(); });
+            menu.addAction("Remove Unselected\tCtrl+Del", [this]() { removeUnselectedItems(); });
+            menu.addAction("Move File to Trash\tShift+Del", [this]() { trashSelectedFiles(); });
+            menu.addAction("Rename File on Disk...", [this]() { renameSelectedFileOnDisk(); });
+            menu.addAction("Copy Selected Path(s)\tCtrl+C", [this]() { copySelectedPaths(); });
+            menu.addAction("Paste Path(s) from Clipboard\tCtrl+V", [this]() { pastePathsFromClipboard(); });
             menu.addSeparator();
         }
+        menu.addAction("Select All\tCtrl+A", [this]() {
+            if (m_listView) m_listView->selectAll();
+        });
+        menu.addAction("Invert Selection", [this]() { invertSelection(); });
+        menu.addSeparator();
         menu.addAction("Add File(s)...", [this]() {
             QStringList files = QFileDialog::getOpenFileNames(this, "Add Files to Playlist");
             if (!files.isEmpty() && m_controller) m_controller->addPaths(files);
@@ -186,18 +301,36 @@ void PlaylistDrawer::setupUi() {
         menu.addAction("Add URL...", [this]() { emit openUrlRequested(); });
         menu.addSeparator();
         menu.addAction("Open Playlist...", [this]() {
-            QString f = QFileDialog::getOpenFileName(this, "Open Playlist", "", "Playlists (*.dpl *.m3u *.m3u8);;All Files (*.*)");
+            QString f = QFileDialog::getOpenFileName(this, "Open Playlist", "", "Playlists (*.dpl *.m3u *.m3u8 *.pls *.asx *.wax *.wpl *.zpl *.cue *.xspf);;All Files (*.*)");
             if (!f.isEmpty() && m_controller) m_controller->addPath(f);
         });
         menu.addAction("Save Playlist As...", [this]() { savePlaylistDialog(); });
+        menu.addAction("Rename Active Album...", [this]() { renameAlbumTab(m_activeAlbumIdx); });
         menu.addSeparator();
         auto* sortMenu = menu.addMenu("Sort By");
         sortMenu->addAction("Name (A -> Z)", [this]() { sortPlaylist(SortMode::NameAsc); });
         sortMenu->addAction("Name (Z -> A)", [this]() { sortPlaylist(SortMode::NameDesc); });
+        sortMenu->addAction("Full File Path", [this]() { sortPlaylist(SortMode::FilePath); });
         sortMenu->addAction("Duration", [this]() { sortPlaylist(SortMode::Duration); });
+        sortMenu->addAction("File Extension", [this]() { sortPlaylist(SortMode::Extension); });
+        sortMenu->addAction("File Size", [this]() { sortPlaylist(SortMode::FileSize); });
+        sortMenu->addAction("Modified Date", [this]() { sortPlaylist(SortMode::ModifiedDate); });
         sortMenu->addAction("Randomize", [this]() { sortPlaylist(SortMode::Random); });
         sortMenu->addAction("Reverse Order", [this]() { sortPlaylist(SortMode::Reverse); });
-        menu.addAction("Clear Playlist", [this]() { m_controller->model()->clear(); });
+        menu.addAction("Remove Duplicates", [this]() { removeDuplicates(); });
+        menu.addAction("Remove Nonexistent Files", [this]() { removeNonexistentFiles(); });
+        if (!m_undoStack.empty()) {
+            menu.addAction("Undo Playlist Edit\tCtrl+Z", [this]() { undoLastRemoval(); });
+        }
+        auto* autoHideAct = menu.addAction("Auto-Hide Playlist Drawer");
+        autoHideAct->setCheckable(true);
+        autoHideAct->setChecked(m_autoHide);
+        connect(autoHideAct, &QAction::toggled, this, &PlaylistDrawer::setAutoHideEnabled);
+        menu.addAction("Clear Playlist", [this]() {
+            pushUndoSnapshot();
+            m_controller->clearQueue();
+            m_controller->model()->clear();
+        });
         menu.exec(m_listView->viewport()->mapToGlobal(pos));
     });
     mainLayout->addWidget(m_listView, 1);
@@ -288,6 +421,12 @@ void PlaylistDrawer::setupUi() {
     });
     toolLayout->addWidget(m_btnOrder);
 
+    for (QWidget* w : {static_cast<QWidget*>(m_btnUp), static_cast<QWidget*>(m_btnDown),
+                       static_cast<QWidget*>(m_btnAdd), static_cast<QWidget*>(m_btnRemove),
+                       static_cast<QWidget*>(m_btnSort), static_cast<QWidget*>(m_btnOrder)}) {
+        if (w) w->installEventFilter(this);
+    }
+
     mainLayout->addWidget(toolBar);
 
     setStyleSheet("background: #1c1c20; border-left: 1px solid #2c2c32;");
@@ -337,7 +476,8 @@ void PlaylistDrawer::initAlbums() {
     m_albumTabs->setCurrentIndex(0);
     m_albumTabs->blockSignals(false);
 
-    if (m_controller && m_controller->model()->rowCount() == 0 && !m_albums[0].items.empty()) {
+    if (m_controller && m_controller->model()->rowCount() == 0 && !m_albums[0].items.empty() &&
+        SettingsManager::instance().getBool("Playback", "RestoreLastPlaylist", true)) {
         m_controller->model()->setItems(m_albums[0].items);
     }
 }
@@ -360,6 +500,7 @@ void PlaylistDrawer::switchAlbumTab(int tabIdx) {
     saveActiveAlbum();
     m_activeAlbumIdx = tabIdx;
     m_controller->model()->setItems(m_albums[tabIdx].items);
+    m_controller->setCurrentIndexExplicit(m_albums[tabIdx].currentIndex);
 }
 
 void PlaylistDrawer::addNewAlbumTab() {
@@ -384,7 +525,10 @@ void PlaylistDrawer::addNewAlbumTab() {
     m_albumTabs->setCurrentIndex(newIdx);
     m_albumTabs->blockSignals(false);
     m_activeAlbumIdx = newIdx;
-    if (m_controller) m_controller->model()->clear();
+    if (m_controller) {
+        m_controller->model()->clear();
+        m_controller->setCurrentIndexExplicit(-1);
+    }
 }
 
 void PlaylistDrawer::moveSelected(int delta) {
@@ -401,10 +545,91 @@ void PlaylistDrawer::moveSelected(int delta) {
     }
 }
 
+void PlaylistDrawer::moveSelectedToEdge(bool toTop) {
+    if (!m_controller || !m_listView || !m_proxyModel) return;
+    QModelIndex proxyIdx = m_listView->currentIndex();
+    if (!proxyIdx.isValid()) return;
+    int srcRow = m_proxyModel->mapToSource(proxyIdx).row();
+    int total = m_controller->model()->rowCount();
+    if (total < 2) return;
+    int targetRow = toTop ? 0 : (total - 1);
+    if (srcRow == targetRow) return;
+    m_controller->model()->moveItem(srcRow, targetRow);
+    QModelIndex newProxy = m_proxyModel->mapFromSource(m_controller->model()->index(targetRow, 0));
+    if (newProxy.isValid()) m_listView->setCurrentIndex(newProxy);
+}
+
+void PlaylistDrawer::editSelectedTitle() {
+    if (!m_controller || !m_listView || !m_proxyModel) return;
+    QModelIndex proxyIdx = m_listView->currentIndex();
+    if (!proxyIdx.isValid()) return;
+    int srcRow = m_proxyModel->mapToSource(proxyIdx).row();
+    const PlaylistItem* item = m_controller->model()->getItem(srcRow);
+    if (!item) return;
+    bool ok = false;
+    QString next = QInputDialog::getText(this, "Edit Playlist Item Title", "Title:",
+                                         QLineEdit::Normal, QString::fromStdString(item->title), &ok).trimmed();
+    if (ok && !next.isEmpty()) {
+        m_controller->model()->updateTitle(srcRow, next.toStdString());
+    }
+}
+
+void PlaylistDrawer::invertSelection() {
+    if (!m_listView || !m_listView->selectionModel() || !m_proxyModel) return;
+    QItemSelectionModel* sel = m_listView->selectionModel();
+    int rows = m_proxyModel->rowCount();
+    for (int r = 0; r < rows; ++r) {
+        QModelIndex idx = m_proxyModel->index(r, 0);
+        sel->select(idx, sel->isSelected(idx) ? QItemSelectionModel::Deselect : QItemSelectionModel::Select);
+    }
+}
+
+void PlaylistDrawer::removeDuplicates() {
+    if (!m_controller || !m_controller->model()) return;
+    const auto& items = m_controller->model()->items();
+    std::vector<PlaylistItem> kept;
+    kept.reserve(items.size());
+    QStringList seen;
+    for (const auto& it : items) {
+        QString key = QString::fromStdString(it.filePath);
+        if (!key.contains("://") && QFileInfo::exists(key)) {
+            key = QFileInfo(key).canonicalFilePath();
+        }
+        if (!seen.contains(key, Qt::CaseInsensitive)) {
+            seen.append(key);
+            kept.push_back(it);
+        }
+    }
+    if (kept.size() != items.size()) {
+        pushUndoSnapshot();
+        m_controller->clearQueue();
+        m_controller->model()->setItems(kept);
+    }
+}
+
+void PlaylistDrawer::pushUndoSnapshot() {
+    if (!m_controller || !m_controller->model()) return;
+    const auto& items = m_controller->model()->items();
+    if (items.empty()) return;
+    m_undoStack.push_back(items);
+    if (m_undoStack.size() > 10) {
+        m_undoStack.erase(m_undoStack.begin());
+    }
+}
+
+void PlaylistDrawer::undoLastRemoval() {
+    if (m_undoStack.empty() || !m_controller || !m_controller->model()) return;
+    auto prev = std::move(m_undoStack.back());
+    m_undoStack.pop_back();
+    m_controller->clearQueue();
+    m_controller->model()->setItems(prev);
+}
+
 void PlaylistDrawer::removeSelectedItems() {
     if (!m_controller || !m_listView || !m_proxyModel) return;
     const auto selected = m_listView->selectionModel()->selectedRows();
     if (selected.isEmpty()) return;
+    pushUndoSnapshot();
     std::vector<int> srcRows;
     srcRows.reserve(selected.size());
     for (const QModelIndex& proxyIdx : selected) {
@@ -416,6 +641,26 @@ void PlaylistDrawer::removeSelectedItems() {
     for (int row : srcRows) {
         m_controller->model()->removeItem(row);
     }
+}
+
+void PlaylistDrawer::removeUnselectedItems() {
+    if (!m_controller || !m_listView || !m_proxyModel) return;
+    const auto selected = m_listView->selectionModel()->selectedRows();
+    if (selected.isEmpty()) return;
+    pushUndoSnapshot();
+    std::vector<int> keepRows;
+    for (const QModelIndex& proxyIdx : selected) {
+        QModelIndex src = m_proxyModel->mapToSource(proxyIdx);
+        if (src.isValid()) keepRows.push_back(src.row());
+    }
+    const auto& curItems = m_controller->model()->items();
+    std::vector<PlaylistItem> kept;
+    for (int i = 0; i < static_cast<int>(curItems.size()); ++i) {
+        if (std::find(keepRows.begin(), keepRows.end(), i) != keepRows.end()) {
+            kept.push_back(curItems[i]);
+        }
+    }
+    m_controller->model()->setItems(kept);
 }
 
 void PlaylistDrawer::sortPlaylist(SortMode mode) {
@@ -438,9 +683,33 @@ void PlaylistDrawer::sortPlaylist(SortMode mode) {
                 return na.compare(nb, Qt::CaseInsensitive) > 0;
             });
             break;
+        case SortMode::FilePath:
+            std::sort(items.begin(), items.end(), [](const PlaylistItem& a, const PlaylistItem& b) {
+                return QString::fromStdString(a.filePath).compare(QString::fromStdString(b.filePath), Qt::CaseInsensitive) < 0;
+            });
+            break;
         case SortMode::Duration:
             std::sort(items.begin(), items.end(), [](const PlaylistItem& a, const PlaylistItem& b) {
                 return a.durationMs < b.durationMs;
+            });
+            break;
+        case SortMode::Extension:
+            std::sort(items.begin(), items.end(), [](const PlaylistItem& a, const PlaylistItem& b) {
+                QString ea = QFileInfo(QString::fromStdString(a.filePath)).suffix().toLower();
+                QString eb = QFileInfo(QString::fromStdString(b.filePath)).suffix().toLower();
+                return ea.compare(eb) < 0;
+            });
+            break;
+        case SortMode::FileSize:
+            std::sort(items.begin(), items.end(), [](const PlaylistItem& a, const PlaylistItem& b) {
+                return QFileInfo(QString::fromStdString(a.filePath)).size() <
+                       QFileInfo(QString::fromStdString(b.filePath)).size();
+            });
+            break;
+        case SortMode::ModifiedDate:
+            std::sort(items.begin(), items.end(), [](const PlaylistItem& a, const PlaylistItem& b) {
+                return QFileInfo(QString::fromStdString(a.filePath)).lastModified() <
+                       QFileInfo(QString::fromStdString(b.filePath)).lastModified();
             });
             break;
         case SortMode::Random: {
@@ -456,6 +725,35 @@ void PlaylistDrawer::sortPlaylist(SortMode mode) {
     m_controller->model()->setItems(items);
 }
 
+void PlaylistDrawer::removeNonexistentFiles() {
+    if (!m_controller || !m_controller->model()) return;
+    const auto& items = m_controller->model()->items();
+    std::vector<PlaylistItem> kept;
+    kept.reserve(items.size());
+    for (const auto& it : items) {
+        QString p = QString::fromStdString(it.filePath);
+        if (p.contains("://") || QFileInfo::exists(p)) {
+            kept.push_back(it);
+        }
+    }
+    if (kept.size() != items.size()) {
+        pushUndoSnapshot();
+        m_controller->clearQueue();
+        m_controller->model()->setItems(kept);
+    }
+}
+
+void PlaylistDrawer::renameAlbumTab(int tabIdx) {
+    if (tabIdx < 0 || tabIdx >= static_cast<int>(m_albums.size())) return;
+    bool ok = false;
+    QString newName = QInputDialog::getText(this, "Rename Playlist Album", "Album name:",
+                                            QLineEdit::Normal, m_albums[tabIdx].name, &ok);
+    newName = newName.trimmed();
+    if (!ok || newName.isEmpty()) return;
+    m_albums[tabIdx].name = newName;
+    if (m_albumTabs) m_albumTabs->setTabText(tabIdx, newName);
+}
+
 void PlaylistDrawer::savePlaylistDialog() {
     if (!m_controller) return;
     QString path = QFileDialog::getSaveFileName(
@@ -469,12 +767,55 @@ void PlaylistDrawer::savePlaylistDialog() {
     }
 }
 
+void PlaylistDrawer::setTooltipsEnabled(bool enabled) {
+    m_tooltipsEnabled = enabled;
+}
+
 bool PlaylistDrawer::eventFilter(QObject* watched, QEvent* event) {
+    if (!m_tooltipsEnabled && event->type() == QEvent::ToolTip) {
+        return true;
+    }
+    if (watched == m_searchBox && event->type() == QEvent::KeyPress) {
+        auto* ke = static_cast<QKeyEvent*>(event);
+        if (ke->key() == Qt::Key_Escape) {
+            m_searchBox->clear();
+            if (m_listView) m_listView->setFocus();
+            return true;
+        }
+    }
     if (watched == m_listView && event->type() == QEvent::KeyPress) {
         auto* ke = static_cast<QKeyEvent*>(event);
-        if (ke->key() == Qt::Key_Delete) {
-            removeSelectedItems();
+        if (ke->matches(QKeySequence::Undo)) {
+            undoLastRemoval();
             return true;
+        }
+        if (ke->key() == Qt::Key_Delete) {
+            if (ke->modifiers() & Qt::ControlModifier) {
+                removeUnselectedItems();
+            } else if (ke->modifiers() & Qt::ShiftModifier) {
+                trashSelectedFiles();
+            } else {
+                removeSelectedItems();
+            }
+            return true;
+        }
+        if (ke->matches(QKeySequence::Copy)) {
+            copySelectedPaths();
+            return true;
+        }
+        if (ke->matches(QKeySequence::Paste)) {
+            pastePathsFromClipboard();
+            return true;
+        }
+        if (ke->modifiers() & Qt::ControlModifier) {
+            if (ke->key() == Qt::Key_Up) {
+                moveSelected(-1);
+                return true;
+            }
+            if (ke->key() == Qt::Key_Down) {
+                moveSelected(1);
+                return true;
+            }
         }
     }
     return QWidget::eventFilter(watched, event);
@@ -563,6 +904,162 @@ void PlaylistDrawer::dropEvent(QDropEvent* event) {
         if (!p.isEmpty()) paths.append(p);
     }
     m_controller->addPaths(paths);
+}
+
+void PlaylistDrawer::setAutoHideEnabled(bool enabled) {
+    if (m_autoHide != enabled) {
+        m_autoHide = enabled;
+        SettingsManager::instance().setBool("Playlist", "AutoHide", enabled);
+        emit autoHideChanged(enabled);
+    }
+    if (m_btnAutoHide) {
+        m_btnAutoHide->blockSignals(true);
+        m_btnAutoHide->setChecked(enabled);
+        m_btnAutoHide->setText(enabled ? "Auto" : "Pin");
+        m_btnAutoHide->blockSignals(false);
+    }
+}
+
+void PlaylistDrawer::leaveEvent(QEvent* event) {
+    QWidget::leaveEvent(event);
+    if (!m_autoHide || !isVisible()) return;
+    if (QApplication::activePopupWidget() || QApplication::activeModalWidget()) {
+        QTimer::singleShot(150, this, [this]() {
+            if (!m_autoHide || !isVisible()) return;
+            if (QApplication::activePopupWidget() || QApplication::activeModalWidget() || underMouse()) return;
+            emit drawerHoveredLeave();
+        });
+        return;
+    }
+    emit drawerHoveredLeave();
+}
+
+void PlaylistDrawer::trashSelectedFiles() {
+    if (!m_listView || !m_controller || !m_proxyModel) return;
+    QModelIndexList sel = m_listView->selectionModel()->selectedRows();
+    if (sel.isEmpty()) return;
+
+    QList<int> srcRows;
+    QStringList filePaths;
+    for (const auto& proxyIdx : sel) {
+        QModelIndex src = m_proxyModel->mapToSource(proxyIdx);
+        if (src.isValid()) {
+            srcRows.append(src.row());
+            const auto& items = m_controller->model()->items();
+            if (src.row() < static_cast<int>(items.size())) {
+                QString p = QString::fromStdString(items[src.row()].filePath);
+                if (QFileInfo::exists(p) && QFileInfo(p).isFile()) {
+                    filePaths.append(p);
+                }
+            }
+        }
+    }
+    if (filePaths.isEmpty()) return;
+
+    QString prompt = filePaths.size() == 1
+                         ? QString("Move this file to Trash / Recycle Bin?\n\n%1").arg(filePaths.first())
+                         : QString("Move %1 selected files to Trash / Recycle Bin?").arg(filePaths.size());
+    if (QMessageBox::question(this, "Move to Trash", prompt,
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+        return;
+    }
+
+    int trashed = 0;
+    for (const QString& p : filePaths) {
+        if (QFile::moveToTrash(p)) {
+            ++trashed;
+        }
+    }
+    if (trashed > 0) {
+        std::sort(srcRows.begin(), srcRows.end(), std::greater<int>());
+        for (int r : srcRows) {
+            const auto& items = m_controller->model()->items();
+            if (r >= 0 && r < static_cast<int>(items.size())) {
+                QString p = QString::fromStdString(items[r].filePath);
+                if (!QFileInfo::exists(p)) {
+                    m_controller->model()->removeRow(r);
+                }
+            }
+        }
+        saveActiveAlbum();
+    }
+}
+
+void PlaylistDrawer::renameSelectedFileOnDisk() {
+    if (!m_listView || !m_controller || !m_proxyModel) return;
+    QModelIndex curProxy = m_listView->currentIndex();
+    if (!curProxy.isValid()) return;
+    QModelIndex src = m_proxyModel->mapToSource(curProxy);
+    if (!src.isValid()) return;
+    const auto& items = m_controller->model()->items();
+    if (src.row() < 0 || src.row() >= static_cast<int>(items.size())) return;
+
+    QString oldPath = QString::fromStdString(items[src.row()].filePath);
+    QFileInfo fi(oldPath);
+    if (!fi.exists() || !fi.isFile()) return;
+
+    bool ok = false;
+    QString newName = QInputDialog::getText(this, "Rename File on Disk", "New file name:",
+                                            QLineEdit::Normal, fi.fileName(), &ok).trimmed();
+    if (!ok || newName.isEmpty() || newName == fi.fileName()) return;
+    if (newName.contains('/') || newName.contains('\\')) return;
+
+    QString newPath = fi.dir().filePath(newName);
+    if (QFileInfo::exists(newPath)) {
+        QMessageBox::warning(this, "Rename Failed", "A file with that name already exists.");
+        return;
+    }
+    if (!QFile::rename(oldPath, newPath)) {
+        QMessageBox::warning(this, "Rename Failed", "Could not rename the file on disk (it may be locked or in use).");
+        return;
+    }
+
+    auto updated = items;
+    updated[src.row()].filePath = newPath.toStdString();
+    updated[src.row()].title = QFileInfo(newPath).completeBaseName().toStdString();
+    m_controller->model()->setItems(updated);
+    saveActiveAlbum();
+}
+
+void PlaylistDrawer::copySelectedPaths() {
+    if (!m_listView || !m_controller || !m_proxyModel) return;
+    QModelIndexList sel = m_listView->selectionModel()->selectedRows();
+    if (sel.isEmpty()) return;
+    QStringList lines;
+    const auto& items = m_controller->model()->items();
+    for (const auto& proxyIdx : sel) {
+        QModelIndex src = m_proxyModel->mapToSource(proxyIdx);
+        if (src.isValid() && src.row() < static_cast<int>(items.size())) {
+            lines.append(QString::fromStdString(items[src.row()].filePath));
+        }
+    }
+    if (!lines.isEmpty()) {
+        QGuiApplication::clipboard()->setText(lines.join('\n'));
+    }
+}
+
+void PlaylistDrawer::pastePathsFromClipboard() {
+    if (!m_controller) return;
+    const QClipboard* cb = QGuiApplication::clipboard();
+    if (!cb) return;
+    QStringList paths;
+    if (const auto* mime = cb->mimeData(); mime && mime->hasUrls()) {
+        for (const QUrl& u : mime->urls()) {
+            if (u.isLocalFile()) paths.append(u.toLocalFile());
+            else if (!u.toString().isEmpty()) paths.append(u.toString());
+        }
+    }
+    if (paths.isEmpty()) {
+        const QString raw = cb->text();
+        for (const QString& line : raw.split('\n', Qt::SkipEmptyParts)) {
+            QString trimmed = line.trimmed();
+            if (!trimmed.isEmpty()) paths.append(trimmed);
+        }
+    }
+    if (!paths.isEmpty()) {
+        m_controller->addPaths(paths);
+        saveActiveAlbum();
+    }
 }
 
 } // namespace Jonaki
