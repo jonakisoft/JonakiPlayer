@@ -40,10 +40,13 @@ private:
     QCheckBox* m_chkAutoRotate = nullptr;
     QCheckBox* m_chkMultipleInstances = nullptr;
     QComboBox* m_cmbTrayBehavior = nullptr;
+    QComboBox* m_cmbFileOpenMode = nullptr;
 
-    // Sub-page 1: Startup (Dialog 354/355)
+    // Sub-page 1: Startup (Dialog 354/355/457)
     QComboBox* m_cmbStartupWindowSize = nullptr;
     QCheckBox* m_chkRestorePosition = nullptr;
+    QCheckBox* m_chkRestoreWindowState = nullptr;
+    QCheckBox* m_chkPlayLastPlayed = nullptr;
     QSpinBox* m_spnDefaultVolume = nullptr;
 
     // Sub-page 2: OSD (Dialog 375)
@@ -74,6 +77,7 @@ private:
 
     // Sub-page 5: Keyboard / Hotkeys (Dialog 367)
     QCheckBox* m_chkGlobalMediaKeys = nullptr;
+    QCheckBox* m_chkDisableDefaultHotkeys = nullptr;
     QLineEdit* m_edtShortcutSearch = nullptr;
     QLabel* m_lblHotkeyConflict = nullptr;
     QTableWidget* m_tblShortcuts = nullptr;
@@ -88,6 +92,7 @@ private:
     // Sub-page 6: Skin / Theme (Dialog 376)
     QComboBox* m_cmbActiveSkin = nullptr;
     QCheckBox* m_chkDarkMode = nullptr;
+    QCheckBox* m_chkTouchMode = nullptr;
     QLabel* m_lblThemeName = nullptr;
     QLabel* m_lblThemeId = nullptr;
     QLabel* m_lblThemeAuthorVersion = nullptr;

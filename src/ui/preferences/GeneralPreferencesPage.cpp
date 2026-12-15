@@ -60,6 +60,12 @@ void GeneralPreferencesPage::setupUi() {
     m_chkMultipleInstances = new QCheckBox("Allow multiple instances (open new player window per launch)", grp0);
     m_cmbTrayBehavior = new QComboBox(grp0);
     m_cmbTrayBehavior->addItems({"Never (Standard Window)", "Minimize to System Tray", "Minimize & Close to Tray", "Always Show in System Tray"});
+    m_cmbFileOpenMode = new QComboBox(grp0);
+    m_cmbFileOpenMode->addItems({
+        "Add only selected files to playlist",
+        "Add together similar files to playlist",
+        "Add together all media files in folder"
+    });
 
     v0->addWidget(m_chkSnapToEdge);
     v0->addWidget(m_chkShowTooltips);
@@ -72,11 +78,15 @@ void GeneralPreferencesPage::setupUi() {
     trayRow->addWidget(new QLabel("System Tray Icon:", grp0));
     trayRow->addWidget(m_cmbTrayBehavior, 1);
     v0->addLayout(trayRow);
+    auto* openModeRow = new QHBoxLayout();
+    openModeRow->addWidget(new QLabel("When Files Opened:", grp0));
+    openModeRow->addWidget(m_cmbFileOpenMode, 1);
+    v0->addLayout(openModeRow);
     v0->addStretch();
     l0->addWidget(grp0);
 
     // ==========================================
-    // Sub-page 1: Startup (Dialog 354/355)
+    // Sub-page 1: Startup (Dialog 354/355/457)
     // ==========================================
     auto* page1 = new QWidget(this);
     auto* l1 = new QVBoxLayout(page1);
@@ -87,6 +97,8 @@ void GeneralPreferencesPage::setupUi() {
     m_cmbStartupWindowSize = new QComboBox(grp1);
     m_cmbStartupWindowSize->addItems({"960x540 (Default)", "723x399 (PotPlayer Baseline)", "Last Closed Size", "Fit to Video Size"});
     m_chkRestorePosition = new QCheckBox("Restore last window position on startup", grp1);
+    m_chkRestoreWindowState = new QCheckBox("Restore window state (Maximized/Minimized) on startup", grp1);
+    m_chkPlayLastPlayed = new QCheckBox("Play the last played item on startup", grp1);
     m_spnDefaultVolume = new QSpinBox(grp1);
     m_spnDefaultVolume->setRange(0, 200);
     m_spnDefaultVolume->setSuffix(" %");
@@ -94,6 +106,8 @@ void GeneralPreferencesPage::setupUi() {
 
     f1->addRow("Startup Window Size:", m_cmbStartupWindowSize);
     f1->addRow("", m_chkRestorePosition);
+    f1->addRow("", m_chkRestoreWindowState);
+    f1->addRow("", m_chkPlayLastPlayed);
     f1->addRow("Default Volume on Startup:", m_spnDefaultVolume);
     l1->addWidget(grp1);
     l1->addStretch();
@@ -230,7 +244,9 @@ void GeneralPreferencesPage::setupUi() {
     auto* grp5 = new QGroupBox("Keyboard Shortcut Mappings", page5);
     auto* v5 = new QVBoxLayout(grp5);
     m_chkGlobalMediaKeys = new QCheckBox("Enable global multimedia control keys (Play, Pause, Stop)", grp5);
+    m_chkDisableDefaultHotkeys = new QCheckBox("Disable built-in default hotkeys (use custom shortcuts only)", grp5);
     v5->addWidget(m_chkGlobalMediaKeys);
+    v5->addWidget(m_chkDisableDefaultHotkeys);
 
     auto* searchRow = new QHBoxLayout();
     m_edtShortcutSearch = new QLineEdit(grp5);
@@ -396,6 +412,8 @@ void GeneralPreferencesPage::setupUi() {
 
     m_chkDarkMode = new QCheckBox("Enforce system dark palette on menus && dialogs", grp6);
     m_chkDarkMode->setObjectName("chkDarkMode");
+    m_chkTouchMode = new QCheckBox("Enable enlarged touchscreen control bar buttons", grp6);
+    m_chkTouchMode->setObjectName("chkTouchMode");
 
     f6->addRow("Theme Selection:", m_cmbActiveSkin);
     f6->addRow("Active Status:", m_lblActiveStatus);
@@ -408,6 +426,7 @@ void GeneralPreferencesPage::setupUi() {
     f6->addRow("Actions:", btnGridLayout);
     f6->addRow("", m_lblThemeError);
     f6->addRow("", m_chkDarkMode);
+    f6->addRow("", m_chkTouchMode);
 
     l6->addWidget(grp6);
     l6->addStretch();
@@ -437,7 +456,10 @@ void GeneralPreferencesPage::setupUi() {
     connectWidget(m_chkAutoRotate);
     connectWidget(m_chkMultipleInstances);
     connect(m_cmbTrayBehavior, &QComboBox::currentIndexChanged, this, &GeneralPreferencesPage::markDirty);
+    connect(m_cmbFileOpenMode, &QComboBox::currentIndexChanged, this, &GeneralPreferencesPage::markDirty);
     connectWidget(m_chkRestorePosition);
+    connectWidget(m_chkRestoreWindowState);
+    connectWidget(m_chkPlayLastPlayed);
     connectWidget(m_chkOsdShowFilename);
     connectWidget(m_chkOsdShowPlaybackTime);
     connectWidget(m_chkOsdShowCodecInfo);
@@ -445,7 +467,9 @@ void GeneralPreferencesPage::setupUi() {
     connectWidget(m_chkLogoRandomOnLoad);
     connectWidget(m_chkMousePreventOutsideDrag);
     connectWidget(m_chkGlobalMediaKeys);
+    connectWidget(m_chkDisableDefaultHotkeys);
     connectWidget(m_chkDarkMode);
+    connectWidget(m_chkTouchMode);
 
     connect(m_cmbStartupWindowSize, &QComboBox::currentIndexChanged, this, &GeneralPreferencesPage::markDirty);
     connect(m_spnDefaultVolume, &QSpinBox::valueChanged, this, &GeneralPreferencesPage::markDirty);
@@ -670,9 +694,15 @@ void GeneralPreferencesPage::loadFrom(const SettingsTransaction& tx) {
     m_chkAutoRotate->setChecked(tx.getBool("General", "AutoRotate", true));
     m_chkMultipleInstances->setChecked(tx.getBool("General", "MultipleInstances", false));
     m_cmbTrayBehavior->setCurrentIndex(std::clamp(tx.getInt("General", "TrayBehavior", 0), 0, 3));
+    const int openMode = tx.getBool("Playback", "AutoAddSimilarFiles", true)
+                             ? std::clamp(tx.getInt("Playback", "FileOpenAddMode", 1), 1, 2)
+                             : 0;
+    m_cmbFileOpenMode->setCurrentIndex(openMode);
 
     m_cmbStartupWindowSize->setCurrentText(QString::fromStdString(tx.getString("Startup", "WindowSize", "723x399 (PotPlayer Baseline)")));
     m_chkRestorePosition->setChecked(tx.getBool("Startup", "RestorePosition", true));
+    m_chkRestoreWindowState->setChecked(tx.getBool("Startup", "RestoreWindowState", false));
+    m_chkPlayLastPlayed->setChecked(tx.getBool("Startup", "PlayLastPlayed", false));
     m_spnDefaultVolume->setValue(tx.getInt("Startup", "DefaultVolume", 100));
 
     m_chkOsdShowFilename->setChecked(tx.getBool("OSD", "ShowFilename", true));
@@ -696,6 +726,7 @@ void GeneralPreferencesPage::loadFrom(const SettingsTransaction& tx) {
     m_chkMousePreventOutsideDrag->setChecked(tx.getBool("Mouse", "PreventOutsideDrag", false));
 
     m_chkGlobalMediaKeys->setChecked(tx.getBool("Keyboard", "GlobalMediaKeys", true));
+    m_chkDisableDefaultHotkeys->setChecked(tx.getBool("Keyboard", "DisableDefaultHotkeys", false));
     ActionManager::instance().loadFromSettings();
     populateShortcutTable();
 
@@ -709,6 +740,7 @@ void GeneralPreferencesPage::loadFrom(const SettingsTransaction& tx) {
         m_cmbActiveSkin->setCurrentIndex(idx);
     }
     m_chkDarkMode->setChecked(tx.getBool("Skin", "DarkMode", true));
+    m_chkTouchMode->setChecked(tx.getBool("Skin", "TouchMode", false));
     updateThemeDetails();
 
     m_dirty = false;
@@ -723,9 +755,13 @@ void GeneralPreferencesPage::saveTo(SettingsTransaction& tx) {
     tx.setBool("General", "AutoRotate", m_chkAutoRotate->isChecked());
     tx.setBool("General", "MultipleInstances", m_chkMultipleInstances->isChecked());
     tx.setInt("General", "TrayBehavior", m_cmbTrayBehavior->currentIndex());
+    tx.setInt("Playback", "FileOpenAddMode", m_cmbFileOpenMode->currentIndex());
+    tx.setBool("Playback", "AutoAddSimilarFiles", m_cmbFileOpenMode->currentIndex() != 0);
 
     tx.setString("Startup", "WindowSize", m_cmbStartupWindowSize->currentText().toStdString());
     tx.setBool("Startup", "RestorePosition", m_chkRestorePosition->isChecked());
+    tx.setBool("Startup", "RestoreWindowState", m_chkRestoreWindowState->isChecked());
+    tx.setBool("Startup", "PlayLastPlayed", m_chkPlayLastPlayed->isChecked());
     tx.setInt("Startup", "DefaultVolume", m_spnDefaultVolume->value());
 
     tx.setBool("OSD", "ShowFilename", m_chkOsdShowFilename->isChecked());
@@ -749,6 +785,7 @@ void GeneralPreferencesPage::saveTo(SettingsTransaction& tx) {
     tx.setBool("Mouse", "PreventOutsideDrag", m_chkMousePreventOutsideDrag->isChecked());
 
     tx.setBool("Keyboard", "GlobalMediaKeys", m_chkGlobalMediaKeys->isChecked());
+    tx.setBool("Keyboard", "DisableDefaultHotkeys", m_chkDisableDefaultHotkeys->isChecked());
     ActionManager::instance().saveToSettings();
 
     QString selTheme = m_cmbActiveSkin->currentData().toString();
@@ -761,6 +798,7 @@ void GeneralPreferencesPage::saveTo(SettingsTransaction& tx) {
     tx.setString("General", "Theme", selTheme.toStdString());
     tx.setString("Skin", "ActiveSkin", selTheme.toStdString());
     tx.setBool("Skin", "DarkMode", m_chkDarkMode->isChecked());
+    tx.setBool("Skin", "TouchMode", m_chkTouchMode->isChecked());
 
     QString err;
     ThemeManager::instance().applyTheme(selTheme, &err);
@@ -777,9 +815,13 @@ void GeneralPreferencesPage::resetToDefaults(SettingsTransaction& tx) {
     tx.setBool("General", "AutoRotate", true);
     tx.setBool("General", "MultipleInstances", false);
     tx.setInt("General", "TrayBehavior", 0);
+    tx.setInt("Playback", "FileOpenAddMode", 1);
+    tx.setBool("Playback", "AutoAddSimilarFiles", true);
 
     tx.setString("Startup", "WindowSize", "723x399 (PotPlayer Baseline)");
     tx.setBool("Startup", "RestorePosition", true);
+    tx.setBool("Startup", "RestoreWindowState", false);
+    tx.setBool("Startup", "PlayLastPlayed", false);
     tx.setInt("Startup", "DefaultVolume", 100);
 
     tx.setBool("OSD", "ShowFilename", true);
@@ -803,10 +845,12 @@ void GeneralPreferencesPage::resetToDefaults(SettingsTransaction& tx) {
     tx.setBool("Mouse", "PreventOutsideDrag", false);
 
     tx.setBool("Keyboard", "GlobalMediaKeys", true);
+    tx.setBool("Keyboard", "DisableDefaultHotkeys", false);
 
     tx.setString("General", "Theme", "default_dark");
     tx.setString("Skin", "ActiveSkin", "default_dark");
     tx.setBool("Skin", "DarkMode", true);
+    tx.setBool("Skin", "TouchMode", false);
 
     loadFrom(tx);
     markDirty();

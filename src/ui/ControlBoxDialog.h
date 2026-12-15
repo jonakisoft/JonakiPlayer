@@ -83,6 +83,8 @@ private:
     QLabel* m_lblVolumeVal = nullptr;
     QSlider* m_sldPreamp = nullptr;
     QLabel* m_lblPreampVal = nullptr;
+    QSlider* m_sldBalance = nullptr;
+    QLabel* m_lblBalanceVal = nullptr;
     QCheckBox* m_chkMute = nullptr;
     QCheckBox* m_chkEq = nullptr;
     QCheckBox* m_chkNorm = nullptr;

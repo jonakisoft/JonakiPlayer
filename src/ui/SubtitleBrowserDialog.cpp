@@ -70,20 +70,32 @@ std::vector<SubtitleCue> SubtitleBrowserDialog::parseSubtitleFile(const QString&
     QString content;
     if (raw.size() >= 2 && static_cast<unsigned char>(raw[0]) == 0xFF && static_cast<unsigned char>(raw[1]) == 0xFE) {
         content = QString::fromUtf16(reinterpret_cast<const char16_t*>(raw.constData() + 2), (raw.size() - 2) / 2);
-    } else if (encoding.isEmpty() || encoding.compare("UTF-8", Qt::CaseInsensitive) == 0) {
-        content = QString::fromUtf8(raw);
-    } else if (encoding.compare("System", Qt::CaseInsensitive) == 0) {
-        content = QString::fromLocal8Bit(raw);
+    } else if (raw.size() >= 2 && static_cast<unsigned char>(raw[0]) == 0xFE && static_cast<unsigned char>(raw[1]) == 0xFF) {
+        QStringDecoder dec(QStringDecoder::Utf16BE);
+        content = dec.isValid() ? dec.decode(raw.mid(2)) : QString::fromUtf8(raw.mid(2));
     } else {
-        QString mappedEnc = encoding;
-        if (encoding.compare("CP949", Qt::CaseInsensitive) == 0) mappedEnc = "EUC-KR";
-        else if (encoding.compare("Shift-JIS", Qt::CaseInsensitive) == 0) mappedEnc = "Shift_JIS";
-        QStringDecoder decoder(mappedEnc.toUtf8().constData());
-        if (!decoder.isValid()) decoder = QStringDecoder(encoding.toUtf8().constData());
-        if (decoder.isValid()) {
-            content = decoder.decode(raw);
+        QByteArray utf8Payload = raw;
+        if (utf8Payload.size() >= 3 &&
+            static_cast<unsigned char>(utf8Payload[0]) == 0xEF &&
+            static_cast<unsigned char>(utf8Payload[1]) == 0xBB &&
+            static_cast<unsigned char>(utf8Payload[2]) == 0xBF) {
+            utf8Payload = utf8Payload.mid(3);
+        }
+        if (encoding.isEmpty() || encoding.compare("UTF-8", Qt::CaseInsensitive) == 0) {
+            content = QString::fromUtf8(utf8Payload);
+        } else if (encoding.compare("System", Qt::CaseInsensitive) == 0) {
+            content = QString::fromLocal8Bit(utf8Payload);
         } else {
-            content = QString::fromLocal8Bit(raw);
+            QString mappedEnc = encoding;
+            if (encoding.compare("CP949", Qt::CaseInsensitive) == 0) mappedEnc = "EUC-KR";
+            else if (encoding.compare("Shift-JIS", Qt::CaseInsensitive) == 0) mappedEnc = "Shift_JIS";
+            QStringDecoder decoder(mappedEnc.toUtf8().constData());
+            if (!decoder.isValid()) decoder = QStringDecoder(encoding.toUtf8().constData());
+            if (decoder.isValid()) {
+                content = decoder.decode(utf8Payload);
+            } else {
+                content = QString::fromLocal8Bit(utf8Payload);
+            }
         }
     }
 
@@ -654,7 +666,15 @@ void SubtitleBrowserDialog::saveSrtInPlace() {
         exportSrt();
         return;
     }
+    const double delay = m_engine ? m_engine->getSubtitleDelay() : 0.0;
     if (writeSrtFile(targetPath) && m_engine) {
+        if (std::abs(delay) > 1e-6) {
+            for (auto& c : m_cues) {
+                c.startSec = std::max(0.0, c.startSec + delay);
+                c.endSec = std::max(c.startSec, c.endSec + delay);
+            }
+            populateTable(m_txtSearch ? m_txtSearch->text() : QString());
+        }
         m_engine->setSubtitleDelay(0.0);
         if (m_lblSync) m_lblSync->setText("Delay: +0.0 s");
         m_engine->reloadSubtitles();
@@ -673,7 +693,15 @@ void SubtitleBrowserDialog::saveAsVideoNameSrt() {
     QString outPath = mi.dir().filePath(mi.completeBaseName() + ".srt");
     const bool alreadySame = (QFileInfo(m_subtitlePath).absoluteFilePath().compare(
                                   QFileInfo(outPath).absoluteFilePath(), Qt::CaseInsensitive) == 0);
+    const double delay = m_engine->getSubtitleDelay();
     if (writeSrtFile(outPath)) {
+        if (std::abs(delay) > 1e-6) {
+            for (auto& c : m_cues) {
+                c.startSec = std::max(0.0, c.startSec + delay);
+                c.endSec = std::max(c.startSec, c.endSec + delay);
+            }
+            populateTable(m_txtSearch ? m_txtSearch->text() : QString());
+        }
         m_subtitlePath = outPath;
         m_engine->setSubtitleDelay(0.0);
         if (m_lblSync) m_lblSync->setText("Delay: +0.0 s");
@@ -741,20 +769,25 @@ static bool writeQuickSrt(const QString& outPath, const std::vector<SubtitleCue>
     return true;
 }
 
-bool SubtitleBrowserDialog::saveSubtitleQuick(IPlaybackEngine* engine, const QString& subtitlePath, bool asVideoName, QWidget* parent) {
+static int resolveActiveEmbeddedSubOrder(IPlaybackEngine* engine) {
+    if (!engine) return 0;
+    int order = 0;
+    for (const auto& tr : engine->getTracks()) {
+        if (tr.type == "sub" && !tr.external) {
+            if (tr.selected) return order;
+            ++order;
+        }
+    }
+    return 0;
+}
+
+bool SubtitleBrowserDialog::saveSubtitleQuick(IPlaybackEngine* engine, const QString& subtitlePath, bool asVideoName, QWidget* parent, bool forceSaveAsDialog) {
     if (!engine) return false;
     std::vector<SubtitleCue> cues;
     if (!subtitlePath.isEmpty()) cues = parseSubtitleFile(subtitlePath);
     const QString mediaPath = QString::fromStdString(engine->getDetailedMediaInfo().filePath);
     if (cues.empty() && !mediaPath.isEmpty() && QFileInfo::exists(mediaPath)) {
-        int order = 0;
-        for (const auto& tr : engine->getTracks()) {
-            if (tr.type == "sub" && !tr.external) {
-                if (tr.selected) break;
-                ++order;
-            }
-        }
-        cues = parseEmbeddedSubtitles(mediaPath, order);
+        cues = parseEmbeddedSubtitles(mediaPath, resolveActiveEmbeddedSubOrder(engine));
     }
     if (cues.empty()) {
         engine->showOsdMessage("No subtitle cues available to save");
@@ -762,7 +795,12 @@ bool SubtitleBrowserDialog::saveSubtitleQuick(IPlaybackEngine* engine, const QSt
     }
 
     QString outPath;
-    if (asVideoName && !mediaPath.isEmpty() && QFileInfo::exists(mediaPath)) {
+    if (forceSaveAsDialog) {
+        QString defName = !subtitlePath.isEmpty()
+                              ? (QFileInfo(subtitlePath).completeBaseName() + ".srt")
+                              : (!mediaPath.isEmpty() ? (QFileInfo(mediaPath).completeBaseName() + ".srt") : "subtitles.srt");
+        outPath = QFileDialog::getSaveFileName(parent, "Save Subtitle As SRT", defName, "SubRip (*.srt)");
+    } else if (asVideoName && !mediaPath.isEmpty() && QFileInfo::exists(mediaPath)) {
         QFileInfo mi(mediaPath);
         outPath = mi.dir().filePath(mi.completeBaseName() + ".srt");
     } else if (!subtitlePath.isEmpty() && QFileInfo(subtitlePath).suffix().compare("srt", Qt::CaseInsensitive) == 0) {
@@ -793,7 +831,7 @@ bool SubtitleBrowserDialog::convertSubtitleFpsDialog(IPlaybackEngine* engine, co
     if (!subtitlePath.isEmpty()) cues = parseSubtitleFile(subtitlePath);
     const QString mediaPath = QString::fromStdString(engine->getDetailedMediaInfo().filePath);
     if (cues.empty() && !mediaPath.isEmpty() && QFileInfo::exists(mediaPath)) {
-        cues = parseEmbeddedSubtitles(mediaPath, 0);
+        cues = parseEmbeddedSubtitles(mediaPath, resolveActiveEmbeddedSubOrder(engine));
     }
     if (cues.empty()) {
         engine->showOsdMessage("No subtitle cues available to convert");

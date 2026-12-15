@@ -448,6 +448,25 @@ QWidget* ControlBoxDialog::createAudioTab() {
         if (m_engine) m_engine->setAudioPitchCorrection(en);
     });
 
+    auto* balRow = new QHBoxLayout();
+    balRow->addWidget(new QLabel("Balance:", page));
+    m_sldBalance = makeMiniSlider(-100, 100, 0, page);
+    m_lblBalanceVal = new QLabel("Center", page);
+    m_lblBalanceVal->setFixedWidth(44);
+    m_lblBalanceVal->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    balRow->addWidget(m_sldBalance, 1);
+    balRow->addWidget(m_lblBalanceVal);
+    lay->addLayout(balRow);
+
+    connect(m_sldBalance, &QSlider::valueChanged, this, [this](int pct) {
+        QString lbl = (pct == 0) ? QStringLiteral("Center")
+                                 : (pct < 0 ? QString("L %1%").arg(-pct) : QString("R %1%").arg(pct));
+        m_lblBalanceVal->setText(lbl);
+        const double bal = pct / 100.0;
+        SettingsManager::instance().setDouble("Audio", "Balance", bal);
+        if (m_engine) m_engine->setAudioBalance(bal);
+    });
+
     lay->addStretch(1);
     return page;
 }
@@ -601,7 +620,7 @@ QWidget* ControlBoxDialog::createPlaybackTab() {
 
     auto* spdRow = new QHBoxLayout();
     spdRow->addWidget(new QLabel("Speed:", page));
-    m_sldSpeed = makeMiniSlider(2, 30, 10, page);
+    m_sldSpeed = makeMiniSlider(2, 40, 10, page);
     m_lblSpeedVal = new QLabel("1.0x", page);
     m_lblSpeedVal->setFixedWidth(40);
     m_lblSpeedVal->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -635,7 +654,7 @@ QWidget* ControlBoxDialog::createPlaybackTab() {
     connect(btnFaster, &QPushButton::clicked, this, [this]() {
         double step = std::clamp(SettingsManager::instance().getDouble("Playback", "SpeedStep", 0.1), 0.05, 1.0);
         int delta = std::max(1, static_cast<int>(std::lround(step * 10.0)));
-        m_sldSpeed->setValue(std::min(30, m_sldSpeed->value() + delta));
+        m_sldSpeed->setValue(std::min(40, m_sldSpeed->value() + delta));
     });
 
     auto* frameRow = new QHBoxLayout();
@@ -870,7 +889,7 @@ void ControlBoxDialog::syncFromEngine() {
         m_cmbSecSubTrack->blockSignals(false);
     }
 
-    int spdTenths = std::clamp(static_cast<int>(std::round(m_engine->getSpeed() * 10.0)), 2, 30);
+    int spdTenths = std::clamp(static_cast<int>(std::round(m_engine->getSpeed() * 10.0)), 2, 40);
     m_sldSpeed->setValue(spdTenths);
     m_lblSpeedVal->setText(QString::asprintf("%.1fx", spdTenths / 10.0));
     if (m_chkSkipIntroOutro) {
@@ -910,6 +929,14 @@ void ControlBoxDialog::syncFromEngine() {
         m_chkPitch->blockSignals(true);
         m_chkPitch->setChecked(m_engine->isAudioPitchCorrectionEnabled());
         m_chkPitch->blockSignals(false);
+    }
+    if (m_sldBalance && m_lblBalanceVal) {
+        int pct = std::clamp(static_cast<int>(std::lround(m_engine->getAudioBalance() * 100.0)), -100, 100);
+        m_sldBalance->blockSignals(true);
+        m_sldBalance->setValue(pct);
+        m_lblBalanceVal->setText(pct == 0 ? QStringLiteral("Center")
+                                          : (pct < 0 ? QString("L %1%").arg(-pct) : QString("R %1%").arg(pct)));
+        m_sldBalance->blockSignals(false);
     }
 
     if (m_playlist && m_cmbOrder) {

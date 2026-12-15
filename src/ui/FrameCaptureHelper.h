@@ -13,7 +13,7 @@ namespace Jonaki {
 class FrameCaptureHelper {
 public:
     static QString defaultCaptureDirectory();
-    static QString getCaptureDirectory();
+    static QString getCaptureDirectory(IPlaybackEngine* engine = nullptr);
     static void setCaptureDirectory(const QString& dir);
     static void chooseCaptureDirectory(QWidget* parent = nullptr);
     static QString getCaptureFormat();

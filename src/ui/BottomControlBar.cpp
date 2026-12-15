@@ -45,6 +45,22 @@ BottomControlBar::BottomControlBar(QWidget* parent)
     mainLayout->addWidget(m_buttonRow);
 }
 
+BottomControlBar::~BottomControlBar() {
+    if (m_thumbPopup) {
+        m_thumbPopup->hide();
+        delete m_thumbPopup;
+        m_thumbPopup = nullptr;
+    }
+}
+
+void BottomControlBar::hideEvent(QHideEvent* event) {
+    m_seekHovered = false;
+    if (m_thumbPopup) {
+        m_thumbPopup->hide();
+    }
+    QWidget::hideEvent(event);
+}
+
 void BottomControlBar::setupSeekRow() {
     m_seekRow = new QWidget(this);
     m_seekRow->setFixedHeight(22);
@@ -319,12 +335,18 @@ void BottomControlBar::setThumbnailMediaPath(const QString& path) {
 void BottomControlBar::setTouchMode(bool enabled) {
     if (m_touchMode == enabled) return;
     m_touchMode = enabled;
-    SkinThemeModel fallback;
-    fallback.palette = m_palette;
-    applyTheme(fallback);
+    if (m_hasActiveModel) {
+        applyTheme(m_activeModel);
+    } else {
+        SkinThemeModel fallback;
+        fallback.palette = m_palette;
+        applyTheme(fallback);
+    }
 }
 
 void BottomControlBar::applyTheme(const SkinThemeModel& model) {
+    m_activeModel = model;
+    m_hasActiveModel = true;
     m_palette = model.palette;
 
     const bool touch = m_touchMode;

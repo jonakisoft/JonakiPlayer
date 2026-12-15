@@ -37,7 +37,7 @@ public:
                                                       double fps = 23.976,
                                                       const QString& encoding = QStringLiteral("UTF-8"));
     static std::vector<SubtitleCue> parseEmbeddedSubtitles(const QString& mediaPath, int subStreamIndex = 0);
-    static bool saveSubtitleQuick(IPlaybackEngine* engine, const QString& subtitlePath, bool asVideoName, QWidget* parent = nullptr);
+    static bool saveSubtitleQuick(IPlaybackEngine* engine, const QString& subtitlePath, bool asVideoName, QWidget* parent = nullptr, bool forceSaveAsDialog = false);
     static bool convertSubtitleFpsDialog(IPlaybackEngine* engine, const QString& subtitlePath, QWidget* parent = nullptr);
 
 private:

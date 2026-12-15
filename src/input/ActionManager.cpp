@@ -56,14 +56,20 @@ ActionManager::ActionManager() {
         {PlayerAction::CycleSubtitleTrack, "subtitles.cycle_track", "Alt+L", "Cycle Subtitle Track"},
         {PlayerAction::ToggleSubtitles, "subtitles.toggle", "Alt+H", "Show / Hide Subtitles"},
         {PlayerAction::LoadSubtitle, "subtitles.load", "Alt+O", "Load Subtitle..."},
+        {PlayerAction::AddSubtitle, "subtitles.add", "", "Add Subtitle (Keep Existing)..."},
         {PlayerAction::ReloadSubtitles, "subtitles.reload", "Ctrl+Alt+Y", "Reload Subtitles"},
         {PlayerAction::SubtitleBrowser, "subtitles.browser", "Alt+E", "Subtitle Browser / Sync..."},
         {PlayerAction::SubDelaySlower, "subtitles.delay_slower", "<", "Subtitle Sync Slower"},
         {PlayerAction::SubDelayFaster, "subtitles.delay_faster", ">", "Subtitle Sync Faster"},
         {PlayerAction::SubDelayReset, "subtitles.delay_reset", "/", "Subtitle Sync Reset"},
+        {PlayerAction::AdjustSubtitleSync, "subtitles.adjust_sync", "", "Adjust Subtitle Sync (ms)..."},
         {PlayerAction::SubPosUp, "subtitles.pos_up", "Alt+Up", "Move Subtitles Up"},
         {PlayerAction::SubPosDown, "subtitles.pos_down", "Alt+Down", "Move Subtitles Down"},
         {PlayerAction::SubPosReset, "subtitles.pos_reset", "Alt+Home", "Reset Subtitle Position"},
+        {PlayerAction::SubSpacingHInc, "subtitles.spacing_h_inc", "Alt+Num+6", "Increase Subtitle Horizontal Spacing"},
+        {PlayerAction::SubSpacingHDec, "subtitles.spacing_h_dec", "Alt+Num+4", "Decrease Subtitle Horizontal Spacing"},
+        {PlayerAction::SubSpacingVInc, "subtitles.spacing_v_inc", "Alt+Num+8", "Increase Subtitle Vertical Offset"},
+        {PlayerAction::SubSpacingVDec, "subtitles.spacing_v_dec", "Alt+Num+2", "Decrease Subtitle Vertical Offset"},
         {PlayerAction::SubFontSizeUp, "subtitles.size_up", "Alt+PgUp", "Increase Subtitle Size"},
         {PlayerAction::SubFontSizeDown, "subtitles.size_down", "Alt+PgDown", "Decrease Subtitle Size"},
         {PlayerAction::SubBoldToggle, "subtitles.bold_toggle", "Alt+B", "Toggle Subtitle Bold"},
@@ -88,6 +94,11 @@ ActionManager::ActionManager() {
         {PlayerAction::LoopClearA, "playback.loop_clear_a", "Shift+[", "A-B Repeat: Clear A"},
         {PlayerAction::LoopClearB, "playback.loop_clear_b", "Shift+]", "A-B Repeat: Clear B"},
         {PlayerAction::LoopToggle, "playback.loop_toggle", "\\", "A-B Repeat: Toggle"},
+        {PlayerAction::LoopShiftABack01s, "playback.loop_a_back", "Ctrl+[", "Move Point A (-0.1s)"},
+        {PlayerAction::LoopShiftAFwd01s, "playback.loop_a_fwd", "Alt+[", "Move Point A (+0.1s)"},
+        {PlayerAction::LoopShiftBBack01s, "playback.loop_b_back", "Ctrl+]", "Move Point B (-0.1s)"},
+        {PlayerAction::LoopShiftBFwd01s, "playback.loop_b_fwd", "Alt+]", "Move Point B (+0.1s)"},
+        {PlayerAction::RepeatMarkedSection, "playback.repeat_marked_section", "Alt+\\", "Repeat Current Marked Section"},
         {PlayerAction::ClosePlayback, "playback.close", "F4", "Close Playback"},
         {PlayerAction::ReopenLast, "media.reopen_last", "Ctrl+Y", "Reopen Current / Last Item"},
         {PlayerAction::ZoomIn, "video.zoom_in", "+", "Zoom In"},
@@ -118,6 +129,7 @@ ActionManager::ActionManager() {
         {PlayerAction::WindowMaxSize, "window.max_size", "5", "Window Size: Maximum Fit"},
         {PlayerAction::WindowDesktopMax, "window.desktop_max", "6", "Window Size: Maximize to Screen"},
         {PlayerAction::WindowFitAspect, "window.fit_aspect", "8", "Window Size: Fit to Video AR"},
+        {PlayerAction::WindowRecallCustomSize, "window.recall_custom_size", "9", "Window Size: Custom (Recall)"},
         {PlayerAction::CustomWindowSize, "window.custom_size", "0", "Custom Window Size..."},
         {PlayerAction::ToggleFullscreen, "window.fullscreen", "Return", "Toggle Fullscreen"},
         {PlayerAction::ToggleFillMode, "window.fill_mode", "Ctrl+Return", "Toggle Stretch / Fill"},
@@ -155,6 +167,9 @@ ActionManager::ActionManager() {
         {PlayerAction::VideoFxSoften, "video.fx_soften", "Ctrl+B", "Video Effect: Soften"},
         {PlayerAction::VideoFxDeblock, "video.fx_deblock", "Ctrl+Shift+D", "Video Effect: Deblock"},
         {PlayerAction::VideoFxDenoise, "video.fx_denoise", "Ctrl+N", "Video Effect: 3D Denoise"},
+        {PlayerAction::VideoFxGradualDenoise, "video.fx_gradual_denoise", "", "Video Effect: Gradual Denoise"},
+        {PlayerAction::VideoFxDeband, "video.fx_deband", "", "Video Effect: Deband"},
+        {PlayerAction::VideoFxMotionBlur, "video.fx_motion_blur", "", "Video Effect: Motion Blur"},
         {PlayerAction::VideoFxLevels, "video.fx_levels", "Ctrl+L", "Video Effect: Auto Levels"},
         {PlayerAction::ChapterPrevious, "playback.chapter_prev", "Ctrl+PgUp", "Previous Chapter"},
         {PlayerAction::ChapterNext, "playback.chapter_next", "Ctrl+PgDown", "Next Chapter"},
@@ -164,6 +179,7 @@ ActionManager::ActionManager() {
         {PlayerAction::SubJumpNextCue, "subtitles.jump_next", "End", "Jump to Next Subtitle"},
         {PlayerAction::SubJumpCurrentCue, "subtitles.jump_current", "Ctrl+Home", "Jump to Current Subtitle"},
         {PlayerAction::SubPosLeft, "subtitles.pos_left", "Alt+Left", "Align Subtitle Left"},
+        {PlayerAction::SubPosCenter, "subtitles.pos_center", "", "Align Subtitle Center"},
         {PlayerAction::SubPosRight, "subtitles.pos_right", "Alt+Right", "Align Subtitle Right"},
         {PlayerAction::BossKey, "window.boss_key", "", "Boss Key (Hide & Mute)"},
         {PlayerAction::AddToFavorites, "playlist.add_favorite", "Alt+Ins", "Add Current Item to Favorites"},
@@ -191,9 +207,12 @@ ActionManager::ActionManager() {
         {PlayerAction::DeleteCurrentMedia, "media.delete_current", "Ctrl+Shift+Del", "Delete Current Media File"},
         {PlayerAction::CopyCurrentSubtitle, "subtitles.copy_current", "Ctrl+Shift+C", "Copy Current Subtitle"},
         {PlayerAction::SubtitleSave, "subtitles.save", "Alt+S", "Save Subtitle"},
+        {PlayerAction::SubtitleSaveAs, "subtitles.save_as", "Ctrl+Alt+S", "Save Subtitle As..."},
         {PlayerAction::SubtitleSaveAsVideoName, "subtitles.save_as_video_name", "Ctrl+Shift+S", "Save Subtitle As Video Name"},
         {PlayerAction::SubtitleConvertFps, "subtitles.convert_fps", "", "Convert Subtitle FPS..."},
         {PlayerAction::CopyMediaPath, "media.copy_path", "", "Copy Current Media Path"},
+        {PlayerAction::CopyMediaName, "media.copy_name", "", "Copy Current Media Name"},
+        {PlayerAction::CopyMediaPathAndName, "media.copy_path_name", "", "Copy Current Media Path & Name"},
         {PlayerAction::AddToPlaybackQueue, "playlist.queue_add", "Alt+Q", "Add Current to Playback Queue"},
         {PlayerAction::ClearPlaybackQueue, "playlist.queue_clear", "Ctrl+Alt+Q", "Clear Playback Queue"},
         {PlayerAction::ShowAbout, "application.about", "F1", "About JonakiPlayer..."},
@@ -319,9 +338,10 @@ bool ActionManager::matchAction(const QKeyEvent* event, PlayerAction& outAction,
                k == Qt::Key_Underscore;
     };
 
+    const bool effectiveCustomOnly = customOnly || SettingsManager::instance().getBool("Keyboard", "DisableDefaultHotkeys", false);
     for (const auto& a : m_actions) {
         auto it = m_customHotkeys.find(a.identifier);
-        if (customOnly && it == m_customHotkeys.end()) continue;
+        if (effectiveCustomOnly && it == m_customHotkeys.end()) continue;
         const std::string& seqStr = (it != m_customHotkeys.end()) ? it->second : a.defaultHotkey;
         if (seqStr.empty()) continue;
 

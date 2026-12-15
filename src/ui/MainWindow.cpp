@@ -602,6 +602,7 @@ void MainWindow::connectSignals() {
     });
     connect(m_controlBar, &BottomControlBar::volumeMoved, this, [this](int vol) {
         m_engine->setVolume(vol);
+        syncControlBox();
     });
     connect(m_controlBar, &BottomControlBar::seekStepRequested, this, [this](int deltaSec) {
         if (m_engine) {
@@ -637,22 +638,45 @@ void MainWindow::connectSignals() {
         if (m_playlistController) m_playlistController->playPrevious();
     });
     connect(m_controlBar, &BottomControlBar::nextClicked, this, [this]() {
-        if (m_playlistController) m_playlistController->playNext();
+        if (m_playlistController) m_playlistController->playNext(true);
     });
     connect(m_controlBar, &BottomControlBar::playlistClicked, this, &MainWindow::togglePlaylist);
+
+    connect(m_playlistController.get(), &PlaylistController::playbackOrderChanged, this, [this](PlaybackOrder) {
+        syncControlBox();
+    });
 
     connect(m_playlistController.get(), &PlaylistController::currentItemChanged, this,
             [this](int, const PlaylistItem* item) {
                 if (item) {
                     m_currentMediaPath = QString::fromStdString(item->filePath);
+                    m_lastExternalSubPath.clear();
                     m_cueBoundaryAdvancing = false;
                     m_cueSettledForIndex = false;
                     m_abDelayActive = false;
                     m_lastAbWasActive = false;
                     m_lastAbObservedSec = -1.0;
-                    reloadAbRepeatSections();
+                    m_abSections = BookmarkManager::loadRepeatSections(m_currentMediaPath);
+                    if (m_engine && SettingsManager::instance().getBool("Video", "AutoDetect3D", true)) {
+                        const QString fnLow = QFileInfo(m_currentMediaPath).completeBaseName().toLower();
+                        if (fnLow.contains("-sbs") || fnLow.contains("_sbs") || fnLow.contains("hsbs") ||
+                            fnLow.contains("-lr") || fnLow.contains("_lr") || fnLow.contains(".3d.")) {
+                            m_engine->setStereo3DMode("SBS -> Anaglyph");
+                        } else if (fnLow.contains("-tab") || fnLow.contains("_tab") || fnLow.contains("htab") ||
+                                   fnLow.contains("-ab") || fnLow.contains("_ab")) {
+                            m_engine->setStereo3DMode("TAB -> Anaglyph");
+                        } else if (m_engine->getStereo3DMode() != "Off") {
+                            m_engine->setStereo3DMode("Off");
+                        }
+                    }
                     m_skippedIntroForPath.clear();
                     m_skippedOutroForPath.clear();
+                    if (m_subtitleManager && !UrlValidator::isValidMediaUrl(m_currentMediaPath) &&
+                        QFileInfo(m_currentMediaPath).isFile()) {
+                        m_subtitleManager->autoLoadMatchingSubtitles(m_currentMediaPath.toStdString());
+                        QStringList matched = m_subtitleManager->findMatchingSubtitles(m_currentMediaPath.toStdString());
+                        if (!matched.isEmpty()) m_lastExternalSubPath = matched.last();
+                    }
                     if (m_controlBar) {
                         m_controlBar->setThumbnailMediaPath(m_currentMediaPath);
                     }
@@ -930,7 +954,11 @@ void MainWindow::connectSignals() {
     });
 
     m_engine->setOnTrackListChanged([this](const std::vector<TrackInfo>&) {
-        QMetaObject::invokeMethod(this, [this]() { syncControlBox(); }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, [this]() {
+            applyEffectiveSubBottomMargin();
+            applyAutoRotateForMedia();
+            syncControlBox();
+        }, Qt::QueuedConnection);
     });
 
     m_engine->setOnChaptersChanged([this](const std::vector<ChapterInfo>& chapters) {
@@ -1104,7 +1132,7 @@ void MainWindow::dispatchPlayerAction(PlayerAction act) {
                 m_engine->showOsdMessage("Speed: 1.0x");
             }
             break;
-        case PlayerAction::NextTrack: if (m_playlistController) m_playlistController->playNext(); break;
+        case PlayerAction::NextTrack: if (m_playlistController) m_playlistController->playNext(true); break;
         case PlayerAction::PreviousTrack: if (m_playlistController) m_playlistController->playPrevious(); break;
         case PlayerAction::ToggleFullscreen:
             if (isFullScreen()) showNormal(); else showFullScreen();
@@ -1148,7 +1176,17 @@ void MainWindow::dispatchPlayerAction(PlayerAction act) {
             if (!file.isEmpty() && m_engine) {
                 m_lastExternalSubPath = file;
                 m_engine->loadExternalSubtitle(file.toStdString());
+                applyEffectiveSubBottomMargin();
                 m_engine->showOsdMessage("Subtitle loaded: " + QFileInfo(file).fileName().toStdString());
+            }
+            break;
+        }
+        case PlayerAction::AddSubtitle: {
+            QString file = QFileDialog::getOpenFileName(this, "Add Subtitle File (Keep Existing)", "", "Subtitles (*.srt *.ass *.ssa *.vtt *.sub *.smi *.lrc *.rt)");
+            if (!file.isEmpty() && m_engine) {
+                m_engine->addExternalSubtitle(file.toStdString());
+                applyEffectiveSubBottomMargin();
+                m_engine->showOsdMessage("Subtitle added: " + QFileInfo(file).fileName().toStdString());
             }
             break;
         }
@@ -1161,6 +1199,7 @@ void MainWindow::dispatchPlayerAction(PlayerAction act) {
         case PlayerAction::CycleSecondarySubtitle: cycleSecondarySubtitleTrack(); break;
         case PlayerAction::ToggleSubtitles:
             if (m_subtitleManager) m_subtitleManager->toggleVisibility();
+            applyEffectiveSubBottomMargin();
             syncControlBox();
             break;
         case PlayerAction::SubDelaySlower:
@@ -1175,12 +1214,27 @@ void MainWindow::dispatchPlayerAction(PlayerAction act) {
             if (m_subtitleManager) m_subtitleManager->resetDelay();
             syncControlBox();
             break;
+        case PlayerAction::AdjustSubtitleSync:
+            if (m_engine) {
+                bool ok = false;
+                const int curMs = static_cast<int>(std::llround(m_engine->getSubtitleDelay() * 1000.0));
+                const int valMs = QInputDialog::getInt(this, "Adjust Subtitle Sync", "Sync value (ms):", curMs, -3600000, 3600000, 100, &ok);
+                if (ok) {
+                    const double sec = valMs / 1000.0;
+                    m_engine->setSubtitleDelay(sec);
+                    syncControlBox();
+                    m_engine->showOsdMessage("Subtitle Sync: " + std::to_string(valMs) + " ms");
+                }
+            }
+            break;
         case PlayerAction::SubPosUp:
         case PlayerAction::SubPosDown:
-        case PlayerAction::SubPosReset: {
+        case PlayerAction::SubPosReset:
+        case PlayerAction::SubSpacingVInc:
+        case PlayerAction::SubSpacingVDec: {
             int pos = SettingsManager::instance().getInt("Subtitles", "VerticalMargin", 90);
-            if (act == PlayerAction::SubPosUp) pos = std::max(0, pos - 2);
-            else if (act == PlayerAction::SubPosDown) pos = std::min(100, pos + 2);
+            if (act == PlayerAction::SubPosUp || act == PlayerAction::SubSpacingVInc) pos = std::max(0, pos - 2);
+            else if (act == PlayerAction::SubPosDown || act == PlayerAction::SubSpacingVDec) pos = std::min(100, pos + 2);
             else pos = 90;
             SettingsManager::instance().setInt("Subtitles", "VerticalMargin", pos);
             if (m_engine) {
@@ -1190,6 +1244,15 @@ void MainWindow::dispatchPlayerAction(PlayerAction act) {
             syncControlBox();
             break;
         }
+        case PlayerAction::SubSpacingHInc:
+        case PlayerAction::SubSpacingHDec:
+            if (m_engine) {
+                int sp = std::clamp(m_engine->getSubtitleSpacing() + (act == PlayerAction::SubSpacingHInc ? 1 : -1), -20, 40);
+                SettingsManager::instance().setInt("Subtitles", "Spacing", sp);
+                m_engine->setSubtitleSpacing(sp);
+                m_engine->showOsdMessage("Subtitle Horizontal Spacing: " + std::to_string(sp));
+            }
+            break;
         case PlayerAction::SubFontSizeUp:
         case PlayerAction::SubFontSizeDown: {
             auto& sm = SettingsManager::instance();
@@ -1234,7 +1297,8 @@ void MainWindow::dispatchPlayerAction(PlayerAction act) {
                     }
                 }
                 double next = kMargins[nextIdx];
-                m_engine->setSubtitleBottomMarginRatio(next);
+                SettingsManager::instance().setDouble("Subtitles", "BottomMarginRatio", next);
+                applyEffectiveSubBottomMargin();
                 int pct = static_cast<int>(std::llround(next * 100.0));
                 m_engine->showOsdMessage(pct > 0 ? ("Subtitle Bottom Margin: " + std::to_string(pct) + "%") : "Subtitle Bottom Margin: Off");
             }
@@ -1428,6 +1492,47 @@ void MainWindow::dispatchPlayerAction(PlayerAction act) {
                 if (m_controlBar) m_controlBar->setLoopPoints(m_engine->getLoopPointA(), m_engine->getLoopPointB(), m_engine->getDuration());
             }
             break;
+        case PlayerAction::LoopShiftABack01s:
+        case PlayerAction::LoopShiftAFwd01s:
+            if (m_engine) {
+                double a = m_engine->getLoopPointA();
+                if (a >= 0.0) {
+                    m_engine->setLoopPointA(std::max(0.0, a + (act == PlayerAction::LoopShiftAFwd01s ? 0.1 : -0.1)));
+                    if (m_controlBar) m_controlBar->setLoopPoints(m_engine->getLoopPointA(), m_engine->getLoopPointB(), m_engine->getDuration());
+                }
+            }
+            break;
+        case PlayerAction::LoopShiftBBack01s:
+        case PlayerAction::LoopShiftBFwd01s:
+            if (m_engine) {
+                double b = m_engine->getLoopPointB();
+                if (b >= 0.0) {
+                    m_engine->setLoopPointB(std::max(0.0, b + (act == PlayerAction::LoopShiftBFwd01s ? 0.1 : -0.1)));
+                    if (m_controlBar) m_controlBar->setLoopPoints(m_engine->getLoopPointA(), m_engine->getLoopPointB(), m_engine->getDuration());
+                }
+            }
+            break;
+        case PlayerAction::RepeatMarkedSection:
+            if (m_engine) {
+                if (m_abSections.empty() && !m_currentMediaPath.isEmpty()) {
+                    m_abSections = BookmarkManager::loadRepeatSections(m_currentMediaPath);
+                }
+                if (!m_abSections.empty()) {
+                    const int nextIdx = (m_abSectionIdx + 1) % static_cast<int>(m_abSections.size());
+                    m_abSectionIdx = nextIdx;
+                    const auto& sec = m_abSections[nextIdx];
+                    m_engine->setLoopRange(sec.startMs / 1000.0, sec.endMs / 1000.0, sec.loopCount);
+                    m_engine->seek(sec.startMs / 1000.0, true);
+                    if (m_controlBar) m_controlBar->setLoopPoints(m_engine->getLoopPointA(), m_engine->getLoopPointB(), m_engine->getDuration());
+                    m_engine->showOsdMessage("Repeat Section " + std::to_string(nextIdx + 1) + "/" + std::to_string(m_abSections.size()));
+                } else if (m_engine->getLoopPointA() >= 0.0 && m_engine->getLoopPointB() > m_engine->getLoopPointA()) {
+                    m_engine->toggleLoop();
+                    if (m_controlBar) m_controlBar->setLoopPoints(m_engine->getLoopPointA(), m_engine->getLoopPointB(), m_engine->getDuration());
+                } else {
+                    m_engine->showOsdMessage("No marked A-B sections saved for current media");
+                }
+            }
+            break;
         case PlayerAction::AddBookmark: addBookmarkAtCurrentPos(); break;
         case PlayerAction::ZoomIn: adjustZoom(0.1); break;
         case PlayerAction::ZoomOut: adjustZoom(-0.1); break;
@@ -1497,10 +1602,29 @@ void MainWindow::dispatchPlayerAction(PlayerAction act) {
             if (vw > 0 && vh > 0 && !isFullScreen() && !isMaximized()) {
                 int ch = (m_titleBar && m_titleBar->isVisible() ? m_titleBar->height() : 0) +
                          (m_controlBar && m_controlBar->isVisible() ? m_controlBar->height() : 0) + 2;
-                int w = width() - (m_playlistDrawer && m_playlistDrawer->isVisible() ? m_playlistDrawer->width() : 0);
+                int w = width() - dockedPlaylistWidth();
                 int targetH = std::clamp(static_cast<int>(std::llround(static_cast<double>(w) * vh / vw)) + ch, 180, 2160);
                 resize(width(), targetH);
                 if (m_engine) m_engine->showOsdMessage("Window Fitted to Video Aspect");
+            }
+            break;
+        }
+        case PlayerAction::WindowRecallCustomSize: {
+            if (isFullScreen() || isMaximized()) showNormal();
+            auto& sm = SettingsManager::instance();
+            int w = std::clamp(sm.getInt("Window", "CustomWidth", 960), 300, 3840);
+            int h = std::clamp(sm.getInt("Window", "CustomHeight", 540), 160, 2160);
+            if (QScreen* scr = QGuiApplication::screenAt(frameGeometry().center())) {
+                QRect avail = scr->availableGeometry();
+                w = std::min(w, avail.width());
+                h = std::min(h, avail.height());
+                resize(w, h);
+                move(avail.left() + (avail.width() - w) / 2, avail.top() + (avail.height() - h) / 2);
+            } else {
+                resize(w, h);
+            }
+            if (m_engine) {
+                m_engine->showOsdMessage("Custom Window Size: " + std::to_string(w) + "x" + std::to_string(h));
             }
             break;
         }
@@ -1541,26 +1665,43 @@ void MainWindow::dispatchPlayerAction(PlayerAction act) {
         case PlayerAction::CompactAudioMode: toggleCompactAudioMode(); break;
         case PlayerAction::CopyCurrentSubtitle: copyCurrentSubtitle(); break;
         case PlayerAction::SubtitleSave:
-            if (SubtitleBrowserDialog::saveSubtitleQuick(m_engine.get(), m_lastExternalSubPath, false, this)) {
+            if (SubtitleBrowserDialog::saveSubtitleQuick(m_engine.get(), activeExternalSubtitlePath(), false, this)) {
+                syncControlBox();
+            }
+            break;
+        case PlayerAction::SubtitleSaveAs:
+            if (SubtitleBrowserDialog::saveSubtitleQuick(m_engine.get(), activeExternalSubtitlePath(), false, this, true)) {
                 syncControlBox();
             }
             break;
         case PlayerAction::SubtitleSaveAsVideoName:
-            if (SubtitleBrowserDialog::saveSubtitleQuick(m_engine.get(), m_lastExternalSubPath, true, this)) {
+            if (SubtitleBrowserDialog::saveSubtitleQuick(m_engine.get(), activeExternalSubtitlePath(), true, this)) {
                 syncControlBox();
             }
             break;
         case PlayerAction::SubtitleConvertFps:
-            if (SubtitleBrowserDialog::convertSubtitleFpsDialog(m_engine.get(), m_lastExternalSubPath, this)) {
+            if (SubtitleBrowserDialog::convertSubtitleFpsDialog(m_engine.get(), activeExternalSubtitlePath(), this)) {
                 syncControlBox();
             }
             break;
         case PlayerAction::CopyMediaPath:
             if (!m_currentMediaPath.isEmpty()) {
-                QGuiApplication::clipboard()->setText(m_currentMediaPath);
-                if (m_engine) {
-                    m_engine->showOsdMessage("Copied Media Path");
-                }
+                QGuiApplication::clipboard()->setText(QDir::toNativeSeparators(m_currentMediaPath));
+                if (m_engine) m_engine->showOsdMessage("Copied Media Path");
+            }
+            break;
+        case PlayerAction::CopyMediaName:
+            if (!m_currentMediaPath.isEmpty()) {
+                const QString name = QFileInfo(m_currentMediaPath).fileName();
+                QGuiApplication::clipboard()->setText(name.isEmpty() ? m_currentMediaPath : name);
+                if (m_engine) m_engine->showOsdMessage("Copied Media Name");
+            }
+            break;
+        case PlayerAction::CopyMediaPathAndName:
+            if (!m_currentMediaPath.isEmpty()) {
+                const QString full = QDir::toNativeSeparators(QFileInfo(m_currentMediaPath).absoluteFilePath());
+                QGuiApplication::clipboard()->setText(full.isEmpty() ? m_currentMediaPath : full);
+                if (m_engine) m_engine->showOsdMessage("Copied Media Path & Name");
             }
             break;
         case PlayerAction::AddToPlaybackQueue:
@@ -1647,6 +1788,9 @@ void MainWindow::dispatchPlayerAction(PlayerAction act) {
         case PlayerAction::VideoFxSoften:
         case PlayerAction::VideoFxDeblock:
         case PlayerAction::VideoFxDenoise:
+        case PlayerAction::VideoFxGradualDenoise:
+        case PlayerAction::VideoFxDeband:
+        case PlayerAction::VideoFxMotionBlur:
         case PlayerAction::VideoFxLevels:
             if (m_engine) {
                 VideoEffects vfx = m_engine->getVideoEffects();
@@ -1663,6 +1807,15 @@ void MainWindow::dispatchPlayerAction(PlayerAction act) {
                 } else if (act == PlayerAction::VideoFxDenoise) {
                     vfx.denoise3d = !vfx.denoise3d;
                     label = std::string("Video 3D Denoise: ") + (vfx.denoise3d ? "On" : "Off");
+                } else if (act == PlayerAction::VideoFxGradualDenoise) {
+                    vfx.gradualDenoise = !vfx.gradualDenoise;
+                    label = std::string("Video Gradual Denoise: ") + (vfx.gradualDenoise ? "On" : "Off");
+                } else if (act == PlayerAction::VideoFxDeband) {
+                    vfx.deband = !vfx.deband;
+                    label = std::string("Video Deband: ") + (vfx.deband ? "On" : "Off");
+                } else if (act == PlayerAction::VideoFxMotionBlur) {
+                    vfx.motionBlur = !vfx.motionBlur;
+                    label = std::string("Video Motion Blur: ") + (vfx.motionBlur ? "On" : "Off");
                 } else if (act == PlayerAction::VideoFxLevels) {
                     vfx.autoLevels = !vfx.autoLevels;
                     label = std::string("Video Auto Levels: ") + (vfx.autoLevels ? "On" : "Off");
@@ -1747,12 +1900,21 @@ void MainWindow::dispatchPlayerAction(PlayerAction act) {
             break;
         case PlayerAction::SubPosLeft:
             if (m_engine) {
+                SettingsManager::instance().setString("Subtitles", "Alignment", "left");
                 m_engine->setSubtitleAlignment("left");
                 m_engine->showOsdMessage("Subtitle Alignment: Left");
             }
             break;
+        case PlayerAction::SubPosCenter:
+            if (m_engine) {
+                SettingsManager::instance().setString("Subtitles", "Alignment", "center");
+                m_engine->setSubtitleAlignment("center");
+                m_engine->showOsdMessage("Subtitle Alignment: Center");
+            }
+            break;
         case PlayerAction::SubPosRight:
             if (m_engine) {
+                SettingsManager::instance().setString("Subtitles", "Alignment", "right");
                 m_engine->setSubtitleAlignment("right");
                 m_engine->showOsdMessage("Subtitle Alignment: Right");
             }
@@ -1830,8 +1992,9 @@ void MainWindow::dispatchPlayerAction(PlayerAction act) {
         case PlayerAction::RepeatCurrentSubtitle:
             if (m_engine) {
                 double nowSec = m_engine->getCurrentTime() - m_engine->getSubtitleDelay();
-                auto cues = !m_lastExternalSubPath.isEmpty()
-                                ? SubtitleBrowserDialog::parseSubtitleFile(m_lastExternalSubPath)
+                const QString extSub = activeExternalSubtitlePath();
+                auto cues = !extSub.isEmpty()
+                                ? SubtitleBrowserDialog::parseSubtitleFile(extSub)
                                 : SubtitleBrowserDialog::parseEmbeddedSubtitles(m_currentMediaPath, activeEmbeddedSubtitleOrder());
                 bool found = false;
                 for (const auto& c : cues) {
@@ -1889,13 +2052,13 @@ void MainWindow::dispatchPlayerAction(PlayerAction act) {
             break;
         case PlayerAction::SeekPreviousKeyframe:
             if (m_engine) {
-                m_engine->seekRelativeWithMode(-5.0, true);
+                m_engine->seekRelativeWithMode(-2.0, true);
                 m_engine->showOsdMessage("Previous Keyframe");
             }
             break;
         case PlayerAction::SeekNextKeyframe:
             if (m_engine) {
-                m_engine->seekRelativeWithMode(+5.0, true);
+                m_engine->seekRelativeWithMode(+2.0, true);
                 m_engine->showOsdMessage("Next Keyframe");
             }
             break;
@@ -2020,7 +2183,7 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
                 if (m_engine) m_engine->stop();
                 return;
             case Qt::Key_MediaNext:
-                if (m_playlistController) m_playlistController->playNext();
+                if (m_playlistController) m_playlistController->playNext(true);
                 return;
             case Qt::Key_MediaPrevious:
                 if (m_playlistController) m_playlistController->playPrevious();
@@ -2030,15 +2193,7 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
         }
     }
 
-    // 4. Secondary PotPlayer Stop alias (Ctrl+Alt+S)
-    if (event->key() == Qt::Key_S &&
-        (event->modifiers() & Qt::ControlModifier) &&
-        (event->modifiers() & Qt::AltModifier)) {
-        if (m_engine) m_engine->stop();
-        return;
-    }
-
-    // 5. Unified ActionManager dispatch (authoritative for all bindings and cleared hotkeys)
+    // 4. Unified ActionManager dispatch (authoritative for all bindings and cleared hotkeys)
     PlayerAction matchedAction{};
     if (ActionManager::instance().matchAction(event, matchedAction, false)) {
         dispatchPlayerAction(matchedAction);
@@ -2186,15 +2341,24 @@ void MainWindow::openMediaPath(const QString& pathOrUrl) {
         return;
     }
 
+    bool playedFromPlaylist = false;
     if (m_playlistController) {
         int beforeCount = m_playlistController->model()->rowCount();
         m_playlistController->addPath(pathOrUrl);
         int afterCount = m_playlistController->model()->rowCount();
         if (afterCount > beforeCount) {
             m_playlistController->playIndex(beforeCount);
-            if (!UrlValidator::isValidMediaUrl(pathOrUrl) &&
-                SettingsManager::instance().getBool("Playback", "AutoAddSimilarFiles", true)) {
+            playedFromPlaylist = true;
+            const int openAddMode = SettingsManager::instance().getBool("Playback", "AutoAddSimilarFiles", true)
+                                        ? std::clamp(SettingsManager::instance().getInt("Playback", "FileOpenAddMode", 1), 1, 2)
+                                        : 0;
+            if (!UrlValidator::isValidMediaUrl(pathOrUrl) && QFileInfo(pathOrUrl).isFile() && openAddMode != 0) {
                 QFileInfo fi(pathOrUrl);
+                static const QStringList audioExts = {
+                    "mp3", "flac", "wav", "aac", "ogg", "m4a", "opus",
+                    "wma", "ape", "ac3", "dts", "alac", "aiff", "mka"
+                };
+                const bool srcIsAudio = audioExts.contains(fi.suffix().toLower());
                 QStringList existing;
                 for (const auto& it : m_playlistController->model()->items()) {
                     existing.append(QFileInfo(QString::fromStdString(it.filePath)).absoluteFilePath());
@@ -2203,6 +2367,10 @@ void MainWindow::openMediaPath(const QString& pathOrUrl) {
                 QStringList siblings;
                 for (const QString& entry : entries) {
                     QString cand = fi.dir().filePath(entry);
+                    if (!PlaylistController::isSupportedMediaFile(cand)) continue;
+                    if (openAddMode == 1 && audioExts.contains(QFileInfo(cand).suffix().toLower()) != srcIsAudio) {
+                        continue;
+                    }
                     QString absCand = QFileInfo(cand).absoluteFilePath();
                     if (!existing.contains(absCand)) {
                         siblings.append(cand);
@@ -2219,17 +2387,20 @@ void MainWindow::openMediaPath(const QString& pathOrUrl) {
         m_engine->loadMedia(pathOrUrl.toStdString());
     }
 
-    if (m_subtitleManager && !UrlValidator::isValidMediaUrl(pathOrUrl)) {
-        m_subtitleManager->autoLoadMatchingSubtitles(pathOrUrl.toStdString());
-        QStringList matched = m_subtitleManager->findMatchingSubtitles(pathOrUrl.toStdString());
-        if (!matched.isEmpty()) m_lastExternalSubPath = matched.last();
-        else m_lastExternalSubPath.clear();
+    if (!playedFromPlaylist) {
+        m_lastExternalSubPath.clear();
+        m_currentMediaPath = pathOrUrl;
+        if (m_subtitleManager && !UrlValidator::isValidMediaUrl(pathOrUrl) && QFileInfo(pathOrUrl).isFile()) {
+            m_subtitleManager->autoLoadMatchingSubtitles(pathOrUrl.toStdString());
+            QStringList matched = m_subtitleManager->findMatchingSubtitles(pathOrUrl.toStdString());
+            if (!matched.isEmpty()) m_lastExternalSubPath = matched.last();
+        }
     }
-    m_currentMediaPath = pathOrUrl;
+    const QString effectivePath = m_currentMediaPath.isEmpty() ? pathOrUrl : m_currentMediaPath;
     if (m_titleBar) {
-        QString label = UrlValidator::isValidMediaUrl(pathOrUrl)
-                            ? UrlValidator::sanitizeForLogging(pathOrUrl)
-                            : QFileInfo(pathOrUrl).fileName();
+        QString label = UrlValidator::isValidMediaUrl(effectivePath)
+                            ? UrlValidator::sanitizeForLogging(effectivePath)
+                            : QFileInfo(effectivePath).fileName();
         if (!label.isEmpty()) {
             m_titleBar->setTitleText(label + " - JonakiPlayer");
             if (SettingsManager::instance().getBool("OSD", "ShowFilename", true) && m_engine) {
@@ -2318,7 +2489,7 @@ void MainWindow::openChapterBookmarkDialog() {
 
 void MainWindow::openSceneBrowserDialog(int initialMode) {
     const double subDelay = m_engine ? m_engine->getSubtitleDelay() : 0.0;
-    SceneBrowserDialog dlg(m_engine.get(), m_currentMediaPath, m_lastExternalSubPath,
+    SceneBrowserDialog dlg(m_engine.get(), m_currentMediaPath, activeExternalSubtitlePath(),
                            initialMode, this, subDelay, activeEmbeddedSubtitleOrder());
     dlg.exec();
 }
@@ -2373,7 +2544,7 @@ void MainWindow::openFileNavigatorDialog() {
 }
 
 void MainWindow::openSubtitleBrowser() {
-    SubtitleBrowserDialog dlg(m_engine.get(), m_subtitleManager.get(), m_lastExternalSubPath, this);
+    SubtitleBrowserDialog dlg(m_engine.get(), m_subtitleManager.get(), activeExternalSubtitlePath(), this);
     dlg.exec();
 }
 
@@ -2561,11 +2732,63 @@ void MainWindow::toggleDesktopMode() {
         if (m_engine) m_engine->showOsdMessage("Desktop Mode: Enabled (Shift+Enter to Exit)");
     } else {
         setWindowFlags(windowFlags() & ~Qt::WindowStaysOnBottomHint);
+        updateEffectiveAlwaysOnTop();
         if (m_titleBar) m_titleBar->setVisible(true);
         if (m_controlBar) m_controlBar->setVisible(true);
         showNormal();
         if (m_engine) m_engine->showOsdMessage("Desktop Mode: Disabled");
     }
+}
+
+QString MainWindow::activeExternalSubtitlePath() const {
+    if (m_engine) {
+        for (const auto& t : m_engine->getTracks()) {
+            if (t.type == "sub" && t.selected && !t.external) {
+                return {};
+            }
+        }
+    }
+    return m_lastExternalSubPath;
+}
+
+int MainWindow::dockedPlaylistWidth() const {
+    if (m_playlistDrawer && m_playlistDrawer->isVisible() && !m_playlistDrawer->isAutoHideEnabled()) {
+        return m_playlistDrawer->width();
+    }
+    return 0;
+}
+
+void MainWindow::applyEffectiveSubBottomMargin() {
+    if (!m_engine) return;
+    auto& sm = SettingsManager::instance();
+    double target = sm.getDouble("Subtitles", "BottomMarginRatio", 0.0);
+    if (sm.getBool("Subtitles", "MarginOnlyWhenSubExists", false)) {
+        bool hasVisibleSub = false;
+        if (m_engine->isSubtitleVisible()) {
+            for (const auto& t : m_engine->getTracks()) {
+                if (t.type == "sub" && t.selected) {
+                    hasVisibleSub = true;
+                    break;
+                }
+            }
+        }
+        if (!hasVisibleSub) target = 0.0;
+    }
+    m_engine->setSubtitleBottomMarginRatio(target);
+}
+
+void MainWindow::applyAutoRotateForMedia() {
+    if (!m_engine) return;
+    const int mode = SettingsManager::instance().getInt("Video", "AutoRotateMode", 0);
+    if (mode == 0) {
+        m_engine->setAutoRotate(SettingsManager::instance().getBool("General", "AutoRotate", true));
+        return;
+    }
+    int vw = 0, vh = 0;
+    if (!m_engine->getVideoDimensions(vw, vh) || vw <= 0 || vh <= 0) return;
+    const bool videoPortrait = (vh > vw);
+    const int deg = (mode == 1) ? (videoPortrait ? 90 : 0) : (videoPortrait ? 270 : 180);
+    m_engine->setVideoRotation(deg);
 }
 
 void MainWindow::ensureTrayIcon() {
@@ -2584,7 +2807,7 @@ void MainWindow::ensureTrayIcon() {
         if (m_engine) m_engine->stop();
     });
     trayMenu->addAction("Previous Track", this, [this]() { if (m_playlistController) m_playlistController->playPrevious(); });
-    trayMenu->addAction("Next Track", this, [this]() { if (m_playlistController) m_playlistController->playNext(); });
+    trayMenu->addAction("Next Track", this, [this]() { if (m_playlistController) m_playlistController->playNext(true); });
     trayMenu->addAction("Mute / Unmute", this, [this]() {
         m_bossMuted = false;
         dispatchPlayerAction(PlayerAction::ToggleMute);
@@ -3098,6 +3321,9 @@ void MainWindow::toggleCompactAudioMode() {
     if (m_compactAudioMode) {
         if (isFullScreen() || isMaximized()) showNormal();
         m_preCompactSize = size();
+        if (const int dockW = dockedPlaylistWidth(); dockW > 0) {
+            m_preCompactSize.setWidth(std::max(300, m_preCompactSize.width() - dockW));
+        }
         if (m_playlistDrawer && m_playlistDrawer->isVisible()) {
             m_playlistDrawer->setVisible(false);
             if (m_controlBar) m_controlBar->setPlaylistOpen(false);
@@ -3161,6 +3387,8 @@ void MainWindow::openCustomWindowSizeDialog() {
         if (isFullScreen() || isMaximized()) showNormal();
         int w = spnW->value();
         int h = spnH->value();
+        SettingsManager::instance().setInt("Window", "CustomWidth", w);
+        SettingsManager::instance().setInt("Window", "CustomHeight", h);
         if (QScreen* scr = QGuiApplication::screenAt(frameGeometry().center())) {
             QRect avail = scr->availableGeometry();
             w = std::min(w, avail.width());
@@ -3187,7 +3415,7 @@ void MainWindow::snapWindowToScale(double scale) {
         }
     }
 
-    int chromeW = (m_playlistDrawer && m_playlistDrawer->isVisible()) ? m_playlistDrawer->width() : 0;
+    int chromeW = dockedPlaylistWidth();
     int chromeH = (m_titleBar ? m_titleBar->height() : 31) + (m_controlBar ? m_controlBar->height() : 62) + 2;
     int targetW = std::max(300, static_cast<int>(std::round(vw * scale)) + chromeW + 2);
     int targetH = std::max(160, static_cast<int>(std::round(vh * scale)) + chromeH);
@@ -3382,6 +3610,12 @@ void MainWindow::applyPersistedSettings() {
         m_engine->setDemuxer(sm.getString("Filter", "Demuxer", "Auto (Built-in libmpv / FFmpeg)"));
         m_engine->setAudioDecoderProfile(audioDecEngine);
         m_engine->setAutoRotate(sm.getBool("General", "AutoRotate", true));
+        applyAutoRotateForMedia();
+        m_engine->setStereo3DSwapLeftRight(sm.getBool("Video", "Swap3DLeftRight", false));
+        m_engine->setAudioBalance(sm.getDouble("Audio", "Balance", 0.0));
+        m_engine->setSubtitleSpacing(sm.getInt("Subtitles", "Spacing", 0));
+        m_engine->setSubtitleAlignment(sm.getString("Subtitles", "Alignment", "center"));
+        applyEffectiveSubBottomMargin();
         const bool keepAudioSync = sm.getBool("Playback", "KeepAudioSync", false);
         const bool keepSubSync = sm.getBool("Playback", "KeepSubSync", false);
         m_engine->setKeepSyncAcrossFiles(keepAudioSync, keepSubSync);
@@ -3887,15 +4121,13 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         }
     }
     if (!isMaximized() && !isFullScreen() && !m_compactAudioMode) {
-        int saveW = width();
-        if (m_playlistDrawer && m_playlistDrawer->isVisible()) {
-            saveW = std::max(300, saveW - m_playlistDrawer->width());
-        }
+        int saveW = std::max(300, width() - dockedPlaylistWidth());
         sm.setInt("Window", "Width", saveW);
         sm.setInt("Window", "Height", height());
         sm.setInt("Window", "PosX", x());
         sm.setInt("Window", "PosY", y());
     }
+    sm.setInt("Window", "LastWindowState", isMaximized() ? 1 : (isMinimized() ? 2 : 0));
     sm.saveToFile(AppPaths::configFilePath().toStdString());
     if (m_fullscreenIdleTimer) m_fullscreenIdleTimer->stop();
     if (m_singleClickTimer) m_singleClickTimer->stop();

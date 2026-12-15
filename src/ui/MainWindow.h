@@ -115,6 +115,8 @@ public:
     void togglePlayPauseWithOverlay();
     void triggerPlayerAction(PlayerAction act) { dispatchPlayerAction(act); }
     void refreshBookmarkMarkers();
+    void applyEffectiveSubBottomMargin();
+    void applyAutoRotateForMedia();
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -141,6 +143,8 @@ private:
     void updateEffectiveAlwaysOnTop();
     void recordRecentFile(const QString& pathOrUrl);
     QString resolveShaderDir() const;
+    QString activeExternalSubtitlePath() const;
+    int dockedPlaylistWidth() const;
     void ensureTrayIcon();
     int activeEmbeddedSubtitleOrder() const;
     void reloadAbRepeatSections();

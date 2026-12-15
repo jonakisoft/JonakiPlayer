@@ -163,6 +163,7 @@ struct ParsedCliArgs {
     bool openFileDlg = false;
     bool openFolderDlg = false;
     bool openUrlDlg = false;
+    bool simpleNavigator = false;
     bool capAutoTrigger = false;
     QString externalSubPath;
     QString externalAudPath;
@@ -217,6 +218,8 @@ static ParsedCliArgs parseCliArgs(const QStringList& args, int startIndex) {
             p.openFolderDlg = true;
         } else if (a.compare("/urldlg", Qt::CaseInsensitive) == 0) {
             p.openUrlDlg = true;
+        } else if (a.compare("/simple", Qt::CaseInsensitive) == 0) {
+            p.simpleNavigator = true;
         } else if (a.compare("/cap", Qt::CaseInsensitive) == 0) {
             p.capAutoTrigger = true;
         } else if (a.startsWith("/sub=", Qt::CaseInsensitive)) {
@@ -276,9 +279,19 @@ void JonakiApplication::applyCliMediaAndOptions(const QStringList& rawArgs, bool
         QString clip = clipboard()->text().trimmed();
         if (!clip.isEmpty()) p.mediaPaths.append(clip);
     }
-    if (p.autoPlayLast && p.mediaPaths.isEmpty()) {
+    const bool startupPlayLast = isStartup && !p.openFileDlg && !p.openFolderDlg &&
+                                 !p.openUrlDlg && !p.simpleNavigator &&
+                                 SettingsManager::instance().getBool("Startup", "PlayLastPlayed", false);
+    if ((p.autoPlayLast || startupPlayLast) && p.mediaPaths.isEmpty()) {
         QStringList recents = m_mainWindow->recentFiles();
-        if (!recents.isEmpty()) p.mediaPaths.append(recents.first());
+        if (!recents.isEmpty()) {
+            p.mediaPaths.append(recents.first());
+        } else if (auto* pc = m_mainWindow->playlistController(); pc && pc->model()->rowCount() > 0) {
+            int idx = std::clamp(pc->currentIndex(), 0, pc->model()->rowCount() - 1);
+            if (const auto* it = pc->model()->getItem(idx)) {
+                p.mediaPaths.append(QString::fromStdString(it->filePath));
+            }
+        }
     }
     if (p.sortArgs && p.mediaPaths.size() > 1) {
         std::sort(p.mediaPaths.begin(), p.mediaPaths.end(), [](const QString& x, const QString& y) {
@@ -401,6 +414,8 @@ void JonakiApplication::applyCliMediaAndOptions(const QStringList& rawArgs, bool
         });
     } else if (p.openUrlDlg) {
         QTimer::singleShot(0, m_mainWindow.get(), &MainWindow::openUrlDialog);
+    } else if (p.simpleNavigator) {
+        QTimer::singleShot(0, m_mainWindow.get(), &MainWindow::openFileNavigatorDialog);
     }
     if (p.capAutoTrigger) {
         auto captured = std::make_shared<bool>(false);
@@ -437,11 +452,16 @@ bool JonakiApplication::init(int* exitCode) {
     QString appDataDir = AppPaths::appDataDir();
     const ParsedCliArgs startupArgs = parseCliArgs(args, 1);
     QString cfgPath = AppPaths::configFilePath();
-    if (!startupArgs.configProfile.isEmpty()) {
-        QString profileCandidate = appDataDir + "/" + startupArgs.configProfile + ".ini";
-        if (QFileInfo::exists(profileCandidate)) {
-            cfgPath = profileCandidate;
+    if (!startupArgs.configProfile.isEmpty() &&
+        !startupArgs.configProfile.contains("..") &&
+        !startupArgs.configProfile.contains('/') &&
+        !startupArgs.configProfile.contains('\\')) {
+        QString profileName = startupArgs.configProfile;
+        if (!profileName.endsWith(".ini", Qt::CaseInsensitive)) {
+            profileName += ".ini";
         }
+        cfgPath = appDataDir + "/" + profileName;
+        AppPaths::setConfigFilePathOverride(cfgPath);
     }
     SettingsManager::instance().loadFromFile(cfgPath.toStdString());
 
@@ -471,6 +491,11 @@ bool JonakiApplication::init(int* exitCode) {
     // Create & Show Main Window
     m_mainWindow = std::make_unique<MainWindow>();
     m_mainWindow->show();
+    if (SettingsManager::instance().getBool("Startup", "RestoreWindowState", false)) {
+        const int st = SettingsManager::instance().getInt("Window", "LastWindowState", 0);
+        if (st == 1) m_mainWindow->showMaximized();
+        else if (st == 2) m_mainWindow->showMinimized();
+    }
 
     applyCliMediaAndOptions(args, true);
 

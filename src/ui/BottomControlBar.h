@@ -16,6 +16,7 @@ class BottomControlBar : public QWidget {
 
 public:
     explicit BottomControlBar(QWidget* parent = nullptr);
+    ~BottomControlBar() override;
 
     void setPlaying(bool playing);
     void setPosition(double currentSec, double totalSec);
@@ -61,6 +62,7 @@ signals:
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
@@ -118,6 +120,8 @@ private:
     double m_lastHoverSec = -1.0;
 
     ThemePalette m_palette;
+    SkinThemeModel m_activeModel;
+    bool m_hasActiveModel = false;
     SpriteSlice m_seekTrackSlice;
     SpriteSlice m_seekThumbSlice;
     SpriteSlice m_volTrackSlice;

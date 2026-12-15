@@ -178,9 +178,15 @@ void PlaylistDrawer::setupUi() {
     );
     mainLayout->addWidget(m_searchBox);
 
-    // Filtered List View with multi-selection & duration delegate
+    // Filtered List View with multi-selection, internal drag-reorder & duration delegate
     m_listView = new QListView(this);
     m_listView->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    m_listView->setDragEnabled(true);
+    m_listView->setAcceptDrops(true);
+    m_listView->setDropIndicatorShown(true);
+    m_listView->setDragDropMode(QAbstractItemView::InternalMove);
+    m_listView->setDefaultDropAction(Qt::MoveAction);
+    m_listView->setDragDropOverwriteMode(false);
     m_listView->setContextMenuPolicy(Qt::CustomContextMenu);
     m_listView->installEventFilter(this);
     m_listView->setStyleSheet(
@@ -194,6 +200,9 @@ void PlaylistDrawer::setupUi() {
     m_proxyModel->setFilterCaseSensitivity(Qt::CaseInsensitive);
     m_proxyModel->setFilterRole(Qt::DisplayRole);
     connect(m_searchBox, &QLineEdit::textChanged, m_proxyModel, &QSortFilterProxyModel::setFilterFixedString);
+    connect(m_searchBox, &QLineEdit::textChanged, this, [this](const QString& txt) {
+        if (m_listView) m_listView->setDragEnabled(txt.isEmpty());
+    });
 
     m_listView->setItemDelegate(new PlaylistItemDelegate(m_controller, m_proxyModel, &m_playedPaths, m_listView));
 
@@ -457,6 +466,14 @@ void PlaylistDrawer::initAlbums() {
         PlaylistData data;
         if (DplPlaylistParser::parseFile(tab.dplPath.toStdString(), data)) {
             tab.items = std::move(data.items);
+            if (!data.playName.empty()) {
+                for (int i = 0; i < static_cast<int>(tab.items.size()); ++i) {
+                    if (tab.items[i].filePath == data.playName) {
+                        tab.currentIndex = i;
+                        break;
+                    }
+                }
+            }
         }
         m_albums.push_back(std::move(tab));
     }
@@ -479,6 +496,9 @@ void PlaylistDrawer::initAlbums() {
     if (m_controller && m_controller->model()->rowCount() == 0 && !m_albums[0].items.empty() &&
         SettingsManager::instance().getBool("Playback", "RestoreLastPlaylist", true)) {
         m_controller->model()->setItems(m_albums[0].items);
+        if (m_albums[0].currentIndex >= 0) {
+            m_controller->setCurrentIndexExplicit(m_albums[0].currentIndex);
+        }
     }
 }
 
@@ -491,6 +511,10 @@ void PlaylistDrawer::saveActiveAlbum() {
         PlaylistData data;
         data.items = m_albums[m_activeAlbumIdx].items;
         data.savePlayPos = 1;
+        int cur = m_albums[m_activeAlbumIdx].currentIndex;
+        if (cur >= 0 && cur < static_cast<int>(data.items.size())) {
+            data.playName = data.items[cur].filePath;
+        }
         DplPlaylistParser::serializeToFile(m_albums[m_activeAlbumIdx].dplPath.toStdString(), data);
     }
 }

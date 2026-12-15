@@ -39,37 +39,99 @@ void PlaylistController::setCurrentIndexExplicit(int index) {
         m_currentIndex = index;
         if (const auto* it = m_model.getItem(index)) {
             m_currentFilePath = it->filePath;
+            m_currentStartPosMs = it->startPosMs;
         }
     } else {
         m_currentIndex = -1;
         m_currentFilePath.clear();
+        m_currentStartPosMs = -1;
     }
     clearQueue();
+}
+
+void PlaylistController::applyLoadedPlaylist(const std::vector<PlaylistItem>& items, int targetIndex) {
+    m_currentIndex = -1;
+    m_currentFilePath.clear();
+    m_currentStartPosMs = -1;
+    clearQueue();
+    m_model.setItems(items);
+    if (!items.empty()) {
+        int clamped = (targetIndex >= 0 && targetIndex < static_cast<int>(items.size())) ? targetIndex : 0;
+        m_currentIndex = clamped;
+        m_currentFilePath = items[clamped].filePath;
+        m_currentStartPosMs = items[clamped].startPosMs;
+    }
+}
+
+bool PlaylistController::isCueSubTrack(const PlaylistItem* item) const {
+    if (!item) return false;
+    if (item->startPosMs > 0) return true;
+    for (const auto& candidate : m_model.items()) {
+        if (&candidate != item && candidate.filePath == item->filePath && candidate.startPosMs > 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void PlaylistController::reconcileCurrentIndexAndQueue() {
     const int count = m_model.rowCount();
     int resolved = -1;
     if (!m_currentFilePath.empty()) {
+        int pathOnlyMatch = -1;
         for (int i = 0; i < count; ++i) {
             const auto* it = m_model.getItem(i);
             if (it && it->filePath == m_currentFilePath) {
-                resolved = i;
-                break;
+                if (m_currentStartPosMs < 0 || it->startPosMs == m_currentStartPosMs) {
+                    resolved = i;
+                    break;
+                }
+                if (pathOnlyMatch < 0) pathOnlyMatch = i;
             }
         }
+        if (resolved < 0) resolved = pathOnlyMatch;
     }
     m_currentIndex = resolved;
 
-    bool qDirty = false;
-    std::vector<int> cleaned;
-    cleaned.reserve(m_playbackQueue.size());
-    for (int idx : m_playbackQueue) {
-        if (idx >= 0 && idx < count) cleaned.push_back(idx);
-        else qDirty = true;
+    if (m_queueTokens.empty() && m_playbackQueue.empty()) return;
+
+    std::vector<int> rebuiltQueue;
+    std::vector<QueueToken> rebuiltTokens;
+    std::vector<bool> used(static_cast<size_t>(count), false);
+    const auto& items = m_model.items();
+
+    for (const auto& tok : m_queueTokens) {
+        int matchIdx = -1;
+        // Prefer exact match on path, startPosMs, and item id
+        for (int i = 0; i < count; ++i) {
+            if (!used[i] && items[i].filePath == tok.filePath &&
+                items[i].startPosMs == tok.startPosMs && items[i].id == tok.id) {
+                matchIdx = i;
+                break;
+            }
+        }
+        // Fallback match without id (e.g. after model rebuild / file rename re-id)
+        if (matchIdx < 0) {
+            for (int i = 0; i < count; ++i) {
+                if (!used[i] && items[i].filePath == tok.filePath &&
+                    items[i].startPosMs == tok.startPosMs) {
+                    matchIdx = i;
+                    break;
+                }
+            }
+        }
+        if (matchIdx >= 0) {
+            used[matchIdx] = true;
+            rebuiltQueue.push_back(matchIdx);
+            QueueToken updatedTok = tok;
+            updatedTok.id = items[matchIdx].id;
+            rebuiltTokens.push_back(std::move(updatedTok));
+        }
     }
-    if (qDirty) {
-        m_playbackQueue.swap(cleaned);
+
+    if (rebuiltQueue != m_playbackQueue || rebuiltTokens.size() != m_queueTokens.size()) {
+        m_playbackQueue.swap(rebuiltQueue);
+        m_queueTokens.swap(rebuiltTokens);
         emit queueChanged();
     }
 }
@@ -114,11 +176,11 @@ void PlaylistController::syncWithEngine() {
 
     m_engine->addOnEndOfFile([this]() {
         const PlaylistItem* item = m_model.getItem(m_currentIndex);
-        if (item && item->startPosMs <= 0) {
+        if (item && !isCueSubTrack(item)) {
             ResumeStore::instance().clearPosition(item->filePath);
         }
         QMetaObject::invokeMethod(this, [this]() {
-            playNext();
+            playNext(false);
         }, Qt::QueuedConnection);
     });
 }
@@ -126,7 +188,7 @@ void PlaylistController::syncWithEngine() {
 void PlaylistController::saveCurrentResumePosition() {
     if (!m_engine) return;
     const PlaylistItem* item = m_model.getItem(m_currentIndex);
-    if (!item || item->startPosMs > 0) return;
+    if (!item || isCueSubTrack(item)) return;
 
     double curTime = m_engine->getCurrentTime();
     double dur = m_engine->getDuration();
@@ -362,6 +424,7 @@ bool PlaylistController::playIndex(int index) {
 
     m_currentIndex = index;
     m_currentFilePath = item->filePath;
+    m_currentStartPosMs = item->startPosMs;
     bool success = m_engine->loadMedia(item->filePath);
     if (success) {
         QString pathStr = QString::fromStdString(item->filePath);
@@ -397,13 +460,16 @@ bool PlaylistController::playIndex(int index) {
     return success;
 }
 
-bool PlaylistController::playNext() {
+bool PlaylistController::playNext(bool userInitiated) {
     int total = m_model.rowCount();
     if (total == 0) return false;
 
     while (!m_playbackQueue.empty()) {
         int qIdx = m_playbackQueue.front();
         m_playbackQueue.erase(m_playbackQueue.begin());
+        if (!m_queueTokens.empty()) {
+            m_queueTokens.erase(m_queueTokens.begin());
+        }
         emit queueChanged();
         if (qIdx >= 0 && qIdx < total) {
             return playIndex(qIdx);
@@ -420,6 +486,9 @@ bool PlaylistController::playNext() {
             }
             break;
         case PlaybackOrder::RepeatOne:
+            if (userInitiated) {
+                nextIdx = (nextIdx + 1) % total;
+            }
             break;
         case PlaybackOrder::RepeatAll:
             nextIdx = (nextIdx + 1) % total;
@@ -453,16 +522,19 @@ bool PlaylistController::playPrevious() {
 }
 
 void PlaylistController::enqueueIndex(int index) {
-    if (index < 0 || index >= m_model.rowCount()) return;
+    const PlaylistItem* item = m_model.getItem(index);
+    if (!item) return;
     if (std::find(m_playbackQueue.begin(), m_playbackQueue.end(), index) == m_playbackQueue.end()) {
         m_playbackQueue.push_back(index);
+        m_queueTokens.push_back({item->filePath, item->startPosMs, item->id});
         emit queueChanged();
     }
 }
 
 void PlaylistController::clearQueue() {
-    if (!m_playbackQueue.empty()) {
+    if (!m_playbackQueue.empty() || !m_queueTokens.empty()) {
         m_playbackQueue.clear();
+        m_queueTokens.clear();
         emit queueChanged();
     }
 }
@@ -480,17 +552,17 @@ bool PlaylistController::loadDpl(const QString& filePath) {
         return false;
     }
 
-    m_model.setItems(data.items);
-    m_activeDplPath = filePath;
-
+    int targetIdx = -1;
     if (!data.playName.empty()) {
         for (int i = 0; i < static_cast<int>(data.items.size()); ++i) {
             if (data.items[i].filePath == data.playName) {
-                m_currentIndex = i;
+                targetIdx = i;
                 break;
             }
         }
     }
+    m_activeDplPath = filePath;
+    applyLoadedPlaylist(data.items, targetIdx);
     return true;
 }
 
@@ -561,8 +633,7 @@ bool PlaylistController::loadM3u(const QString& filePath) {
     if (items.empty()) {
         return false;
     }
-    m_model.setItems(items);
-    m_currentIndex = 0;
+    applyLoadedPlaylist(items, 0);
     return true;
 }
 
@@ -647,8 +718,7 @@ bool PlaylistController::loadPls(const QString& filePath) {
         items.push_back(std::move(item));
     }
     if (items.empty()) return false;
-    m_model.setItems(items);
-    m_currentIndex = 0;
+    applyLoadedPlaylist(items, 0);
     return true;
 }
 
@@ -699,8 +769,7 @@ bool PlaylistController::loadAsx(const QString& filePath) {
         }
     }
     if (items.empty()) return false;
-    m_model.setItems(items);
-    m_currentIndex = 0;
+    applyLoadedPlaylist(items, 0);
     return true;
 }
 
@@ -734,8 +803,7 @@ bool PlaylistController::loadWpl(const QString& filePath) {
         }
     }
     if (items.empty()) return false;
-    m_model.setItems(items);
-    m_currentIndex = 0;
+    applyLoadedPlaylist(items, 0);
     return true;
 }
 
@@ -814,8 +882,7 @@ bool PlaylistController::loadCue(const QString& filePath) {
         }
     }
     if (items.empty()) return false;
-    m_model.setItems(items);
-    m_currentIndex = 0;
+    applyLoadedPlaylist(items, 0);
     return true;
 }
 
@@ -868,8 +935,7 @@ bool PlaylistController::loadXspf(const QString& filePath) {
         }
     }
     if (items.empty()) return false;
-    m_model.setItems(items);
-    m_currentIndex = 0;
+    applyLoadedPlaylist(items, 0);
     return true;
 }
 

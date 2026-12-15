@@ -218,7 +218,11 @@ void PlaybackPreferencesPage::saveTo(SettingsTransaction& tx) {
     tx.setBool("Playback", "RememberVideoPositions", m_chkRememberVideoPositions->isChecked());
     tx.setBool("Playback", "RememberAudioPositions", m_chkRememberAudioPositions->isChecked());
     tx.setBool("Playback", "PreventScreenSaver", m_chkPreventScreenSaver->isChecked());
-    tx.setBool("Playback", "AutoAddSimilarFiles", m_chkAutoAddSimilarFiles->isChecked());
+    if (!tx.isKeyDirty("Playback", "FileOpenAddMode")) {
+        const bool addSim = m_chkAutoAddSimilarFiles->isChecked();
+        tx.setBool("Playback", "AutoAddSimilarFiles", addSim);
+        tx.setInt("Playback", "FileOpenAddMode", addSim ? std::max(1, tx.getInt("Playback", "FileOpenAddMode", 1)) : 0);
+    }
     tx.setBool("Playback", "HideCursorDuringPlayback", m_chkHideCursor->isChecked());
     tx.setBool("Playback", "KeepAudioSync", m_chkKeepAudioSync->isChecked());
     tx.setBool("Playback", "KeepSubSync", m_chkKeepSubSync->isChecked());

@@ -37,6 +37,7 @@ static std::condition_variable s_activeCv;
 static QPointer<QTimer> s_seqCaptureTimer;
 static int s_seqFramesRemaining = 0;
 static QString s_lastSavedPath;
+static std::mutex s_lastSavedMutex;
 
 int FrameCaptureHelper::activeCapturesCount() {
     return s_activeCapturesCount.load();
@@ -67,9 +68,13 @@ QString FrameCaptureHelper::defaultCaptureDirectory() {
     return picDir + "/JonakiPlayer";
 }
 
-QString FrameCaptureHelper::getCaptureDirectory() {
-    if (SettingsManager::instance().getBool("Capture", "StoreInMediaFolder", false)) {
-        return defaultCaptureDirectory();
+QString FrameCaptureHelper::getCaptureDirectory(IPlaybackEngine* engine) {
+    if (SettingsManager::instance().getBool("Capture", "StoreInMediaFolder", false) && engine) {
+        QString mediaPath = QString::fromStdString(engine->getDetailedMediaInfo().filePath);
+        QFileInfo mi(mediaPath);
+        if (!mediaPath.isEmpty() && mi.exists() && mi.isFile()) {
+            return mi.absolutePath();
+        }
     }
     std::string custom = SettingsManager::instance().getString("Capture", "Directory", "");
     if (!custom.empty()) {
@@ -252,7 +257,10 @@ static bool captureToResolvedPath(IPlaybackEngine* engine, CaptureMode mode, con
             }
 
             if (savedOk && QFileInfo::exists(finalPath) && QFileInfo(finalPath).size() > 0) {
-                s_lastSavedPath = finalPath;
+                {
+                    std::lock_guard<std::mutex> lastLock(s_lastSavedMutex);
+                    s_lastSavedPath = finalPath;
+                }
                 QString name = QFileInfo(finalPath).fileName();
                 if (engine) engine->showOsdMessage("Saved frame: " + name.toStdString(), 2000);
             } else {
@@ -278,7 +286,7 @@ bool FrameCaptureHelper::captureToFile(IPlaybackEngine* engine, CaptureMode mode
         return false;
     }
 
-    QString dir = getCaptureDirectory();
+    QString dir = getCaptureDirectory(engine);
     if (!ensureDirectoryExists(dir)) {
         engine->showOsdMessage("Capture failed: Cannot access destination folder");
         return false;
@@ -294,7 +302,7 @@ bool FrameCaptureHelper::saveFrameAs(IPlaybackEngine* engine, CaptureMode mode, 
         if (engine) engine->showOsdMessage("Cannot capture frame: No active playback");
         return false;
     }
-    QString defPath = generateTemplatedFilePath(engine, getCaptureDirectory(), getCaptureFormat());
+    QString defPath = generateTemplatedFilePath(engine, getCaptureDirectory(engine), getCaptureFormat());
     QString file = QFileDialog::getSaveFileName(
         parent, "Save Frame As", defPath,
         "PNG Image (*.png);;JPEG Image (*.jpg);;Bitmap Image (*.bmp)");
@@ -309,13 +317,21 @@ bool FrameCaptureHelper::saveFrameAs(IPlaybackEngine* engine, CaptureMode mode, 
 }
 
 bool FrameCaptureHelper::deleteLastSavedFrame(IPlaybackEngine* engine) {
-    if (s_lastSavedPath.isEmpty() || !QFileInfo::exists(s_lastSavedPath)) {
+    QString targetPath;
+    {
+        std::lock_guard<std::mutex> lastLock(s_lastSavedMutex);
+        targetPath = s_lastSavedPath;
+    }
+    if (targetPath.isEmpty() || !QFileInfo::exists(targetPath)) {
         if (engine) engine->showOsdMessage("No last captured frame to delete");
         return false;
     }
-    QString name = QFileInfo(s_lastSavedPath).fileName();
-    bool ok = QFile::remove(s_lastSavedPath);
-    if (ok) s_lastSavedPath.clear();
+    QString name = QFileInfo(targetPath).fileName();
+    bool ok = QFile::remove(targetPath);
+    if (ok) {
+        std::lock_guard<std::mutex> lastLock(s_lastSavedMutex);
+        if (s_lastSavedPath == targetPath) s_lastSavedPath.clear();
+    }
     if (engine) engine->showOsdMessage(ok ? ("Deleted frame: " + name.toStdString()) : "Failed to delete frame");
     return ok;
 }
@@ -488,7 +504,7 @@ void FrameCaptureHelper::toggleRecording(IPlaybackEngine* engine) {
         engine->showOsdMessage("Recording failed: No active playback");
         return;
     }
-    QString dir = getCaptureDirectory();
+    QString dir = getCaptureDirectory(engine);
     if (!ensureDirectoryExists(dir)) {
         engine->showOsdMessage("Recording failed: Cannot access folder");
         return;
@@ -512,7 +528,7 @@ void FrameCaptureHelper::toggleAudioRecording(IPlaybackEngine* engine) {
         engine->showOsdMessage("Audio Recording failed: No active playback");
         return;
     }
-    QString dir = getCaptureDirectory();
+    QString dir = getCaptureDirectory(engine);
     if (!ensureDirectoryExists(dir)) {
         engine->showOsdMessage("Audio Recording failed: Cannot access folder");
         return;
