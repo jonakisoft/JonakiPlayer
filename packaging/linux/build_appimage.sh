@@ -54,6 +54,7 @@ echo "==========================================================================
 mkdir -p "${DIST_DIR}"
 
 APPDIR=$(mktemp -d -t jonaki-appdir-XXXXXX)
+chmod 755 "$APPDIR"
 cleanup() {
     rm -rf "$APPDIR"
 }

@@ -1,13 +1,14 @@
 #include <QTest>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QSslSocket>
+#include <QSslCertificate>
+#include <QSslKey>
 #include <QFile>
 #include <QDir>
 #include <QFileInfo>
 #include <QSignalSpy>
 #include <QThread>
-#include <QProcess>
-#include <QStandardPaths>
 
 #include "../TestPaths.h"
 #include "../../src/playback/MpvPlaybackEngine.h"
@@ -16,7 +17,7 @@
 using namespace Jonaki;
 
 /**
- * @brief Embedded minimal HTTP server for testing network media streaming and error conditions.
+ * @brief Embedded minimal HTTP/HTTPS server for testing network media streaming and error conditions.
  */
 class LocalHttpServer : public QTcpServer {
     Q_OBJECT
@@ -25,25 +26,68 @@ public:
     explicit LocalHttpServer(const QString& baseDir, QObject* parent = nullptr)
         : QTcpServer(parent), m_baseDir(baseDir) {}
 
+    LocalHttpServer(const QString& baseDir, const QString& certPath, const QString& keyPath, QObject* parent = nullptr)
+        : QTcpServer(parent), m_baseDir(baseDir), m_useTls(true) {
+        QFile cf(certPath);
+        if (cf.open(QIODevice::ReadOnly)) {
+            m_cert = QSslCertificate(&cf, QSsl::Pem);
+        }
+        QFile kf(keyPath);
+        if (kf.open(QIODevice::ReadOnly)) {
+            m_key = QSslKey(&kf, QSsl::Rsa, QSsl::Pem);
+        }
+    }
+
+    bool isTlsValid() const {
+        return !m_useTls || (!m_cert.isNull() && !m_key.isNull());
+    }
+
     quint16 serverPort() const {
         return QTcpServer::serverPort();
     }
 
     QString getUrl(const QString& path) const {
-        return QString("http://127.0.0.1:%1%2").arg(serverPort()).arg(path);
+        return QString("%1://127.0.0.1:%2%3")
+            .arg(m_useTls ? "https" : "http")
+            .arg(serverPort())
+            .arg(path);
     }
 
 protected:
     void incomingConnection(qintptr socketDescriptor) override {
-        auto* socket = new QTcpSocket(this);
-        if (!socket->setSocketDescriptor(socketDescriptor)) {
-            delete socket;
-            return;
+        QTcpSocket* socket = nullptr;
+        QSslSocket* sslSocket = nullptr;
+        if (m_useTls) {
+            sslSocket = new QSslSocket(this);
+            if (!sslSocket->setSocketDescriptor(socketDescriptor)) {
+                delete sslSocket;
+                return;
+            }
+            sslSocket->setLocalCertificate(m_cert);
+            sslSocket->setPrivateKey(m_key);
+            sslSocket->setPeerVerifyMode(QSslSocket::VerifyNone);
+            connect(sslSocket, &QAbstractSocket::errorOccurred, sslSocket, [sslSocket](QAbstractSocket::SocketError) {
+                if (sslSocket->state() == QAbstractSocket::UnconnectedState) {
+                    sslSocket->deleteLater();
+                } else {
+                    sslSocket->abort();
+                }
+            });
+            socket = sslSocket;
+        } else {
+            socket = new QTcpSocket(this);
+            if (!socket->setSocketDescriptor(socketDescriptor)) {
+                delete socket;
+                return;
+            }
         }
 
-        connect(socket, &QTcpSocket::readyRead, this, [this, socket]() {
-            QByteArray request = socket->readAll();
-            QString reqStr = QString::fromUtf8(request);
+        connect(socket, &QTcpSocket::readyRead, this, [this, socket, reqBuf = QByteArray()]() mutable {
+            reqBuf.append(socket->readAll());
+            if (!reqBuf.contains("\r\n\r\n") && !reqBuf.contains("\n\n")) {
+                return;
+            }
+            QString reqStr = QString::fromUtf8(reqBuf);
             QStringList lines = reqStr.split("\r\n");
             if (lines.isEmpty()) {
                 socket->disconnectFromHost();
@@ -52,11 +96,11 @@ protected:
 
             QString firstLine = lines[0];
             QStringList tokens = firstLine.split(' ');
-            if (tokens.size() < 2 || tokens[0] != "GET") {
+            if (tokens.size() < 2 || (tokens[0] != "GET" && tokens[0] != "HEAD")) {
                 socket->disconnectFromHost();
                 return;
             }
-
+            const bool isHead = (tokens[0] == "HEAD");
             QString path = tokens[1].split('?')[0]; // Strip query params
 
             // 1. Simulate 302 Redirect
@@ -74,7 +118,8 @@ protected:
             if (path == "/non_existent.mp4" || path == "/missing_segment.ts") {
                 QByteArray resp = "HTTP/1.1 404 Not Found\r\n"
                                   "Content-Type: text/plain\r\n"
-                                  "Content-Length: 9\r\n\r\nNot Found";
+                                  "Content-Length: 9\r\n\r\n";
+                if (!isHead) resp.append("Not Found");
                 socket->write(resp);
                 socket->flush();
                 socket->disconnectFromHost();
@@ -85,8 +130,8 @@ protected:
             if (path == "/invalid.m3u8") {
                 QByteArray resp = "HTTP/1.1 200 OK\r\n"
                                   "Content-Type: application/vnd.apple.mpegurl\r\n"
-                                  "Content-Length: 26\r\n\r\n"
-                                  "THIS_IS_NOT_A_VALID_M3U8\n";
+                                  "Content-Length: 26\r\n\r\n";
+                if (!isHead) resp.append("THIS_IS_NOT_A_VALID_M3U8\n");
                 socket->write(resp);
                 socket->flush();
                 socket->disconnectFromHost();
@@ -119,16 +164,25 @@ protected:
                                     .arg(body.size()).toUtf8();
 
             socket->write(header);
-            socket->write(body);
+            if (!isHead) {
+                socket->write(body);
+            }
             socket->flush();
             socket->disconnectFromHost();
         });
 
         connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+
+        if (sslSocket) {
+            sslSocket->startServerEncryption();
+        }
     }
 
 private:
     QString m_baseDir;
+    bool m_useTls = false;
+    QSslCertificate m_cert;
+    QSslKey m_key;
 };
 
 class TestNetworkStreaming : public QObject {
@@ -151,13 +205,10 @@ private slots:
     void testHttpsWithUntrustedCertificateRejected();
 
 private:
-    int startPythonHttpsServer(QProcess& proc, const QString& certFile, const QString& keyFile);
     std::unique_ptr<LocalHttpServer> m_server;
+    std::unique_ptr<LocalHttpServer> m_trustedHttpsServer;
+    std::unique_ptr<LocalHttpServer> m_untrustedHttpsServer;
     std::unique_ptr<MpvPlaybackEngine> m_engine;
-    QProcess m_trustedHttpsProc;
-    QProcess m_untrustedHttpsProc;
-    int m_trustedHttpsPort = -1;
-    int m_untrustedHttpsPort = -1;
     QString m_serverBaseDir;
 };
 
@@ -166,21 +217,28 @@ void TestNetworkStreaming::initTestCase() {
     m_server = std::make_unique<LocalHttpServer>(m_serverBaseDir);
     QVERIFY(m_server->listen(QHostAddress::LocalHost, 0));
 
-    // Spawn HTTPS test servers while the test process is still single-threaded (TSan fork-safety).
-    m_trustedHttpsPort = startPythonHttpsServer(m_trustedHttpsProc, "tests/test_data/certs/server.crt", "tests/test_data/certs/server.key");
-    m_untrustedHttpsPort = startPythonHttpsServer(m_untrustedHttpsProc, "tests/test_data/certs/untrusted.crt", "tests/test_data/certs/untrusted.key");
-    QVERIFY(m_trustedHttpsPort > 0);
-    QVERIFY(m_untrustedHttpsPort > 0);
+    // In-process TLS servers avoid fork/QProcess inside TSan-instrumented test processes.
+    m_trustedHttpsServer = std::make_unique<LocalHttpServer>(
+        m_serverBaseDir,
+        JonakiTest::testDataFile("certs/server.crt"),
+        JonakiTest::testDataFile("certs/server.key"));
+    QVERIFY(m_trustedHttpsServer->isTlsValid());
+    QVERIFY(m_trustedHttpsServer->listen(QHostAddress::LocalHost, 0));
+
+    m_untrustedHttpsServer = std::make_unique<LocalHttpServer>(
+        m_serverBaseDir,
+        JonakiTest::testDataFile("certs/untrusted.crt"),
+        JonakiTest::testDataFile("certs/untrusted.key"));
+    QVERIFY(m_untrustedHttpsServer->isTlsValid());
+    QVERIFY(m_untrustedHttpsServer->listen(QHostAddress::LocalHost, 0));
 }
 
 void TestNetworkStreaming::cleanupTestCase() {
-    if (m_trustedHttpsProc.state() != QProcess::NotRunning) {
-        m_trustedHttpsProc.kill();
-        m_trustedHttpsProc.waitForFinished(2000);
+    if (m_trustedHttpsServer) {
+        m_trustedHttpsServer->close();
     }
-    if (m_untrustedHttpsProc.state() != QProcess::NotRunning) {
-        m_untrustedHttpsProc.kill();
-        m_untrustedHttpsProc.waitForFinished(2000);
+    if (m_untrustedHttpsServer) {
+        m_untrustedHttpsServer->close();
     }
     if (m_server) {
         m_server->close();
@@ -293,53 +351,15 @@ void TestNetworkStreaming::testEngineShutdownDuringNetworkStream() {
     QVERIFY(!m_engine->isInitialized());
 }
 
-int TestNetworkStreaming::startPythonHttpsServer(QProcess& proc, const QString& certFile, const QString& keyFile) {
-    QString scriptPath = JonakiTest::sourcePath("scripts/test_https_server.py");
-    QString certPath = JonakiTest::sourcePath(certFile);
-    QString keyPath = JonakiTest::sourcePath(keyFile);
-    QString dirPath = JonakiTest::testDataDir();
-
-    QStringList args;
-    args << scriptPath << "--cert" << certPath << "--key" << keyPath << "--dir" << dirPath;
-
-    QString pythonExe = QStandardPaths::findExecutable("python3");
-    if (pythonExe.isEmpty()) {
-        pythonExe = QStandardPaths::findExecutable("python");
-    }
-    if (pythonExe.isEmpty()) {
-        pythonExe = "python";
-    }
-    proc.setProgram(pythonExe);
-    proc.setArguments(args);
-    proc.start();
-    if (!proc.waitForStarted(5000)) {
-        return -1;
-    }
-
-    QByteArray line;
-    for (int i = 0; i < 50; ++i) {
-        if (proc.canReadLine()) {
-            line = proc.readLine();
-            break;
-        }
-        proc.waitForReadyRead(100);
-    }
-    QString str = QString::fromUtf8(line).trimmed();
-    if (!str.startsWith("READY:")) {
-        return -1;
-    }
-    return str.mid(6).trimmed().toInt();
-}
-
 void TestNetworkStreaming::testHttpsWithTrustedCertificate() {
-    QVERIFY(m_trustedHttpsPort > 0);
+    QVERIFY(m_trustedHttpsServer && m_trustedHttpsServer->serverPort() > 0);
 
     // Set CA file for mpv strict certificate verification
     QString caPath = JonakiTest::testDataFile("certs/ca.crt");
     m_engine->setTlsCaFile(caPath.toStdString());
     QCOMPARE(m_engine->getTlsCaFile(), caPath.toStdString());
 
-    QString httpsUrl = QString("https://127.0.0.1:%1/test_video_aac.mp4").arg(m_trustedHttpsPort);
+    QString httpsUrl = m_trustedHttpsServer->getUrl("/test_video_aac.mp4");
     QVERIFY(UrlValidator::isValidMediaUrl(httpsUrl));
 
     bool loaded = m_engine->loadMedia(httpsUrl.toStdString());
@@ -353,13 +373,13 @@ void TestNetworkStreaming::testHttpsWithTrustedCertificate() {
 }
 
 void TestNetworkStreaming::testHttpsWithUntrustedCertificateRejected() {
-    QVERIFY(m_untrustedHttpsPort > 0);
+    QVERIFY(m_untrustedHttpsServer && m_untrustedHttpsServer->serverPort() > 0);
 
     // Configure CA file that does NOT trust the self-signed untrusted cert
     QString caPath = JonakiTest::testDataFile("certs/ca.crt");
     m_engine->setTlsCaFile(caPath.toStdString());
 
-    QString httpsUrl = QString("https://127.0.0.1:%1/test_video_aac.mp4").arg(m_untrustedHttpsPort);
+    QString httpsUrl = m_untrustedHttpsServer->getUrl("/test_video_aac.mp4");
     m_engine->loadMedia(httpsUrl.toStdString());
 
     // Because certificate validation is strictly enabled (tls-verify=yes) and untrusted.crt is rejected,

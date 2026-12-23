@@ -20,6 +20,21 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
+def resolve_long_path(path: Path) -> Path:
+    """Resolve symlinks and Windows 8.3 short paths (e.g. RUNNER~1) to canonical long paths."""
+    resolved = path.resolve()
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            buf_len = ctypes.windll.kernel32.GetLongPathNameW(str(resolved), None, 0)
+            if buf_len > 0:
+                buf = ctypes.create_unicode_buffer(buf_len)
+                if ctypes.windll.kernel32.GetLongPathNameW(str(resolved), buf, buf_len) > 0:
+                    return Path(buf.value)
+        except Exception:
+            pass
+    return resolved
+
 def calculate_sha256(file_path: Path) -> str:
     """Compute hex SHA-256 digest of a file."""
     h = hashlib.sha256()
@@ -107,8 +122,9 @@ def verify_checksums(dist_dir: Path) -> dict:
 def verify_portable_zip(zip_path: Path, evidence_dir: Path | None = None) -> None:
     """Verify extraction, standalone execution, and data isolation of portable ZIP."""
     print(f"\n--- 2. Verifying Portable ZIP Distribution: {zip_path.name} ---")
-    temp_extract = Path(tempfile.mkdtemp(prefix="jonaki_verify_portable_"))
-    fake_user = Path(tempfile.mkdtemp(prefix="jonaki_verify_fake_user_"))
+    zip_path = resolve_long_path(zip_path)
+    temp_extract = resolve_long_path(Path(tempfile.mkdtemp(prefix="jonaki_verify_portable_")))
+    fake_user = resolve_long_path(Path(tempfile.mkdtemp(prefix="jonaki_verify_fake_user_")))
 
     try:
         print(f"Extracting {zip_path} via native Windows PowerShell Expand-Archive -> {temp_extract}...")
@@ -116,11 +132,17 @@ def verify_portable_zip(zip_path: Path, evidence_dir: Path | None = None) -> Non
             "powershell",
             "-NoProfile",
             "-Command",
-            f"Expand-Archive -LiteralPath '{zip_path}' -DestinationPath '{temp_extract}' -Force"
+            (
+                "$ErrorActionPreference = 'Stop'; "
+                f"Expand-Archive -LiteralPath '{zip_path}' -DestinationPath '{temp_extract}' -Force -ErrorAction Stop"
+            ),
         ]
         ps_res = subprocess.run(ps_cmd, capture_output=True, text=True)
-        if ps_res.returncode != 0:
-            raise RuntimeError(f"Native Expand-Archive failed to extract portable ZIP (Deflate incompatibility?):\n{ps_res.stderr}")
+        if ps_res.returncode != 0 or ps_res.stderr.strip():
+            raise RuntimeError(
+                f"Native Expand-Archive failed to extract portable ZIP (rc={ps_res.returncode}):\n"
+                f"STDOUT:\n{ps_res.stdout}\nSTDERR:\n{ps_res.stderr}"
+            )
 
         # 1. Structure checks
         exe_path = temp_extract / "JonakiPlayer.exe"
@@ -130,7 +152,12 @@ def verify_portable_zip(zip_path: Path, evidence_dir: Path | None = None) -> Non
         license_path = temp_extract / "LICENSE"
         qoffscreen = temp_extract / "platforms" / "qoffscreen.dll"
 
-        assert exe_path.exists(), f"Missing {exe_path}"
+        if not exe_path.exists():
+            entries = sorted(p.name for p in temp_extract.iterdir()) if temp_extract.exists() else []
+            raise AssertionError(
+                f"Missing {exe_path} (extracted entries={entries[:20]}, "
+                f"stdout={ps_res.stdout!r}, stderr={ps_res.stderr!r})"
+            )
         assert flag_path.exists(), f"Missing portable.flag marker in {temp_extract}"
         assert themes_dir.exists() and any(themes_dir.iterdir()), f"Missing themes in {themes_dir}"
         assert notices_path.exists(), f"Missing THIRD_PARTY_NOTICES.txt"
@@ -187,8 +214,9 @@ def verify_portable_zip(zip_path: Path, evidence_dir: Path | None = None) -> Non
 def verify_installer_lifecycle(setup_exe: Path, evidence_dir: Path | None = None) -> None:
     """Verify Inno Setup silent install, non-portable data routing, upgrade preservation, and uninstall."""
     print(f"\n--- 3. Verifying Inno Setup 6 Installer Lifecycle: {setup_exe.name} ---")
-    temp_install = Path(tempfile.mkdtemp(prefix="jonaki_verify_install_"))
-    fake_user = Path(tempfile.mkdtemp(prefix="jonaki_verify_inst_user_"))
+    setup_exe = resolve_long_path(setup_exe)
+    temp_install = resolve_long_path(Path(tempfile.mkdtemp(prefix="jonaki_verify_install_")))
+    fake_user = resolve_long_path(Path(tempfile.mkdtemp(prefix="jonaki_verify_inst_user_")))
 
     try:
         # 1. Silent per-user installation

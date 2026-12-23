@@ -260,7 +260,9 @@ void PlaylistController::probeMissingDurationsAsync() {
     if (targets.empty()) return;
 
     m_probeThread = std::thread([this, targets = std::move(targets)]() {
-        for (const auto& [row, path] : targets) {
+        for (const auto& entry : targets) {
+            const int row = entry.first;
+            const QString& path = entry.second;
             if (m_stopProbe.load(std::memory_order_acquire)) break;
             AVFormatContext* fmt = nullptr;
             if (avformat_open_input(&fmt, path.toUtf8().constData(), nullptr, nullptr) == 0 && fmt) {
