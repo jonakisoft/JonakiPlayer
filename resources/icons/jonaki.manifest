@@ -3,7 +3,7 @@
   <assemblyIdentity
       type="win32"
       name="JonakiPlayer"
-      version="0.1.4.0"
+      version="0.1.5.0"
       processorArchitecture="*"
   />
   <description>JonakiPlayer Media Player</description>

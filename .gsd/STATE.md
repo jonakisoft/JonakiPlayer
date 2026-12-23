@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15T20:10:00+06:00
+updated: 2026-12-23T17:32:42+06:00
 ---
 
 # Project State
@@ -8,8 +8,8 @@ updated: 2026-12-15T20:10:00+06:00
 
 **Milestone:** Milestone M10 — Packaging & Cross-Platform Release Engineering (COMPLETED) + Rounds 1–8 PotPlayer Gap Closure (COMPLETED)
 **Phase:** Phase 10 / Round-8 Bug Remediation & Parity Closure (Waves 1–5)
-**Wave:** Round-8 Wave 5 — Regression Tests, Docs & Full Verification (COMPLETED)
-**Status:** milestone-completed (Milestone M10 completed; Rounds 1–8 PotPlayer Gap Closure & Bug Fixes verified via 23/23 CTest 100% in 93.25s and static validators)
+**Wave:** v0.1.5 Release Preparation, Docs Sync & CI Verification (COMPLETED)
+**Status:** milestone-completed (Milestone M10, Rounds 1–8 Parity Closure, and all Windows/Linux/Sanitizer CI workflows verified green via 23/23 CTest and GitHub Actions)
 **Plan:** Round-8 PotPlayer Gap & Bug Audit Plan (`docs/feature-parity/potplayer-gap-audit-round8.md`)
 
 ## Last Action
@@ -37,9 +37,8 @@ updated: 2026-12-15T20:10:00+06:00
 
 ## Next Steps
 
-1. Review uncommitted workspace changes and commit/push Round-2 PotPlayer gap closure and logo updates when ready.
-2. Inspect remote GitHub Actions CI workflow runs after pushing.
-3. Complete environment-gated Phase E external checks (native Linux Wayland/X11 desktop validation and 2-hour continuous soak test).
+1. Complete environment-gated Phase E external checks (native Linux Wayland/X11 desktop validation and 2-hour continuous soak test).
+2. Publish the generated v0.1.5 draft GitHub Release after `release.yml` artifact verification completes.
 
 ## Active Decisions
 
@@ -80,4 +79,4 @@ updated: 2026-12-15T20:10:00+06:00
 
 ## Concerns
 
-- Remote Git push currently requires user authentication setup (HTTP 403 for user `ashik60`). Tag creation and GitHub Release publishing should follow user authentication.
+*None.*

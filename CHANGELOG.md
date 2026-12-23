@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.1.5] - 2026-12-23
+
+### Added
+- **Round-8 PotPlayer Parity Closure (`GAP-R8-01` – `GAP-R8-11`)**:
+  - Playlist internal drag-and-drop row reordering (`PlaylistModel` MIME + `InternalMove`) and 3-way `When files opened` policy (`SelectedOnly`, `SimilarFiles`, `AllMediaFiles`).
+  - Startup `PlayLastPlayed` & `RestoreWindowState`, plus PotPlayer CLI switches (`/simple` for File Navigator, writable `config=<name>` profile `.ini` override, and `/autoplay` playlist fallback).
+  - Capture options (`StoreInMediaFolder`, `IncludeSubtitles`), clipboard helpers (`CopyMediaName`, `CopyMediaPathAndName`), `DisableDefaultHotkeys`, `Skin/TouchMode` preference checkbox, and `9` Recall Custom Window Size.
+  - Subtitle enhancements: `Add Subtitle...`, `Align Center`, horizontal/vertical spacing (`Alt+Num+4/6/2/8`), numeric ms sync dialog, `Save Subtitle As...` (`Ctrl+Alt+S`), conditional bottom margin, and `FadeEffect`.
+  - Stereo Audio Balance pan (`-1.0..+1.0`), 3D `Swap L/R` & filename tag auto-detection, Auto-Rotate `180/270`, fine `0.1s` A-B shift hotkeys, `Alt+\` Marked Section repeat, 4 additional GLSL shaders (`wave`, `sphere`, `letterbox`, `mask_box` — 25 total), and `Deband` / `Gradual Denoise` / `Motion Blur` video filters.
+
+### Fixed
+- **Round-8 Defect Remediation (`BUG-01` – `BUG-08`)**: Preserved `SettingsManager` typed schemas and `[Hotkeys]` strings across INI load, fixed finite N-pass A-B loop pass counting and `loadMedia()` track/loop resets, fixed `StoreInMediaFolder` + `s_lastSavedPath` mutex safety, fixed `SubtitleBrowserDialog` delay baking, selected embedded track FPS conversion, UTF-8 BOM / UTF-16BE decoding, `VideoOpenGLWidget` `Alt+Drag` 0..100 margin clamping, `BottomControlBar` tooltip popup teardown and `setTouchMode()` sprite preservation, folder-open media resolution & `AutoHide` width math, and identity-based `PlaylistController` queue reconciliation.
+- **CI, Sanitizer & Packaging Hardening**:
+  - Eliminated Clang 14 structured-binding lambda capture errors in `PlaylistController::probeMissingDurationsAsync()`.
+  - Set `0755` permissions on temporary `AppDir` in `packaging/linux/build_appimage.sh` for `appimagetool`.
+  - Replaced external `QProcess` HTTPS server spawning in `NetworkStreamingTest` with in-process `QSslSocket` TLS support to eliminate TSan `ForkAfter` crashes under `libQt6Core`.
+  - Added sequence-tagged async `mpv_set_property_async` write/ack synchronization (`AsyncPropSync`) in `MpvPlaybackEngine` for `speed`, `volume`, and `mute`, resolving TSan property-change overwrite races.
+  - Resolved Windows 8.3 short paths (`RUNNER~1`) and isolated inherited PowerShell 7 `PSModulePath` in `tools/verify_standalone_package.py` so Windows PowerShell 5.1 `Expand-Archive` runs reliably under `pwsh` GitHub Actions steps.
+- Verified `23/23` CTest targets locally and all GitHub Actions jobs (`Windows CI`, `Ubuntu 22.04/24.04 GCC & Clang`, `Debian 12 .deb`, `Ubuntu 22.04 AppImage`, `UBSan`, `ASan + LSan`, `TSan`).
+
 ## [0.1.4] - 2026-12-15
 
 ### Added

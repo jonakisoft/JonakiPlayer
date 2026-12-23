@@ -24,9 +24,9 @@
   <url type="bugtracker">https://github.com/jonakisoft/JonakiPlayer/issues</url>
   <content_rating type="oars-1.1" />
   <releases>
-    <release version="@PROJECT_VERSION@" date="2026-12-15">
+    <release version="@PROJECT_VERSION@" date="2026-12-23">
       <description>
-        <p>Rounds 2–7 PotPlayer gap closure: 21 clean-room GLSL shaders, Pre/Post-Resize stacking, Extend/Crop controls, Chapter/Scene/A-B repeat managers, CUE/XSPF/ASX/WPL/PLS playlists, AudioSkin/TouchSkin layout compilation, transparent RGBA icons, and 23/23 CTest verified parity.</p>
+        <p>Round-8 PotPlayer parity closure &amp; bug remediation (25 clean-room GLSL shaders, Stereo Balance, 3D Swap L/R, Add/Save Subtitle, drag-and-drop playlist reorder, and CLI/Capture/A-B improvements), full UBSan/ASan/TSan CI hardening, and Windows/Linux packaging fixes across 23/23 CTest targets.</p>
       </description>
     </release>
   </releases>

@@ -23,7 +23,7 @@ def main():
     import re
     cmake_txt = (PROJECT_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
     m_ver = re.search(r"project\s*\(\s*JonakiPlayer\s+VERSION\s+([0-9.]+)", cmake_txt)
-    expected_ver = m_ver.group(1) if m_ver else "0.1.4"
+    expected_ver = m_ver.group(1) if m_ver else "0.1.5"
     rel = xml_root.find("releases").find("release")
     ver = rel.attrib.get("version")
     assert ver == expected_ver, f"Expected {expected_ver}, got {ver}"
