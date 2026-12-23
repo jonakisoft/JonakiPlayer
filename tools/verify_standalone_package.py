@@ -128,16 +128,20 @@ def verify_portable_zip(zip_path: Path, evidence_dir: Path | None = None) -> Non
 
     try:
         print(f"Extracting {zip_path} via native Windows PowerShell Expand-Archive -> {temp_extract}...")
+        ps_env = os.environ.copy()
+        ps_env.pop("PSModulePath", None)
         ps_cmd = [
             "powershell",
             "-NoProfile",
             "-Command",
             (
                 "$ErrorActionPreference = 'Stop'; "
+                "$env:PSModulePath = Join-Path $PSHOME 'Modules'; "
+                "Import-Module (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Archive\\Microsoft.PowerShell.Archive.psd1') -Force; "
                 f"Expand-Archive -LiteralPath '{zip_path}' -DestinationPath '{temp_extract}' -Force -ErrorAction Stop"
             ),
         ]
-        ps_res = subprocess.run(ps_cmd, capture_output=True, text=True)
+        ps_res = subprocess.run(ps_cmd, env=ps_env, capture_output=True, text=True)
         if ps_res.returncode != 0 or ps_res.stderr.strip():
             raise RuntimeError(
                 f"Native Expand-Archive failed to extract portable ZIP (rc={ps_res.returncode}):\n"

@@ -192,6 +192,9 @@ void MpvPlaybackEngine::shutdown() {
         m_state = PlaybackState::Stopped;
         m_currentTime = 0.0;
         m_duration = 0.0;
+        m_speedSync = {};
+        m_volumeSync = {};
+        m_muteSync = {};
         m_loopA = -1.0;
         m_loopB = -1.0;
         m_loopActive = false;
@@ -503,17 +506,23 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
             } else if (std::strcmp(prop->name, "volume") == 0) {
                 if (prop->format == MPV_FORMAT_DOUBLE) {
                     std::lock_guard<std::mutex> lock(m_stateMutex);
-                    m_volume = static_cast<int>(*static_cast<double*>(prop->data));
+                    if (m_volumeSync.ackedSeq == m_volumeSync.writeSeq) {
+                        m_volume = static_cast<int>(*static_cast<double*>(prop->data));
+                    }
                 }
             } else if (std::strcmp(prop->name, "mute") == 0) {
                 if (prop->format == MPV_FORMAT_FLAG) {
                     std::lock_guard<std::mutex> lock(m_stateMutex);
-                    m_mute = (*static_cast<int*>(prop->data) != 0);
+                    if (m_muteSync.ackedSeq == m_muteSync.writeSeq) {
+                        m_mute = (*static_cast<int*>(prop->data) != 0);
+                    }
                 }
             } else if (std::strcmp(prop->name, "speed") == 0) {
                 if (prop->format == MPV_FORMAT_DOUBLE) {
                     std::lock_guard<std::mutex> lock(m_stateMutex);
-                    m_speed = *static_cast<double*>(prop->data);
+                    if (m_speedSync.ackedSeq == m_speedSync.writeSeq) {
+                        m_speed = *static_cast<double*>(prop->data);
+                    }
                 }
             } else if (std::strcmp(prop->name, "hwdec-current") == 0) {
                 if (prop->format == MPV_FORMAT_STRING) {
@@ -556,6 +565,20 @@ void MpvPlaybackEngine::handleMpvEvent(void* eventPtr) {
                     std::lock_guard<std::mutex> lock(m_stateMutex);
                     m_bufferedDuration = *static_cast<double*>(prop->data);
                 }
+            }
+            break;
+        }
+        case MPV_EVENT_SET_PROPERTY_REPLY: {
+            const uint64_t replyId = event->reply_userdata;
+            const uint64_t tag = replyId & PROP_REPLY_TAG_MASK;
+            const uint64_t seq = replyId & PROP_REPLY_SEQ_MASK;
+            std::lock_guard<std::mutex> lock(m_stateMutex);
+            if (tag == PROP_REPLY_SPEED) {
+                m_speedSync.ackedSeq = std::max(m_speedSync.ackedSeq, seq);
+            } else if (tag == PROP_REPLY_VOLUME) {
+                m_volumeSync.ackedSeq = std::max(m_volumeSync.ackedSeq, seq);
+            } else if (tag == PROP_REPLY_MUTE) {
+                m_muteSync.ackedSeq = std::max(m_muteSync.ackedSeq, seq);
             }
             break;
         }
@@ -894,17 +917,34 @@ PlaybackState MpvPlaybackEngine::getState() const {
     return m_state;
 }
 
+void MpvPlaybackEngine::submitAsyncObservedPropertyLocked(
+    AsyncPropSync& sync, uint64_t tag, const char* propName, int format, void* data) {
+#if defined(HAVE_MPV)
+    if (m_mpv) {
+        const uint64_t seq = ++sync.writeSeq;
+        const uint64_t replyId = tag | (seq & PROP_REPLY_SEQ_MASK);
+        if (mpv_set_property_async(m_mpv, replyId, propName, static_cast<mpv_format>(format), data) < 0) {
+            sync.ackedSeq = std::max(sync.ackedSeq, seq);
+        }
+    }
+#else
+    (void)sync;
+    (void)tag;
+    (void)propName;
+    (void)format;
+    (void)data;
+#endif
+}
+
 void MpvPlaybackEngine::setSpeed(double speed) {
     if (speed < 0.1) speed = 0.1;
     if (speed > 5.0) speed = 5.0;
 
-#if defined(HAVE_MPV)
-    if (m_mpv) {
-        mpv_set_property_async(m_mpv, 0, "speed", MPV_FORMAT_DOUBLE, &speed);
-    }
-#endif
     std::lock_guard<std::mutex> lock(m_stateMutex);
     m_speed = speed;
+#if defined(HAVE_MPV)
+    submitAsyncObservedPropertyLocked(m_speedSync, PROP_REPLY_SPEED, "speed", MPV_FORMAT_DOUBLE, &speed);
+#endif
 }
 
 double MpvPlaybackEngine::getSpeed() const {
@@ -916,14 +956,12 @@ void MpvPlaybackEngine::setVolume(int volume) {
     if (volume < 0) volume = 0;
     if (volume > 200) volume = 200;
 
-#if defined(HAVE_MPV)
-    if (m_mpv) {
-        double volDbl = static_cast<double>(volume);
-        mpv_set_property_async(m_mpv, 0, "volume", MPV_FORMAT_DOUBLE, &volDbl);
-    }
-#endif
     std::lock_guard<std::mutex> lock(m_stateMutex);
     m_volume = volume;
+#if defined(HAVE_MPV)
+    double volDbl = static_cast<double>(volume);
+    submitAsyncObservedPropertyLocked(m_volumeSync, PROP_REPLY_VOLUME, "volume", MPV_FORMAT_DOUBLE, &volDbl);
+#endif
 }
 
 int MpvPlaybackEngine::getVolume() const {
@@ -932,14 +970,12 @@ int MpvPlaybackEngine::getVolume() const {
 }
 
 void MpvPlaybackEngine::setMute(bool mute) {
-#if defined(HAVE_MPV)
-    if (m_mpv) {
-        int flag = mute ? 1 : 0;
-        mpv_set_property_async(m_mpv, 0, "mute", MPV_FORMAT_FLAG, &flag);
-    }
-#endif
     std::lock_guard<std::mutex> lock(m_stateMutex);
     m_mute = mute;
+#if defined(HAVE_MPV)
+    int flag = mute ? 1 : 0;
+    submitAsyncObservedPropertyLocked(m_muteSync, PROP_REPLY_MUTE, "mute", MPV_FORMAT_FLAG, &flag);
+#endif
 }
 
 bool MpvPlaybackEngine::isMute() const {

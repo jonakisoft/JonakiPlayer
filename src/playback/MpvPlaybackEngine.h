@@ -281,6 +281,18 @@ private:
     std::condition_variable m_workerCv;
 
     static constexpr uint64_t CMD_REPLY_SHUTDOWN_STOP = 0x53544F50; // "STOP"
+    static constexpr uint64_t PROP_REPLY_TAG_MASK = 0xF000000000000000ULL;
+    static constexpr uint64_t PROP_REPLY_SEQ_MASK = ~PROP_REPLY_TAG_MASK;
+    static constexpr uint64_t PROP_REPLY_VOLUME   = 0x1000000000000000ULL;
+    static constexpr uint64_t PROP_REPLY_MUTE     = 0x2000000000000000ULL;
+    static constexpr uint64_t PROP_REPLY_SPEED    = 0x3000000000000000ULL;
+
+    struct AsyncPropSync {
+        uint64_t writeSeq = 0;
+        uint64_t ackedSeq = 0;
+    };
+    void submitAsyncObservedPropertyLocked(AsyncPropSync& sync, uint64_t tag, const char* propName, int format, void* data);
+
     std::atomic<bool> m_shutdownStopAcknowledged{false};
     mutable std::mutex m_shutdownStopMutex;
     std::condition_variable m_shutdownStopCv;
@@ -292,6 +304,9 @@ private:
     double m_speed = 1.0;
     int m_volume = 100;
     bool m_mute = false;
+    AsyncPropSync m_speedSync;
+    AsyncPropSync m_volumeSync;
+    AsyncPropSync m_muteSync;
     double m_subDelay = 0.0;
     bool m_subVisibility = true;
     double m_audioDelay = 0.0;
